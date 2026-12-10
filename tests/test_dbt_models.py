@@ -18,7 +18,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from feux_pipeline import publish, reference, storage, transform
+from feux_pipeline import industriels, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
@@ -107,6 +107,16 @@ def db(tmp_path, monkeypatch) -> Path:
     reference.load_departements(
         con, _rows(DEPARTEMENTS), source_url="test", now=datetime(2026, 7, 1)
     )
+    # Registre IREP : l'« usine » des Bouches-du-Rhône y figure ; un autre site, loin des feux.
+    industriels.charger(
+        con,
+        [
+            industriels.Site("1", "Usine test", None, 43.305, 4.805, 2154),
+            industriels.Site("2", "Autre site", None, 47.0, 2.0, 2154),
+        ],
+        source_url="test",
+        now=datetime(2026, 7, 1),
+    )
     con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
     # Une ingestion réussie il y a une heure : la fraîcheur est bonne.
@@ -151,7 +161,7 @@ def test_dbt_build_end_to_end(db):
     )
     assert motifs == [
         ("13", "confiance faible", 1),
-        ("13", "source de chaleur persistante", 4),
+        ("13", "site industriel", 4),  # connue du registre IREP
         ("13", None, 1),  # MODIS
         ("33", None, 3),
     ]
@@ -164,12 +174,19 @@ def test_dbt_build_end_to_end(db):
         "where code_departement = '33' and date_acquisition = '2026-07-12'",
     ) == [(2, 2, 1)]
 
-    # Saison en Nouvelle-Aquitaine (75) : 2 mailles-jours, début le 12/07, année couverte.
+    # Saison estivale en Nouvelle-Aquitaine (75) : 2 mailles-jours, début le 12/07.
     assert query(
         db,
-        "select nb_mailles_feu, date_debut_saison::varchar, est_annee_complete "
+        "select nb_mailles_feu, date_debut_saison::varchar, nb_jours_saison "
         "from metier.agg_saison_region_annee where code_region = '75'",
-    ) == [(2, "2026-07-12", True)]
+    ) == [(2, "2026-07-12", 153)]
+
+    # Mois par région : juillet 2026 en Nouvelle-Aquitaine, mêmes totaux que le quotidien.
+    assert query(
+        db,
+        "select mois::varchar, nb_mailles_jours, nb_detections "
+        "from metier.agg_feux_mois_region where code_region = '75'",
+    ) == [("2026-07-01", 2, 3)]
 
     # La collectivité d'outre-mer n'est pas un département.
     assert query(db, "select count(*) from metier.dim_departements") == [(2,)]

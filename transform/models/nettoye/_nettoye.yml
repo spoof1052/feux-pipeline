@@ -100,6 +100,33 @@ models:
       - name: ingere_le
         description: Horodatage (UTC) de l'insertion dans la couche brute.
 
+  - name: stg_ref__sites_industriels
+    description: >
+      Établissements industriels du registre IREP (Géorisques / INERIS), en latitude et
+      longitude, pour repérer les sources de chaleur qui ne sont pas des feux.
+    columns:
+      - name: site_id
+        description: Identifiant IREP.
+        data_tests: [unique, not_null]
+      - name: nom
+        description: Nom de l'établissement.
+      - name: activite
+        description: Libellé d'activité, quand il est fourni.
+      - name: latitude
+        description: Latitude (WGS 84).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 41
+                max_value: 52
+      - name: longitude
+        description: Longitude (WGS 84).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: -6
+                max_value: 10
+
   - name: stg_ref__departements
     description: >
       Contours des 101 départements (96 en métropole, 5 outre-mer) convertis en géométries,
@@ -182,8 +209,16 @@ models:
         description: Longitude moyenne des détections de la maille.
       - name: code_departement
         description: Département de la maille (NULL hors de France).
-      - name: est_site_persistant
+      - name: site_industriel_proche
+        description: Nom de l'établissement IREP le plus proche (à moins de 5 km environ), sinon NULL.
+      - name: distance_site_industriel_km
+        description: Distance approchée (km) entre le centre de la maille et cet établissement.
+      - name: est_persistant_statistique
         description: Vrai si la maille dépasse les deux seuils (jours distincts et étendue).
+      - name: est_site_industriel
+        description: Vrai si la maille est proche d'un établissement IREP et vue chaude plusieurs jours.
+      - name: est_site_persistant
+        description: Vrai si l'une des deux règles (statistique ou registre) s'applique.
         data_tests: [not_null]
 
 unit_tests:
@@ -228,8 +263,20 @@ unit_tests:
           # Champ brûlé deux fois.
           - {maille_id: champ, date_acquisition: '2026-03-01', latitude: 46.0, longitude: 1.0, code_departement: '36'}
           - {maille_id: champ, date_acquisition: '2026-06-01', latitude: 46.0, longitude: 1.0, code_departement: '36'}
+          # Aciérie connue du registre : vue 3 jours de suite, à ~1 km de l'établissement.
+          - {maille_id: acierie, date_acquisition: '2026-12-01', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          - {maille_id: acierie, date_acquisition: '2026-12-02', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          - {maille_id: acierie, date_acquisition: '2026-12-03', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          # Feu isolé (un seul jour) à côté de la même aciérie : reste un feu.
+          - {maille_id: broussaille, date_acquisition: '2026-12-02', latitude: 43.45, longitude: 4.89, code_departement: '13'}
+      - input: ref('stg_ref__sites_industriels')
+        rows:
+          - {site_id: '1', nom: Aciérie, latitude: 43.449, longitude: 4.885}
+          - {site_id: '2', nom: Lointaine, latitude: 48.0, longitude: 2.0}
     expect:
       rows:
-        - {maille_id: usine, nb_jours_distincts: 4, etendue_jours: 45, est_site_persistant: true}
-        - {maille_id: feu, nb_jours_distincts: 5, etendue_jours: 4, est_site_persistant: false}
-        - {maille_id: champ, nb_jours_distincts: 2, etendue_jours: 92, est_site_persistant: false}
+        - {maille_id: usine, nb_jours_distincts: 4, etendue_jours: 45, est_site_industriel: false, est_site_persistant: true}
+        - {maille_id: feu, nb_jours_distincts: 5, etendue_jours: 4, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: champ, nb_jours_distincts: 2, etendue_jours: 92, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: acierie, nb_jours_distincts: 3, etendue_jours: 2, est_site_industriel: true, est_site_persistant: true}
+        - {maille_id: broussaille, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}

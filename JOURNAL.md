@@ -259,3 +259,48 @@ Explication détaillée : [docs/etape-6-tableau-de-bord.md](docs/etape-6-tableau
 - *Vérification sur les vraies données* : la base du run quotidien (release `donnees`) a été téléchargée, ses tables métier exportées, puis le site généré. 4 pages ; 220 feux probables, 112 mailles-jours, 18 départements touchés sur 101, du 1er au 10 décembre 2026. En tête : Provence-Alpes-Côte d'Azur (63 mailles-jours, 19,89 pour 10 000 km²), portée par les Bouches-du-Rhône (57).
 
 **Tests** : 17 nouveaux tests (`tests/test_tableau.py`). Suite complète en local : 85 réussis et 9 ignorés (les tests spatiaux, qui tournent en CI).
+
+**Première mise en ligne (2026-12-10, exécution 48672648241)**
+
+- Après le merge et l'activation de GitHub Pages (Source : GitHub Actions), le run quotidien a réussi. Le job `pipeline` a pris 43 s (génération du site comprise) et le job `deploiement` 18 s.
+- Le tableau de bord est en ligne sur https://spoof1052.github.io/feux-pipeline/
+
+## Étape 6 bis : correctifs après la première mise en ligne (2026-12-10)
+
+Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décision.
+
+**Décisions**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Saison des feux | **Profil mois par mois + début de saison mesuré sur la saison estivale (juin à octobre)**, choisi par Titouan parmi : profil + été, profil seul, garder et expliquer | En France, les feux ont lieu toute l'année (écobuage en fin d'hiver, incendies en été). Un seuil sur l'année civile mélange deux pics. |
+| Nouveau modèle | `agg_feux_mois_region` (région × mois, avec jours collectés et `est_mois_complet`) | Base de la carte de chaleur, et réutilisable pour des analyses futures. |
+| Couverture | Macro `jours_couverts()` partagée par les deux modèles | La même logique ne doit pas être copiée deux fois. |
+| Carte des points | Chaque détection des 30 derniers jours, dessinée comme son **pixel au sol** (taille fournie par FIRMS), avec une info-bulle | Le feu est quelque part dans le pixel : un point seul donnerait une fausse impression de précision. |
+| Fond de carte | **IGN Géoplateforme** (plan IGN + photos aériennes), choisi par Titouan parmi IGN, OpenFreeMap et aucun fond externe | Service public, gratuit, sans clé ni cookie. Les photos aériennes montrent ce qui brûle. Contrepartie : c'est la seule ressource externe du site. |
+| Taille des pixels | `taille_pixel_scan_km` et `taille_pixel_trace_km` ajoutés à `fct_detections`, avec un test de bornes (0,1 à 6 km) | Ils étaient déjà dans la couche nettoyée ; la carte en a besoin. |
+
+**Problèmes rencontrés**
+
+- *Les nombres des fichiers Parquet de test arrivent en `DECIMAL`* : le calcul de l'empreinte du pixel échouait (`Decimal - float`). Résolution : conversion explicite en `float` dans la page de la carte.
+- *La carte MapLibre lève une erreur quand les tuiles ne se chargent pas* (navigateur de test sans accès à l'IGN). Ce n'est pas un défaut du site, mais le script de capture d'écran doit l'ignorer pour vérifier le dessin des pixels.
+- *Découverte grâce à la carte* : 81 des 144 détections des Bouches-du-Rhône tombent sur trois mailles de Fos-sur-Mer (zone industrielle), vues presque chaque jour depuis le 1er décembre. La règle « site persistant » (4 jours sur au moins 30 jours) ne peut pas les écarter avec 10 jours d'historique. Provence-Alpes-Côte d'Azur est donc en tête du classement à cause d'une aciérie. Question posée à Titouan : comment écarter plus vite ces sites.
+
+**Vérifications** : les modèles modifiés ont été reconstruits sur une copie de la vraie base (PASS=29 de `fct_detections` jusqu'aux agrégats). Site régénéré : la saison estivale est vide (aucune donnée de juin à octobre), la carte de chaleur a une seule colonne (décembre 2026, incomplet), et la carte montre 222 détections. Suite de tests en local : tous réussis, sauf les tests spatiaux, ignorés ici et exécutés en CI.
+
+**Sites industriels : registre IREP (2026-12-10)**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Méthode | **Croiser avec un registre public de sites industriels**, choisi par Titouan parmi : seuil de 6 jours, registre, attendre 30 jours | Plus juste qu'un seuil : on sait ce qu'est le site. |
+| Source | Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte), archive mise à jour en septembre 2026 | Liste les gros émetteurs industriels avec leurs coordonnées. La base ICPE a été écartée : fichier géographique de 2021, et des milliers de petites installations sans source de chaleur. |
+| Lecture | Détection du fichier, du séparateur, de l'encodage et des noms de colonnes ; arrêt avec la liste des colonnes trouvées si une colonne manque | Le format de l'archive n'est pas documenté de façon stable. |
+| Coordonnées | Lambert-93 converti en WGS 84 en Python (formules IGN) | Pas besoin de l'extension spatiale. Vérifié par l'origine de la projection et des allers-retours. |
+| Règle | Maille à moins de 2 km d'un établissement **et** vue chaude au moins 3 jours | Un feu isolé près d'une usine reste compté. |
+| Échec de chargement | Non bloquant (avertissement Dagster + test dbt « warn » si le registre est vide) | La règle statistique reste active ; ne pas bloquer la publication pour une source secondaire. |
+
+**Problèmes rencontrés**
+
+- *Impossible d'ouvrir l'archive IREP depuis l'environnement de développement* (data.gouv.fr y est bloqué). Je n'ai pas pu lancer une sonde temporaire en CI pour lire sa structure : l'action a été refusée. D'où un chargement tolérant, testé sur des archives fabriquées (3 séparateurs, Windows-1252, dossiers par année, colonne EPSG absente). La structure réelle sera confirmée au premier `feux-ref` de Titouan.
+- *Simulation sur la vraie base* : avec un seul établissement fictif placé à Fos-sur-Mer (43,44 ; 4,88), 130 des 222 détections passent en « site industriel », et Provence-Alpes-Côte d'Azur tombe de 63 à 14 mailles-jours. L'Occitanie passe en tête (30). Ces chiffres sont **simulés**. Les vrais chiffres viendront du registre complet.
+- *Manifeste dbt périmé* : un test d'orchestration échouait (clé inconnue) parce que le manifeste datait d'avant le nouveau modèle. Il se régénère au `dbt parse`, et la CI part toujours d'une machine neuve.

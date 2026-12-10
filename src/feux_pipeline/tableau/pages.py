@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
+from html import escape
 from typing import Any
 
 from feux_pipeline.tableau import carto, graphiques
@@ -146,8 +147,66 @@ def regions(pub: Publication) -> dict[str, Any]:
     }
 
 
+MOIS_COURTS = (
+    *("janv.", "févr.", "mars", "avr.", "mai", "juin"),
+    *("juil.", "août", "sept.", "oct.", "nov.", "déc."),
+)
+
+
+def _mois_entre(debut: date, fin: date) -> list[date]:
+    mois, courant = [], date(debut.year, debut.month, 1)
+    while courant <= fin:
+        mois.append(courant)
+        courant = date(courant.year + courant.month // 12, courant.month % 12 + 1, 1)
+    return mois
+
+
 def saison(pub: Publication) -> dict[str, Any]:
-    """Question 2 : la saison des feux commence-t-elle plus tôt ?"""
+    """Question 2 : la saison des feux commence-t-elle plus tôt ?
+
+    Deux temps : d'abord la répartition des feux sur l'année (ils ont lieu en toute saison),
+    puis le début de la saison estivale, seule période où « plus tôt » a un sens.
+    """
+    # 1. Carte de chaleur région x mois.
+    par_mois = pub.lignes(
+        """
+        select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet
+        from agg_feux_mois_region as m
+        join dim_regions as r using (code_region)
+        """
+    )
+    regions_metro = [
+        r["nom_region"]
+        for r in pub.lignes(
+            """
+            select r.nom_region, coalesce(sum(m.nb_mailles_jours), 0) as total
+            from dim_regions as r
+            left join agg_feux_mois_region as m using (code_region)
+            where r.est_metropole
+            group by r.nom_region
+            order by total desc, r.nom_region
+            """
+        )
+    ]
+    chaleur = None
+    mois_couverts: list[dict[str, Any]] = []
+    if par_mois:
+        mois = _mois_entre(min(r["mois"] for r in par_mois), max(r["mois"] for r in par_mois))
+        valeurs = {(r["mois"], r["nom_region"]): r["nb_mailles_jours"] for r in par_mois}
+        couverture = {r["mois"]: (r["nb_jours_couverts"], r["est_mois_complet"]) for r in par_mois}
+        etiquettes = [
+            f"{MOIS_COURTS[m.month - 1]} {m.year}"
+            + ("" if couverture.get(m, (0, False))[1] else " *")
+            for m in mois
+        ]
+        z = [[valeurs.get((m, reg), 0) for m in mois] for reg in regions_metro]
+        chaleur = graphiques.html(
+            graphiques.carte_chaleur(etiquettes, regions_metro, z, "Mailles-jours en feu"),
+            "chaleur-mois-regions",
+        )
+        mois_couverts = [{"mois": m, "jours": couverture.get(m, (0, False))[0]} for m in mois]
+
+    # 2. Début de la saison estivale, année par année.
     lignes = pub.lignes(
         """
         select s.*, r.nom_region
@@ -156,16 +215,15 @@ def saison(pub: Publication) -> dict[str, Any]:
         order by r.nom_region, s.annee
         """
     )
-    annees_completes = sorted({r["annee"] for r in lignes if r["est_annee_complete"]})
-    jours_couverts = {r["annee"]: r["nb_jours_couverts"] for r in lignes}
+    saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
     figures = []
-    if len(annees_completes) >= MIN_ANNEES_TENDANCE:
+    if len(saisons_completes) >= MIN_ANNEES_TENDANCE:
         for region in sorted({r["nom_region"] for r in lignes}):
             points = [
                 r
                 for r in lignes
                 if r["nom_region"] == region
-                and r["est_annee_complete"]
+                and r["est_saison_complete"]
                 and r["jour_debut_saison"] is not None
             ]
             if len(points) >= MIN_ANNEES_TENDANCE:
@@ -176,11 +234,76 @@ def saison(pub: Publication) -> dict[str, Any]:
                 figures.append({"region": region, "html": graphiques.html(fig, ident)})
     return {
         "periode": periode(pub),
+        "chaleur": chaleur,
+        "mois_couverts": mois_couverts,
         "lignes": lignes,
-        "annees_completes": annees_completes,
-        "jours_couverts": dict(sorted(jours_couverts.items())),
+        "saisons_completes": saisons_completes,
         "min_annees": MIN_ANNEES_TENDANCE,
         "figures": figures,
+    }
+
+
+JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publiés
+
+
+def _infobulle(p: dict[str, Any]) -> str:
+    """Texte de l'info-bulle d'une détection (HTML échappé)."""
+    statut = "Feu probable" if p["est_feu_probable"] else f"Écartée : {p['motif_exclusion']}"
+    if p.get("site_industriel_proche"):
+        statut += f" ({p['site_industriel_proche']})"
+    pixel = ""
+    if p["taille_pixel_scan_km"] and p["taille_pixel_trace_km"]:
+        pixel = (
+            f"<br>Pixel au sol : {p['taille_pixel_scan_km'] * 1000:.0f} m"
+            f" \N{MULTIPLICATION SIGN} {p['taille_pixel_trace_km'] * 1000:.0f} m"
+        )
+    frp = "" if p["frp_mw"] is None else f"<br>Puissance : {p['frp_mw']:.1f} MW".replace(".", ",")
+    lignes = [
+        f"<b>{escape(statut)}</b>",
+        f"{p['acquis_le_utc']:%d/%m/%Y %H:%M} UTC",
+        f"{escape(p['plateforme'])} ({escape(p['instrument'])}),"
+        f" confiance {escape(p['classe_confiance'])}",
+        f"{escape(p['nom_departement'])} ({escape(p['code_departement'])})",
+        f"{p['latitude']:.4f}, {p['longitude']:.4f}".replace(".", ","),
+    ]
+    return "<br>".join(lignes) + frp + pixel
+
+
+def carte(pub: Publication) -> dict[str, Any]:
+    """Chaque point de feu à la précision du satellite, sur un fond IGN."""
+    points = pub.lignes(
+        f"""
+        select
+            f.acquis_le_utc, f.latitude, f.longitude, f.instrument, f.plateforme,
+            f.classe_confiance, f.frp_mw, f.taille_pixel_scan_km, f.taille_pixel_trace_km,
+            f.est_feu_probable, f.motif_exclusion, f.site_industriel_proche,
+            f.code_departement, d.nom_departement
+        from fct_detections as f
+        join dim_departements as d using (code_departement)
+        where f.date_acquisition
+            > (select max(date_acquisition) from fct_detections) - {JOURS_CARTE}
+        order by f.acquis_le_utc
+        """
+    )
+    for p in points:
+        for col in (
+            "latitude",
+            "longitude",
+            "frp_mw",
+            "taille_pixel_scan_km",
+            "taille_pixel_trace_km",
+        ):
+            p[col] = None if p[col] is None else float(p[col])  # DECIMAL -> float pour le calcul
+        p["infobulle"] = _infobulle(p)
+    return {
+        "periode": periode(pub),
+        "jours_carte": JOURS_CARTE,
+        "nb_points": len(points),
+        "nb_probables": sum(1 for p in points if p["est_feu_probable"]),
+        "debut_carte": points[0]["acquis_le_utc"] if points else None,
+        "carte": graphiques.html(graphiques.carte_points(points), "carte-points")
+        if points
+        else None,
     }
 
 
@@ -206,6 +329,7 @@ def methode(pub: Publication) -> dict[str, Any]:
 
 PAGES: tuple[Page, ...] = (
     Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
+    Page("carte.html", "Carte des feux", "carte.html.j2", carte),
     Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
     Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),
     Page("methode.html", "Méthode et limites", "methode.html.j2", methode),

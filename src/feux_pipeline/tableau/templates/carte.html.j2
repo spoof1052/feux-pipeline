@@ -1,0 +1,23 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Carte des feux</h2>
+<p class="aide">
+  Chaque détection des {{ jours_carte }} derniers jours, à la précision du satellite. Le rectangle
+  est le <strong>pixel au sol</strong> : le feu est quelque part à l'intérieur, sans que l'on sache où
+  exactement. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du satellite,
+  et s'élargit vers le bord de la zone balayée. En orange, les feux probables ; en gris, les détections
+  écartées (confiance faible, site industriel connu ou source de chaleur persistante). Zoomez, puis passez en photos aériennes
+  pour voir ce qui brûle.
+</p>
+{% if carte %}
+<p class="fraicheur">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables, depuis le {{ debut_carte | date_fr }}.</p>
+<figure class="graphique">{{ carte | safe }}</figure>
+<p class="aide"><small>
+  Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0). Ils sont chargés par votre
+  navigateur depuis les serveurs de l'IGN. C'est la seule ressource externe du site.
+  La forme du pixel est approchée par un rectangle orienté nord-sud.
+</small></p>
+{% else %}
+<p>Aucune détection publiée pour l'instant.</p>
+{% endif %}
+{% endblock %}

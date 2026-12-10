@@ -25,7 +25,17 @@ vars:
   # est considérée comme une source persistante (usine, torchère...) et non un feu.
   site_persistant_min_jours: 4
   site_persistant_min_etendue_jours: 30
-  # Début / fin de saison : jour où l'on atteint 10 % / 90 % du total annuel.
+  # Site industriel : une maille dont le centre est à moins de N km d'un établissement du
+  # registre IREP, et vue chaude au moins M jours différents (un feu isolé près d'une usine
+  # reste compté). 2 km couvrent l'étendue d'une grande usine et l'imprécision du pixel.
+  site_industriel_distance_km: 2
+  site_industriel_min_jours: 3
+  # Saison estivale des feux, la seule où « commence-t-elle plus tôt ? » a un sens : en France,
+  # les feux ont lieu toute l'année (écobuage de fin d'hiver, incendies d'été). On mesure
+  # donc le début de saison à l'intérieur de cette fenêtre (mois inclus).
+  saison_mois_debut: 6
+  saison_mois_fin: 10
+  # Début / fin de saison : jour où l'on atteint 10 % / 90 % du total de la saison estivale.
   saison_seuil_debut: 0.10
   saison_seuil_fin: 0.90
   # Qualité (étape 4). Capteur muet : un capteur interrogé sans aucune détection pendant

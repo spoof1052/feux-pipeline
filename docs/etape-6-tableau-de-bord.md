@@ -163,3 +163,39 @@ Pour la future couche d'analyse (dans l'esprit de la cartographie de la scène T
 3. l'ajouter à `PAGES`.
 
 Le menu, le style, la mention de fraîcheur et la mise en ligne suivent automatiquement. Une visualisation d'un autre type (un graphe de réseau, par exemple) peut apporter sa propre bibliothèque JavaScript, copiée dans le site comme Plotly.
+
+---
+
+## 11. Correctifs après la première mise en ligne
+
+### La saison des feux dure toute l'année
+
+Premier retour sur le site en ligne : en France, **il y a des feux toute l'année**. L'écobuage et les brûlages agricoles ont lieu en fin d'hiver, surtout en montagne (Pyrénées, Massif central). Les incendies de végétation ont lieu en été, surtout autour de la Méditerranée. Un seuil de 10 % / 90 % calculé sur l'année civile mélange les deux pics : il donnerait une « saison » de février à octobre, qui ne veut rien dire.
+
+Choix retenu (par Titouan) :
+
+- **Un profil mois par mois**, par région : nouveau modèle `agg_feux_mois_region` (mailles-jours, détections, jours collectés dans le mois). Sur le site, c'est une carte de chaleur région × mois. Un astérisque signale un mois incomplet.
+- **Le début de saison n'est mesuré que sur la saison estivale** (juin à octobre, réglable avec `saison_mois_debut` et `saison_mois_fin` dans `dbt_project.yml`). C'est la seule période où la question « plus tôt ? » a un sens. `est_annee_complete` devient `est_saison_complete`, calculé sur les 153 jours de la saison.
+- Le calcul des jours couverts par la collecte sert maintenant à deux modèles. Il est donc dans une macro, `jours_couverts()`, plutôt que copié.
+- Un nouveau test vérifie que le total mensuel égale le total quotidien (`assert_agregat_mensuel_conserve_les_feux`).
+
+### Localiser chaque point de feu
+
+Deuxième retour : pouvoir voir **chaque détection à sa vraie place**. La page « Carte des feux » montre les 30 derniers jours :
+
+- **Le pixel au sol**, pas un simple point. Un satellite ne voit pas un feu, il voit un pixel plus chaud que ses voisins. Le feu est quelque part dans ce pixel. FIRMS fournit sa taille (`scan` et `track`, désormais dans `fct_detections` sous les noms `taille_pixel_scan_km` et `taille_pixel_trace_km`) : environ 375 m pour VIIRS et 1 km pour MODIS à la verticale du satellite, jusqu'à 2 à 5 fois plus au bord de la zone balayée. Sur les données de décembre, les pixels VIIRS vont de 320 à 780 m.
+- **Un fond IGN** (Géoplateforme) : le plan IGN ou les photos aériennes, au choix, pour voir ce qui brûle (champ, forêt, usine). C'est un service public gratuit, sans clé ni cookie (Licence Ouverte Etalab 2.0). Choix de Titouan, avec une contrepartie assumée : c'est la **seule ressource externe** du site. Le navigateur du visiteur télécharge les tuiles chez l'IGN. Le test « aucune ressource externe » accepte donc ce seul domaine.
+- Plotly sait afficher une carte MapLibre avec un style fourni sous forme de dictionnaire : pas de bibliothèque de plus.
+
+Cette carte a fait apparaître un problème de données. Plus de la moitié des détections des Bouches-du-Rhône tombent sur deux ou trois mailles de Fos-sur-Mer, vues chaque jour depuis le 1er décembre. C'est très probablement la zone industrielle (aciérie, raffineries), pas des feux. La règle « site persistant » (4 jours répartis sur au moins 30 jours) ne peut pas encore la repérer avec seulement 10 jours d'historique.
+
+### Écarter les sites industriels avec un registre public
+
+Choix de Titouan parmi trois options : abaisser le seuil de la règle statistique, croiser avec une liste de sites industriels, ou attendre 30 jours. Il a choisi **la liste**, plus juste.
+
+- **La source** : le Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Il liste les établissements industriels qui déclarent leurs rejets (aciéries, raffineries, cimenteries, incinérateurs...), avec leurs coordonnées. La base des installations classées (ICPE) a été écartée : son fichier géographique date de 2021 et mélange des milliers de petites installations (élevages, entrepôts) sans source de chaleur.
+- **Le chargement** (`industriels.py`, lancé par `feux-ref` et par l'asset Dagster `referentiel_industriels`). Le contenu exact de l'archive (dossiers par année, séparateur, encodage, noms de colonnes) n'est pas documenté de façon stable. Le code le **détecte** donc : il prend le fichier d'établissements de l'année la plus récente, devine le séparateur, essaie UTF-8 puis Windows-1252, et reconnaît plusieurs noms possibles pour chaque colonne. S'il manque une colonne indispensable, il s'arrête en listant les colonnes trouvées : l'erreur dit directement quoi corriger.
+- **La conversion de coordonnées.** L'IREP donne des coordonnées en Lambert-93 (EPSG:2154), la projection officielle française en mètres. On les convertit en latitude et longitude avec les formules publiées par l'IGN, en Python pur. Un test vérifie l'origine de la projection (700 000 ; 6 600 000 donne exactement 46,5° N, 3° E) et des allers-retours.
+- **La règle** (dans `int_sites_persistants`) : une maille à moins de **2 km** d'un établissement du registre, et vue chaude au moins **3 jours** différents, est un site industriel. Deux kilomètres couvrent l'étendue d'une grande usine et l'imprécision du pixel. Les 3 jours évitent d'écarter un vrai feu de broussailles qui démarre près d'une usine. Les deux seuils sont réglables dans `dbt_project.yml`.
+- **Non bloquant.** Si le registre ne se télécharge pas, le pipeline continue avec l'ancienne liste (ou sans liste). Un test dbt de sévérité « warn » signale un registre vide. La règle statistique reste active de toute façon.
+- `fct_detections` gagne `est_site_industriel`, `site_industriel_proche` (le nom de l'établissement) et un nouveau motif d'exclusion, « site industriel ». La carte affiche ce nom dans l'info-bulle.

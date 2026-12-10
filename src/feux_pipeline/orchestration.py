@@ -40,8 +40,9 @@ from dagster import (
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 from dotenv import load_dotenv
 
-from feux_pipeline import ingest, publish, reference, transform
+from feux_pipeline import industriels, ingest, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
+from feux_pipeline.reference import ReferentielError
 
 load_dotenv(override=False)  # DUCKDB_PATH, FIRMS_MAP_KEY... aussi pour le dbt lancé par Dagster
 os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
@@ -115,6 +116,29 @@ def referentiel_departements() -> MaterializeResult:
     return MaterializeResult(
         metadata={"departements": reference.run(load_settings(require_key=False))}
     )
+
+
+@asset(
+    group_name="ingestion",
+    description=(
+        "Sites industriels du Registre des émissions polluantes (IREP), dans "
+        "raw.ref_sites_industriels. Non bloquant : en cas d'échec, l'ancienne liste est gardée."
+    ),
+)
+def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    try:
+        nb = industriels.run(settings)
+    except (ReferentielError, OSError) as exc:
+        # Sans ce registre, seule la règle statistique (étape 3) écarte les sites industriels :
+        # le pipeline reste juste, un peu moins précis. On prévient sans bloquer.
+        context.log.warning("Registre des sites industriels non chargé : %s", exc)
+        con = storage.connect(settings.duckdb_path)
+        try:
+            nb = con.execute("select count(*) from raw.ref_sites_industriels").fetchone()[0]
+        finally:
+            con.close()
+    return MaterializeResult(metadata={"sites": nb})
 
 
 # --- Transformation et qualité (dbt) ------------------------------------------------------
@@ -199,7 +223,13 @@ planification_quotidienne = ScheduleDefinition(
 )
 
 defs = Definitions(
-    assets=[ingestion_firms, referentiel_departements, modeles_dbt, publication],
+    assets=[
+        ingestion_firms,
+        referentiel_departements,
+        referentiel_industriels,
+        modeles_dbt,
+        publication,
+    ],
     jobs=[pipeline_quotidien],
     schedules=[planification_quotidienne],
     resources={"dbt": DbtCliResource(project_dir=dbt_project)},

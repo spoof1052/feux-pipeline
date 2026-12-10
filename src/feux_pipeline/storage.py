@@ -54,6 +54,18 @@ create table if not exists raw.ref_departements (
     loaded_at timestamp
 );
 
+-- Référentiel : sites industriels (IREP), coordonnées converties en WGS 84 au chargement.
+create table if not exists raw.ref_sites_industriels (
+    identifiant varchar primary key,
+    nom varchar,
+    activite varchar,
+    latitude double not null,
+    longitude double not null,
+    epsg_source integer,
+    source_url varchar,
+    loaded_at timestamp
+);
+
 create table if not exists meta.ingestion_state (
     source varchar not null,
     bbox varchar not null,
