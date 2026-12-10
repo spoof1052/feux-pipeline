@@ -48,3 +48,15 @@ def test_resumer_run_results():
         ]
     }
     assert resumer_run_results(rr) == {"pass": 2, "warn": 1, "success": 1}
+
+
+def test_manifest_uses_absolute_project_path():
+    # Régression du premier lancement sur GitHub Actions : un manifeste généré avec un
+    # chemin relatif empêchait dbt, relancé par Dagster depuis transform/, de trouver le seed.
+    import json
+    from pathlib import Path
+
+    from feux_pipeline.orchestration import dbt_project
+
+    manifest = json.loads(Path(dbt_project.manifest_path).read_text(encoding="utf-8"))
+    assert Path(manifest["nodes"]["seed.feux.regions"]["root_path"]).is_absolute()

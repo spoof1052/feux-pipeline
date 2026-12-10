@@ -212,3 +212,12 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 **Premier lancement local du job Dagster (2026-12-11, 00:01 heure de Paris)**
 
 - `uv run dagster dev`, puis « Materialize all » sur `pipeline_quotidien` : statut **Success**, en **48 s**, pour l'ensemble de la chaîne (ingestion, référentiel, modèles et contrôles dbt, publication).
+
+**Premier lancement sur GitHub Actions : échec (2026-12-10, exécution 48669375272)**
+
+- Symptôme : l'étape Dagster échoue en 44 s. `dbt build` : PASS=59, ERROR=1, SKIP=12 ; erreur `IO Error: No files found that match the pattern "transform/seeds/regions.csv"`. La publication n'a pas été exécutée (porte de qualité respectée), la base a quand même été sauvegardée (voulu : l'ingestion avait réussi).
+- Cause : sur une machine neuve, il n'y a pas encore de manifeste dbt ; le module d'orchestration le génère au chargement avec `--project-dir transform`, un chemin **relatif**. dbt l'enregistre tel quel dans le manifeste (`root_path: transform`). Ensuite, `dagster-dbt` relance dbt depuis le dossier `transform/` lui-même : le seed est cherché dans `transform/transform/seeds/`. En local et dans les tests, le manifeste existait déjà avec un chemin absolu (généré par `dagster dev`), d'où un échec visible seulement sur une machine neuve.
+- **Résolution :** `feux-transform` passe toujours des chemins **absolus** à dbt. Test de régression : le manifeste doit contenir un chemin absolu.
+- Au passage : avertissement « Node.js 20 obsolète » sur les actions. Mise à jour vers `actions/checkout@v6`, `astral-sh/setup-uv@v8.0.0` (la v8 ne publie plus d'étiquette `v8` flottante, d'où la version complète) et `actions/upload-artifact@v7`.
+- La sauvegarde après un échec est sans risque pour l'historique : elle n'a lieu que si la restauration a réussi (ou au tout premier lancement), et le contenu sauvegardé est la base restaurée plus les nouvelles données brutes. Ce premier lancement a donc créé la release `donnees` avec 10 jours de données.
+- Leçon : tester « depuis une machine neuve ». Un environnement de développement garde des fichiers générés (ici le manifeste) qui masquent ce genre de problème.
