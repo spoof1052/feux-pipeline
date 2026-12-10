@@ -19,7 +19,11 @@ DEFAULT_PROJECT_DIR = "transform"
 
 
 def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
-    project_dir = project_dir or Path(os.environ.get("DBT_PROJECT_DIR", DEFAULT_PROJECT_DIR))
+    # Chemin absolu : dbt enregistre ce chemin dans son manifeste, et Dagster relance dbt
+    # depuis un autre dossier ; un chemin relatif y désignerait des fichiers inexistants.
+    project_dir = (
+        project_dir or Path(os.environ.get("DBT_PROJECT_DIR", DEFAULT_PROJECT_DIR))
+    ).resolve()
     args = list(argv) or ["build"]
     if "--project-dir" not in args:
         args += ["--project-dir", str(project_dir)]
