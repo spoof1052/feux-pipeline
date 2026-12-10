@@ -17,7 +17,7 @@
 | 1 | Choix de la source | ✅ |
 | 2 | Ingestion incrémentale, reprise sur erreur, journaux | ✅ |
 | 3 | DuckDB + dbt (brut / nettoyé / métier) | ✅ |
-| 4 | Tests de qualité bloquants | à venir |
+| 4 | Tests de qualité bloquants | ✅ |
 | 5 | Orchestration locale + exécution quotidienne | à venir |
 | 6 | Tableau de bord statique | à venir |
 | 7 | Observabilité | à venir |
@@ -31,6 +31,7 @@ cp .env.example .env         # puis renseigner FIRMS_MAP_KEY (clé gratuite)
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
 uv run feux-ref              # contours des départements (une fois)
 uv run feux-transform        # dbt build : modèles + tests
+uv run feux-publish          # contrôles de qualité, puis publication si tout est au vert
 uv run pytest
 uv run ruff check .
 ```
@@ -61,6 +62,10 @@ flowchart LR
 - Documentation navigable : `uv run feux-transform docs generate` puis `uv run feux-transform docs serve`.
 - Détails et justifications : [docs/etape-3-transformation.md](docs/etape-3-transformation.md).
 
+**Qualité**
+
+`feux-publish` vérifie la fraîcheur de l'ingestion, lance `dbt build` (une cinquantaine de contrôles : valeurs manquantes, doublons, bornes physiques, cohérence entre couches, capteur muet), et n'exporte les tables métier en Parquet dans `data/publication/` que si aucun contrôle bloquant n'échoue. Sinon, la publication précédente reste en place et la commande renvoie un code d'erreur. Détails : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
+
 ## English
 
 **The problem.** Which French regions burn the most, is the fire season starting earlier each year, and what share of declared fires do satellites actually detect?
@@ -75,11 +80,14 @@ cp .env.example .env         # then set FIRMS_MAP_KEY (free key)
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # French department boundaries (once)
 uv run feux-transform        # dbt build: models + tests
+uv run feux-publish          # quality gate, then publish if everything is green
 uv run pytest
 uv run ruff check .
 ```
 
 Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/ingest.log`. dbt then builds the `nettoye` (cleaned) and `metier` (business) schemas: typed and harmonised MODIS / VIIRS detections, each point matched to its department with DuckDB spatial SQL, persistent heat sources (factories, flares) flagged rather than deleted, and daily / seasonal aggregates. Hotspot counts depend on how many satellites are flying, so year-on-year comparisons use the number of ~1 km² grid cells on fire per day instead. Browse the docs with `uv run feux-transform docs generate` then `uv run feux-transform docs serve`.
+
+**Quality gate.** `feux-publish` checks ingestion freshness, runs `dbt build` (missing values, duplicates, physical bounds, cross-layer consistency, silent-sensor detection), and only then exports the business tables to Parquet in `data/publication/`, swapping the folder in one go. Any blocking failure leaves the previous publication untouched and exits non-zero; warnings are counted in the published `manifest.json`.
 
 *Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL).*
 
