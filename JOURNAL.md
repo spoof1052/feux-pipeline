@@ -134,4 +134,9 @@ Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transfor
 - `feux-transform` : PASS=35, ERROR=1, SKIP=8. Le test `relationships` « chaque département a une région connue » a échoué sur ces 8 lignes, et dbt a sauté `dim_departements`, `dim_regions` et leurs tests au lieu de publier des dimensions incohérentes. Le test a fait son travail.
 - Deuxième défaut trouvé au passage : `est_metropole` reposait sur « le code ne commence pas par 97 », ce qui aurait classé la Polynésie (987) en métropole et calculé sa surface en Lambert-93.
 - **Résolution :** `stg_ref__departements` ne garde que les 96 départements métropolitains (codes à 2 caractères, 2A et 2B compris) et les 5 départements d'outre-mer ; `est_metropole` = code à 2 caractères. Le test de bout en bout contient désormais une collectivité d'outre-mer fictive, pour que ce cas reste couvert.
-- `fct_detections` : **222** détections en France, dont **220** feux probables et **2** de confiance faible ; **0** site persistant, comme prévu avec 10 jours d'historique. L'écart avec les détections ingérées correspond aux points de l'emprise rectangulaire situés hors de France (mer, Espagne, Italie, Suisse, Allemagne, Belgique, Royaume-Uni), gardés dans `int_detections_localisees` avec `est_en_france = faux`.
+- `fct_detections` : **222** détections en France, dont **220** feux probables et **2** de confiance faible ; **0** site persistant, comme prévu avec 10 jours d'historique.
+
+**Relance après correction, sous dbt 1.11.17**
+
+- `feux-transform` : **PASS=44, ERROR=0, SKIP=0**, en 6 s environ.
+- Rattachement spatial vérifié : sur les **335** détections ingérées, **222** tombent dans un département français et **113** hors de France (mer et pays voisins couverts par l'emprise rectangulaire). Elles restent dans `int_detections_localisees` avec `est_en_france = faux` et ne vont pas dans la couche métier. Un tiers de l'emprise est donc hors sujet pour la France : c'est le prix d'une emprise rectangulaire, mais c'est aussi ce qui rendra le passage au monde trivial.
