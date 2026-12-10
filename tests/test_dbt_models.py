@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from feux_pipeline import reference, storage, transform
+from feux_pipeline import publish, reference, storage, transform
+from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
 
@@ -78,8 +79,8 @@ def insert_detections(db: Path, rows, now: datetime) -> None:
     con = storage.connect(db)
     con.executemany(
         "insert into raw.firms_detections (source, latitude, longitude, acq_date, acq_time, "
-        "satellite, confidence, frp, daynight, run_id, ingested_at) "
-        "values (?, ?, ?, ?, ?, ?, ?, '5.0', 'D', 'test', ?)",
+        "satellite, confidence, bright_ti4, brightness, frp, daynight, run_id, ingested_at) "
+        "values (?, ?, ?, ?, ?, ?, ?, '330.5', '320.4', '5.0', 'D', 'test', ?)",
         [(*r, now) for r in rows],
     )
     con.execute(
@@ -108,6 +109,15 @@ def db(tmp_path, monkeypatch) -> Path:
     )
     con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
+    # Une ingestion réussie il y a une heure : la fraîcheur est bonne.
+    con = storage.connect(path)
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
+    con.execute(
+        "insert into meta.ingestion_runs (run_id, started_at, finished_at, status) "
+        "values ('test', ?, ?, 'success')",
+        [recent, recent],
+    )
+    con.close()
     return path
 
 
@@ -190,3 +200,85 @@ def test_incremental_only_processes_new_rows(db):
     # Relancer sans nouvelle donnée ne change rien (idempotent).
     assert transform.main(["build"]) == 0
     assert query(db, "select count(*) from metier.fct_detections") == [(10,)]
+
+
+# --- étape 4 : la qualité bloque la publication ------------------------------------------
+
+
+@pytest.fixture
+def pub_settings(db, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUBLICATION_DIR", str(tmp_path / "publication"))
+    return load_settings(require_key=False)
+
+
+def manifest(settings) -> dict:
+    return json.loads((settings.publication_dir / "manifest.json").read_text(encoding="utf-8"))
+
+
+def test_publication_when_quality_is_green(pub_settings):
+    assert publish.run(pub_settings) == 0
+    m = manifest(pub_settings)
+    assert m["lignes"]["fct_detections"] == 9
+    assert m["controles"]["fraicheur"] == {"pass": 1}
+    assert "fail" not in m["controles"]["build"] and "error" not in m["controles"]["build"]
+    parquet = (pub_settings.publication_dir / "fct_detections.parquet").as_posix()
+    assert query(pub_settings.duckdb_path, f"select count(*) from '{parquet}'") == [(9,)]
+
+
+def test_out_of_bounds_value_blocks_publication(pub_settings):
+    assert publish.run(pub_settings) == 0
+    before = manifest(pub_settings)
+
+    # Une latitude impossible arrive dans la couche brute.
+    insert_detections(
+        pub_settings.duckdb_path,
+        [det(VIIRS20, 95.0, 5.0, "2026-07-14")],
+        datetime(2026, 7, 15, 6),
+    )
+    assert publish.run(pub_settings) == 1
+    assert manifest(pub_settings) == before  # l'ancienne publication est intacte
+
+
+def test_stale_ingestion_blocks_publication(pub_settings):
+    old = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=3)
+    con = duckdb.connect(str(pub_settings.duckdb_path))
+    con.execute("update meta.ingestion_runs set finished_at = ?", [old])
+    con.close()
+    assert publish.run(pub_settings) == 1
+    assert not pub_settings.publication_dir.exists()
+
+
+def _capteur_muet_statuses(db, sources_derniere_execution):
+    con = storage.connect(db)
+    # Ancienne exécution : S-NPP interrogé jusqu'au 31/12, sans aucune détection.
+    con.execute(
+        "insert into meta.ingestion_runs (run_id, started_at, finished_at, status) "
+        "values ('ancien', '2026-01-01', '2026-01-01', 'success')"
+    )
+    con.execute(
+        "insert into meta.ingestion_windows values ('ancien', 'VIIRS_SNPP_NRT', "
+        "'2026-12-20', '2026-12-31', 'success', 0, 0, 0, null)"
+    )
+    for source in sources_derniere_execution:
+        con.execute(
+            "insert into meta.ingestion_windows values ('test', ?, "
+            "'2026-12-20', '2026-12-31', 'success', 0, 0, 0, null)",
+            [source],
+        )
+    con.close()
+    # NOAA-20 voit un feu dans les 7 derniers jours.
+    insert_detections(db, [det(VIIRS20, 44.0, 5.0, "2026-12-30")], datetime(2026, 12, 31))
+    result = transform.invoke(
+        ["test", "-s", "capteur_muet_alerte", "--vars", "{capteur_muet_alerte_min_autres: 1}"]
+    )
+    return publish.summarize("test", result).statuses
+
+
+def test_capteur_retire_ne_declenche_plus_d_alerte(db):
+    # S-NPP n'est plus dans la dernière exécution : pas d'alerte.
+    assert _capteur_muet_statuses(db, []) == {"pass": 1}
+
+
+def test_capteur_muet_interroge_declenche_une_alerte(db):
+    # S-NPP encore interrogé lors de la dernière exécution, sans détection : alerte.
+    assert _capteur_muet_statuses(db, ["VIIRS_SNPP_NRT"]) == {"warn": 1}

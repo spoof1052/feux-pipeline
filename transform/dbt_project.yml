@@ -28,6 +28,17 @@ vars:
   # Début / fin de saison : jour où l'on atteint 10 % / 90 % du total annuel.
   saison_seuil_debut: 0.10
   saison_seuil_fin: 0.90
+  # Qualité (étape 4). Capteur muet : un capteur interrogé sans aucune détection pendant
+  # N jours, alors que les autres capteurs en ont vu au moins M sur la même période.
+  # Le seuil bloquant exige beaucoup d'activité ailleurs : en hiver, MODIS (1 km) peut rester
+  # muet deux semaines sur la France sans être en panne ; on ne bloque pas pour ça.
+  capteur_muet_alerte_jours: 7
+  capteur_muet_alerte_min_autres: 50
+  capteur_muet_bloquant_jours: 15
+  capteur_muet_bloquant_min_autres: 500
+  # Part minimale des détections de l'emprise qui tombent en France (garde-fou contre des
+  # coordonnées inversées). À mettre à 0 si l'emprise devient le monde entier.
+  part_min_en_france: 0.3
 
 models:
   feux:

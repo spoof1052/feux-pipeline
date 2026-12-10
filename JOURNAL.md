@@ -140,3 +140,40 @@ Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transfor
 
 - `feux-transform` : **PASS=44, ERROR=0, SKIP=0**, en 6 s environ.
 - Rattachement spatial vérifié : sur les **335** détections ingérées, **222** tombent dans un département français et **113** hors de France (mer et pays voisins couverts par l'emprise rectangulaire). Elles restent dans `int_detections_localisees` avec `est_en_france = faux` et ne vont pas dans la couche métier. Un tiers de l'emprise est donc hors sujet pour la France : c'est le prix d'une emprise rectangulaire, mais c'est aussi ce qui rendra le passage au monde trivial.
+
+## Étape 4 : qualité des données, bloquante (2026-12-10)
+
+Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
+
+**Décisions**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Politique | **Bloquant** si la donnée est fausse ou le pipeline cassé ; **alerte** si elle est seulement suspecte | Un contrôle trop sévère bloque pour rien et finit ignoré. |
+| Outils | 59 tests de données dbt (dont 5 en alerte) + 3 tests unitaires + 1 contrôle de fraîcheur. Génériques fournis, 6 génériques sur mesure (`transform/tests/generic/`), 3 singuliers | Pas de `dbt_utils` : six macros lisibles plutôt qu'un `dbt deps` qui télécharge à chaque environnement neuf. |
+| Valeurs manquantes | `not_null` bloquant sur position, date, heure, instrument, plateforme, confiance, température ; FRP toléré jusqu'à 1 % de NULL (alerte) | Le `try_cast` de l'étape 3 transforme l'illisible en NULL : ces tests le rattrapent. |
+| Doublons | Unicité de (plateforme, instant, latitude, longitude) | La clé brute n'empêche pas le même pixel d'arriver par deux produits (NRT puis archive). |
+| Bornes | Physiques, pas statistiques (coordonnées, dates depuis 2000-11-01 et pas dans le futur, 150-800 K, 0-100 000 MW, pixel 0-10 km) | On cherche l'impossible, pas le rare. |
+| Garde-fou | Au moins 30 % des détections de l'emprise en France (alerte) | Attrape une inversion latitude / longitude que rien d'autre ne verrait. À mettre à 0 pour le monde. |
+| Cohérence | Faits = détections localisées en France ; somme de l'agrégat = feux probables | Une jointure qui perd ou duplique des lignes passe tous les tests par table. |
+| Fraîcheur | Sur `meta.ingestion_runs` (pas sur les détections) : alerte après 30 h, blocage après 54 h | En hiver, une journée sans feu est normale ; une journée sans exécution ne l'est pas. |
+| Capteur muet | Interrogé sans aucune détection pendant 7 jours alors que les autres en ont ≥ 50 : alerte ; 15 jours et ≥ 500 : blocage | Transforme l'avertissement de l'étape 2 (cas S-NPP) en contrôle, sans bloquer quand MODIS se tait en hiver. |
+| Publication | `feux-publish` : fraîcheur, puis `dbt build`, puis export Parquet dans un dossier temporaire et bascule ; en cas d'échec, l'ancienne publication reste | `dbt build` remplace une table *avant* de la tester : le tableau de bord ne doit lire que l'export validé. |
+| Manifeste | `manifest.json` publié avec les données : date, contrôles par statut, alertes, lignes par table | Le tableau de bord pourra afficher l'âge et l'état de ses données (prépare l'étape 7). |
+
+**Problèmes rencontrés**
+
+- *Le capteur muet bloquait à tort sur des données de test* : avec un seul seuil d'activité (50) pour les deux niveaux, la fenêtre de 15 jours accumule plus de détections chez les autres capteurs que celle de 7 jours, et le niveau bloquant se déclenchait avant l'alerte. Surtout, MODIS ne voit que 2 points en 10 jours sur la France en décembre : un blocage à 15 jours aurait arrêté la publication en plein hiver sans panne. Résolution : seuils d'activité séparés, 50 pour l'alerte, 500 pour le blocage.
+- *Le nouveau contrôle a trouvé un défaut… dans mes propres données de test* : le test de bout en bout insérait des détections sans température de brillance, et le `not_null` sur `temperature_brillance_k` a fait échouer la CI. Le contrôle fonctionne : ce sont les données fictives qui ont été complétées.
+- *API DuckDB 2.0* : `duckdb.sql(...).fetchone()` n'existe plus sur une relation ; il faut `fetchall()`. Rencontré dans un test.
+
+**Premier lancement réel de la porte de qualité (2026-12-10)**
+
+- Ingestion juste avant : 3 fenêtres, 39 lignes reçues, 0 nouvelle (journée déjà chargée), 5,4 s.
+- `feux-publish` : fraîcheur **PASS** ; `dbt build` **PASS=71, WARN=1, ERROR=0** en 6,4 s.
+- Une alerte `capteur_muet_alerte`, sans blocage (le niveau bloquant passe).
+- **Problème : fausse alerte.** J'attendais MODIS, mais depuis le 2026-12-03 la base contient MODIS 2, NOAA-20 137, NOAA-21 111 détections. Le capteur en cause était **VIIRS S-NPP** : interrogé au premier lancement (fenêtres jusqu'au 10 décembre), puis retiré de la configuration. Le test considérait « interrogé » tout capteur ayant une fenêtre réussie dans la période, même s'il n'est plus demandé.
+- **Résolution :** le test ne regarde plus que les capteurs interrogés lors de la **dernière ingestion terminée**. Deux tests de bout en bout couvrent les deux cas : capteur retiré (pas d'alerte) et capteur toujours interrogé mais muet (alerte).
+- Leçon : un contrôle sur l'historique doit tenir compte des changements de configuration ; sinon il alerte sur une décision volontaire.
+- Publié dans `data/publication/` : 101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année.
+- Avertissement de `uv sync` : `build_system.requires = ["uv-build>=0.8,<0.12"]` n'incluait pas la version de `uv` installée sur le poste (plus récente). Borne relevée à `<0.14` (dernière version : 0.13.14). La borne haute reste utile : elle évite qu'une future version majeure du constructeur casse l'installation sans prévenir.

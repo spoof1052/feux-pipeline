@@ -17,6 +17,7 @@ dependencies = [
 feux-ingest = "feux_pipeline.ingest:main"
 feux-ref = "feux_pipeline.reference:main"
 feux-transform = "feux_pipeline.transform:main"
+feux-publish = "feux_pipeline.publish:main"
 
 [dependency-groups]
 dev = [
@@ -27,7 +28,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.12"]
+requires = ["uv_build>=0.8,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff]

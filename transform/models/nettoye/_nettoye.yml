@@ -5,6 +5,12 @@ models:
     description: >
       Détections FIRMS typées et harmonisées entre MODIS et VIIRS. Une ligne par ligne brute,
       aucune suppression. Les valeurs illisibles deviennent NULL.
+    data_tests:
+      # Même satellite, même instant, même pixel : un doublon, même s'il vient de deux
+      # produits différents (par exemple NRT puis archive standard).
+      - combinaison_unique:
+          arguments:
+            columns: [plateforme, acquis_le_utc, latitude, longitude]
     columns:
       - name: detection_id
         description: Identifiant stable (empreinte md5 de la clé brute).
@@ -13,36 +19,76 @@ models:
         description: Produit FIRMS d'origine (ex. VIIRS_NOAA20_NRT).
       - name: latitude
         description: Latitude du centre du pixel (degrés décimaux, WGS84).
+        data_tests:
+          - not_null
+          - valeur_entre:
+              arguments: {min_value: -90, max_value: 90}
       - name: longitude
         description: Longitude du centre du pixel (degrés décimaux, WGS84).
+        data_tests:
+          - not_null
+          - valeur_entre:
+              arguments: {min_value: -180, max_value: 180}
       - name: date_acquisition
         description: Date du passage du satellite (UTC).
+        data_tests:
+          - not_null
+          - pas_dans_le_futur
+          # Premier jour de données MODIS (satellite Terra).
+          - valeur_entre:
+              arguments: {min_value: "date '2000-11-01'", max_value: "date '2100-01-01'"}
       - name: acquis_le_utc
         description: Date et heure du passage du satellite (UTC).
+        data_tests: [not_null]
       - name: instrument
         description: VIIRS, MODIS ou LANDSAT, déduit du produit.
+        data_tests: [not_null]
       - name: plateforme
         description: Satellite (NOAA-20, NOAA-21, Suomi NPP, Terra, Aqua).
+        data_tests: [not_null]
       - name: confiance_brute
         description: Confiance telle que publiée (pourcentage MODIS ou l/n/h VIIRS).
       - name: classe_confiance
         description: Confiance harmonisée en trois classes.
         data_tests:
+          - not_null
           - accepted_values:
               arguments:
                 values: ['faible', 'nominale', 'haute']
       - name: temperature_brillance_k
         description: Température de brillance du canal « feu » (I-4 VIIRS, 21/22 MODIS), en kelvins.
+        data_tests:
+          - not_null
+          # Bornes physiques larges : en dehors, la valeur est absurde, pas seulement rare.
+          - valeur_entre:
+              arguments: {min_value: 150, max_value: 800}
       - name: temperature_fond_k
         description: Température de brillance du canal de fond (I-5 VIIRS, 31 MODIS), en kelvins.
       - name: frp_mw
         description: Puissance radiative du feu (mégawatts). Proxy de l'intensité.
+        data_tests:
+          - valeur_entre:
+              arguments: {min_value: 0, max_value: 100000}
+          - taux_de_nuls_max:
+              arguments: {max_ratio: 0.01}
+              config:
+                severity: warn
       - name: taille_pixel_scan_km
         description: Taille du pixel le long du balayage (km). Grandit en bord de fauchée.
+        data_tests:
+          - valeur_entre:
+              arguments: {min_value: 0, max_value: 10}
       - name: taille_pixel_trace_km
         description: Taille du pixel le long de la trace (km).
+        data_tests:
+          - valeur_entre:
+              arguments: {min_value: 0, max_value: 10}
       - name: est_de_jour
         description: Vrai si la détection a été faite de jour.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: version_algorithme
         description: Version de l'algorithme de détection.
       - name: est_quasi_temps_reel
@@ -99,6 +145,13 @@ models:
         description: Région du département, NULL hors de France.
       - name: est_en_france
         description: Vrai si le point tombe dans un département français.
+        data_tests:
+          - not_null
+          - proportion_vraie_min:
+              arguments:
+                min_ratio: "{{ var('part_min_en_france') }}"
+              config:
+                severity: warn
       - name: maille_id
         description: >
           Maille de la grille (pas réglable, 0,01° par défaut, soit ~1,1 km en latitude
