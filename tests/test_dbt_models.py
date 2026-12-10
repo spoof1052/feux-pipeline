@@ -79,8 +79,8 @@ def insert_detections(db: Path, rows, now: datetime) -> None:
     con = storage.connect(db)
     con.executemany(
         "insert into raw.firms_detections (source, latitude, longitude, acq_date, acq_time, "
-        "satellite, confidence, frp, daynight, run_id, ingested_at) "
-        "values (?, ?, ?, ?, ?, ?, ?, '5.0', 'D', 'test', ?)",
+        "satellite, confidence, bright_ti4, brightness, frp, daynight, run_id, ingested_at) "
+        "values (?, ?, ?, ?, ?, ?, ?, '330.5', '320.4', '5.0', 'D', 'test', ?)",
         [(*r, now) for r in rows],
     )
     con.execute(
