@@ -221,3 +221,10 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 - Au passage : avertissement « Node.js 20 obsolète » sur les actions. Mise à jour vers `actions/checkout@v6`, `astral-sh/setup-uv@v8.0.0` (la v8 ne publie plus d'étiquette `v8` flottante, d'où la version complète) et `actions/upload-artifact@v7`.
 - La sauvegarde après un échec est sans risque pour l'historique : elle n'a lieu que si la restauration a réussi (ou au tout premier lancement), et le contenu sauvegardé est la base restaurée plus les nouvelles données brutes. Ce premier lancement a donc créé la release `donnees` avec 10 jours de données.
 - Leçon : tester « depuis une machine neuve ». Un environnement de développement garde des fichiers générés (ici le manifeste) qui masquent ce genre de problème.
+
+**Après le correctif : succès sur GitHub Actions (2026-12-10, exécution 48670481151)**
+
+- Une deuxième exécution lancée avant le merge du correctif (48670237074, commit `e88f5d2`) a échoué de la même façon. C'est attendu, puisqu'elle tournait encore sur l'ancien code.
+- Après le merge, l'exécution 48670481151 réussit en **35 s** de bout en bout, dont 18 s pour l'étape Dagster. La base est restaurée depuis la release, l'ingestion prend 3,9 s, `dbt build` donne **PASS=72 WARN=0 ERROR=0** en 2,7 s, la fraîcheur passe, et la publication prend 0,5 s.
+- Sauvegarde : `feux.duckdb.gz` fait **3,4 Mo** dans la release `donnees`. L'artefact `publication` fait 0,9 Mo et il est conservé 30 jours.
+- Le run quotidien planifié (05:17 UTC) prend le relais à partir de maintenant.
