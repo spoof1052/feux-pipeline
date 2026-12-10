@@ -49,11 +49,13 @@ L'étape 3 construit, avec dbt, la chaîne qui règle ces problèmes, **document
 
 **Pourquoi DuckDB et pas Postgres ?** Les données tiennent dans un fichier, il n'y a qu'un seul écrivain (le pipeline), et les requêtes sont analytiques (agrégats sur beaucoup de lignes). DuckDB est fait pour ça, sans serveur à administrer ni à exposer. Postgres se justifierait si plusieurs applications écrivaient en même temps ou s'il fallait servir des requêtes en ligne.
 
-**Pourquoi dbt Core 1.12 et pas dbt v2 ?** En installant dbt, un message annonce que la v2 (moteur réécrit en Rust, sorti en septembre 2026) est la version par défaut des nouvelles installations. On reste sur la 1.x, pour trois raisons :
+**Pourquoi dbt Core 1.11 et pas dbt v2 ?** En installant dbt, un message annonce que la v2 (moteur réécrit en Rust, sorti en septembre 2026) est la version par défaut des nouvelles installations. On reste sur la 1.x, pour trois raisons :
 
 1. dbt Core 1.x + `dbt-duckdb` s'installent comme de simples paquets Python, verrouillés dans `uv.lock` comme le reste ;
 2. la licence est Apache 2.0 sans ambiguïté (la v2 a deux distributions, dont une propriétaire) ;
 3. la 1.x reste supportée, et le projet est écrit pour être compatible avec la v2 (`--select` plutôt que `--models`, pas de clés YAML inconnues). Une migration plus tard sera simple.
+
+Et pourquoi la 1.11 plutôt que la 1.12 ? La 1.12 dépend d'un paquet, `dbt-core-experimental-parser`, publié uniquement en sources : à l'installation, il télécharge un binaire depuis GitHub. Sur Windows, ce téléchargement a échoué (erreur de certificat), et surtout il échappe au verrou `uv.lock`, qui ne peut pas vérifier l'empreinte d'un fichier récupéré en cours de construction. La 1.11 n'a pas cette dépendance (voir JOURNAL.md).
 
 ---
 

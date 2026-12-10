@@ -93,7 +93,7 @@ Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transfor
 | Sujet | Choix | Pourquoi |
 |---|---|---|
 | Base | DuckDB (fichier unique), pas Postgres | Un seul écrivain, requêtes analytiques, rien à administrer ni à exposer. |
-| Outil | dbt Core 1.12 + `dbt-duckdb`, pas dbt v2 | La v2 (moteur Rust, sortie en septembre 2026) est proposée par défaut à l'installation, mais la 1.x reste supportée, s'installe comme un paquet Python verrouillé par `uv`, et sa licence est Apache 2.0 sans ambiguïté. Projet écrit pour rester compatible v2 (`--select`, YAML strict). |
+| Outil | dbt Core 1.11 + `dbt-duckdb`, pas dbt v2 | La v2 (moteur Rust, sortie en septembre 2026) est proposée par défaut à l'installation, mais la 1.x reste supportée, s'installe comme un paquet Python verrouillé par `uv`, et sa licence est Apache 2.0 sans ambiguïté. Projet écrit pour rester compatible v2 (`--select`, YAML strict). |
 | Couches | `raw`/`meta` (Python) → `nettoye` → `metier`, plus `referentiel` (seeds) | Une raison de changer par couche ; la donnée brute n'est jamais altérée. Macro `generate_schema_name` pour des noms de schémas lisibles. |
 | Nommage | Préfixes dbt (`stg_`, `int_`, `fct_`, `dim_`, `agg_`), colonnes dérivées en français, booléens en `est_` | Convention reconnue par tout data engineer, lisible pour un public français. |
 | Lancement | `uv run feux-transform` (lit `.env`, passe les bons dossiers à dbt, coupe les statistiques d'usage) | `profiles.yml` est versionné car il ne contient aucun secret, seulement `env_var('DUCKDB_PATH')`. |
@@ -119,3 +119,11 @@ Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transfor
 - Après un changement du référentiel des départements : `uv run feux-transform build --full-refresh`.
 - Étape 4 : fraîcheur des sources (par capteur, sur plusieurs jours), bornes (latitude, FRP), valeurs manquantes, et blocage de la publication.
 - Brûlages agricoles et BDIFF : croisement avec l'occupation du sol et avec les feux déclarés.
+
+**Problème : `uv sync` échoue sous Windows avec dbt Core 1.12 (2026-12-10)**
+
+- Symptôme : `Failed to build dbt-core-experimental-parser==2.0.15`, `SSL: CERTIFICATE_VERIFY_FAILED ... unable to get issuer certificate` en téléchargeant `dbt_core_experimental_parser-2.0.15-py3-none-win_amd64.whl` depuis les *releases* GitHub de dbt-labs.
+- Cause : dbt Core 1.12 dépend de `dbt-core-experimental-parser` (l'analyseur de la v2), publié sur PyPI **uniquement en sources**. Son script de construction télécharge le vrai binaire avec `urllib`, qui n'utilise pas le même magasin de certificats que `uv` ; sous Windows, la chaîne de certificats n'a pas pu être vérifiée. `uv`, lui, avait bien téléchargé tout le reste depuis PyPI.
+- Deux solutions possibles : contourner sur le poste (pointer `SSL_CERT_FILE` vers un magasin de certificats complet), ou ne pas dépendre de ce paquet.
+- **Résolution :** `dbt-core>=1.10,<1.12`, soit dbt Core 1.11.17. On n'utilise aucune fonction propre à la 1.12. Raison de fond : un paquet qui télécharge un binaire pendant sa construction échappe au verrou `uv.lock` (l'empreinte du binaire n'est pas vérifiée), ce qui n'est pas acceptable pour un pipeline reproductible. Vérifié : plus aucun paquet du verrou n'est publié seulement en sources.
+- Leçon : regarder ce que tire une mise à jour mineure. Un `uv lock` qui ajoute une dépendance inconnue mérite un coup d'œil.
