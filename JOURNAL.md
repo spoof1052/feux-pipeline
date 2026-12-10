@@ -127,3 +127,11 @@ Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transfor
 - Deux solutions possibles, puisque relancer jusqu'à ce que ça passe n'en est pas une (la CI quotidienne échouerait au hasard) : contourner sur le poste (pointer `SSL_CERT_FILE` vers un magasin de certificats complet), ou ne pas dépendre de ce paquet.
 - **Résolution :** `dbt-core>=1.10,<1.12`, soit dbt Core 1.11.17. On n'utilise aucune fonction propre à la 1.12. Raison de fond : un paquet qui télécharge un binaire pendant sa construction échappe au verrou `uv.lock` (l'empreinte du binaire n'est pas vérifiée), ce qui n'est pas acceptable pour un pipeline reproductible. Vérifié : plus aucun paquet du verrou n'est publié seulement en sources.
 - Leçon : regarder ce que tire une mise à jour mineure. Un `uv lock` qui ajoute une dépendance inconnue mérite un coup d'œil.
+
+**Premier lancement réel de dbt (2026-12-10, encore sous dbt 1.12)**
+
+- `feux-ref` : **109** entités chargées en 1,1 s, et non 101. Le fichier des contours inclut les 8 collectivités d'outre-mer (codes 975, 977, 978, 984, 986 à 989).
+- `feux-transform` : PASS=35, ERROR=1, SKIP=8. Le test `relationships` « chaque département a une région connue » a échoué sur ces 8 lignes, et dbt a sauté `dim_departements`, `dim_regions` et leurs tests au lieu de publier des dimensions incohérentes. Le test a fait son travail.
+- Deuxième défaut trouvé au passage : `est_metropole` reposait sur « le code ne commence pas par 97 », ce qui aurait classé la Polynésie (987) en métropole et calculé sa surface en Lambert-93.
+- **Résolution :** `stg_ref__departements` ne garde que les 96 départements métropolitains (codes à 2 caractères, 2A et 2B compris) et les 5 départements d'outre-mer ; `est_metropole` = code à 2 caractères. Le test de bout en bout contient désormais une collectivité d'outre-mer fictive, pour que ce cas reste couvert.
+- `fct_detections` : **222** détections en France, dont **220** feux probables et **2** de confiance faible ; **0** site persistant, comme prévu avec 10 jours d'historique. L'écart avec les détections ingérées correspond aux points de l'emprise rectangulaire situés hors de France (mer, Espagne, Italie, Suisse, Allemagne, Belgique, Royaume-Uni), gardés dans `int_detections_localisees` avec `est_en_france = faux`.

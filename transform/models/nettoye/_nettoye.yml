@@ -55,7 +55,10 @@ models:
         description: Horodatage (UTC) de l'insertion dans la couche brute.
 
   - name: stg_ref__departements
-    description: Contours des départements convertis en géométries, avec leur surface.
+    description: >
+      Contours des 101 départements (96 en métropole, 5 outre-mer) convertis en géométries,
+      avec leur surface. Les collectivités d'outre-mer présentes dans le fichier source
+      (Nouvelle-Calédonie, Polynésie...) sont écartées : elles n'appartiennent à aucune région.
     columns:
       - name: code_departement
         description: Code Insee du département.

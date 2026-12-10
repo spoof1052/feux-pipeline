@@ -170,6 +170,8 @@ Trois pièges :
 
 **Calculer une surface.** Pour comparer des régions de tailles différentes, il faut leur surface. Les coordonnées sont en degrés, et un degré de longitude ne mesure pas la même distance à Lille qu'à Ajaccio. On reprojette donc en **Lambert-93** (EPSG:2154, la projection légale en métropole, en mètres) avant `ST_Area`. Hors de la métropole, cette projection n'est pas valable : la surface reste NULL (l'outre-mer est hors de l'emprise de toute façon).
 
+**Un piège découvert au premier lancement réel.** Le fichier de data.gouv.fr contient 109 entités, pas 101 : il inclut les 8 collectivités d'outre-mer (Nouvelle-Calédonie, Polynésie, Saint-Pierre-et-Miquelon...), qui ne sont pas des départements et n'appartiennent à aucune région. Le test `relationships` (chaque département doit avoir une région connue) a échoué sur ces 8 lignes, et dbt a **sauté** les modèles qui en dépendaient au lieu de publier des dimensions fausses. C'est exactement le rôle d'un test. Correction : `stg_ref__departements` ne garde que les codes à 2 caractères (métropole, dont 2A et 2B) et les 5 départements d'outre-mer.
+
 **La grille.** On attribue aussi à chaque point une **maille** de 0,01° (environ 1,1 km × 0,75 km en France) : `floor(latitude / 0.01) || '_' || floor(longitude / 0.01)`. Elle sert aux deux sections suivantes.
 
 ---

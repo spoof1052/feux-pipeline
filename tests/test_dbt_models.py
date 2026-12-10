@@ -38,11 +38,13 @@ pytestmark = pytest.mark.skipif(
     reason="extension spatiale de DuckDB indisponible (pas de réseau ?)",
 )
 
-# Deux départements fictifs : « 13 » (région 93) et « 33 » (région 75).
+# Deux départements fictifs : « 13 » (région 93) et « 33 » (région 75), plus une
+# collectivité d'outre-mer (comme dans le vrai fichier) qui doit être écartée.
 DEPARTEMENTS = collection(
     [
         feature("13", "Bouches-du-Rhône", "93", rectangle(4.0, 43.0, 6.0, 44.0)),
         feature("33", "Gironde", "75", rectangle(-1.5, 44.0, 0.0, 45.5)),
+        feature("988", "Nouvelle-Calédonie", "988", rectangle(164.0, -22.5, 167.0, -20.0)),
     ]
 )
 
@@ -158,6 +160,9 @@ def test_dbt_build_end_to_end(db):
         "select nb_mailles_feu, date_debut_saison::varchar, est_annee_complete "
         "from metier.agg_saison_region_annee where code_region = '75'",
     ) == [(2, "2026-07-12", True)]
+
+    # La collectivité d'outre-mer n'est pas un département.
+    assert query(db, "select count(*) from metier.dim_departements") == [(2,)]
 
     # Dimensions : noms de régions venus du seed, surface plausible (2° x 1° vers 43,5° N).
     dep = query(
