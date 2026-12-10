@@ -106,6 +106,33 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+      - name: ref_sites_industriels
+        config:
+          meta:
+            dagster:
+              asset_key: ["referentiel_industriels"]
+        description: >
+          Établissements du Registre français des émissions polluantes (IREP, Géorisques /
+          INERIS, Licence Ouverte), en métropole, coordonnées converties en WGS 84 au chargement.
+          Sert à écarter les sources de chaleur industrielles (aciéries, raffineries, torchères).
+        columns:
+          - name: identifiant
+            description: Identifiant de l'établissement dans l'IREP.
+          - name: nom
+            description: Nom de l'établissement.
+          - name: activite
+            description: Libellé d'activité, quand le fichier le fournit.
+          - name: latitude
+            description: Latitude (WGS 84).
+          - name: longitude
+            description: Longitude (WGS 84).
+          - name: epsg_source
+            description: Système de coordonnées d'origine (2154 = Lambert-93).
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: meta
     description: Historique des exécutions d'ingestion, écrit par `feux-ingest`.
     schema: meta

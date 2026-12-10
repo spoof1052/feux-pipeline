@@ -18,6 +18,7 @@ def test_ingestion_feeds_dbt_sources():
     assert parents(["nettoye", "stg_firms__detections"]) == {"detections_firms"}
     assert parents(["nettoye", "stg_ref__departements"]) == {"referentiel_departements"}
     assert "fenetres_ingestion" in parents(["metier", "agg_saison_region_annee"])
+    assert parents(["nettoye", "stg_ref__sites_industriels"]) == {"referentiel_industriels"}
 
 
 def test_publication_waits_for_all_business_tables():

@@ -32,6 +32,11 @@ DEFAULT_BBOX = (-5.5, 41.2, 9.8, 51.2)
 MAX_DAY_RANGE = 10  # limite documentée de l'API area
 # Contours des départements (data.gouv.fr « Contours administratifs », millésime 2026,
 # simplifiés à 100 m, licence ODbL). Sert à rattacher chaque détection à un département.
+# Registre français des émissions polluantes (IREP, Géorisques / INERIS), Licence Ouverte.
+# Archive zip qui contient, entre autres, la liste des établissements et leurs coordonnées.
+DEFAULT_REF_INDUSTRIELS_URL = (
+    "https://www.data.gouv.fr/api/1/datasets/r/9af639b9-e2b6-4d7d-8c5f-0c4953c48663"
+)
 DEFAULT_REF_DEPARTEMENTS_URL = (
     "https://contours-administratifs.s3.rbx.io.cloud.ovh.net/2026/geojson/departements-100m.geojson"
 )
@@ -53,6 +58,7 @@ class Settings:
     landing_dir: Path
     log_dir: Path
     ref_departements_url: str = DEFAULT_REF_DEPARTEMENTS_URL
+    ref_industriels_url: str = DEFAULT_REF_INDUSTRIELS_URL
     publication_dir: Path = Path("data/publication")
 
     @property
@@ -108,5 +114,7 @@ def load_settings(*, require_key: bool = True) -> Settings:
         log_dir=Path(os.environ.get("LOG_DIR", "logs")),
         ref_departements_url=os.environ.get("REF_DEPARTEMENTS_URL", "").strip()
         or DEFAULT_REF_DEPARTEMENTS_URL,
+        ref_industriels_url=os.environ.get("REF_INDUSTRIELS_URL", "").strip()
+        or DEFAULT_REF_INDUSTRIELS_URL,
         publication_dir=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
     )

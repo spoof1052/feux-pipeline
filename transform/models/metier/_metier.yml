@@ -103,6 +103,12 @@ models:
         description: Vrai si la confiance est faible (souvent reflets, bords de nuages).
       - name: est_site_persistant
         description: Vrai si la maille est une source de chaleur persistante (site industriel probable).
+      - name: est_site_industriel
+        description: >
+          Vrai si la maille est à moins de 2 km d'un établissement du registre IREP et a été vue
+          chaude au moins 3 jours différents (aciérie, raffinerie, torchère...).
+      - name: site_industriel_proche
+        description: Nom de l'établissement IREP le plus proche, pour les sites industriels.
       - name: ingere_le
         description: Horodatage de l'insertion dans la couche brute.
       - name: est_feu_probable

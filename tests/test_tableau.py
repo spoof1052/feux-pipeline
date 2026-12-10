@@ -62,12 +62,21 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             ('c', date '2026-12-03', '83', '93', 'MODIS', 'Terra', true, null,
              timestamp '2026-12-03 10:30', 43.4, 6.2, 'nominale', 12.0, 1.8, 1.31),
             ('d', date '2026-12-04', '29', '53', 'VIIRS', 'NOAA-20', false, 'confiance faible',
-             timestamp '2026-12-04 01:10', 48.2, -4.1, 'faible', null, null, null)
+             timestamp '2026-12-04 01:10', 48.2, -4.1, 'faible', null, null, null),
+            ('e', date '2026-12-04', '13', '93', 'VIIRS', 'NOAA-20', false, 'site industriel',
+             timestamp '2026-12-04 01:20', 43.44, 4.88, 'nominale', 40.0, 0.4, 0.4)
         ) as t(detection_id, date_acquisition, code_departement, code_region, instrument,
                plateforme, est_feu_probable, motif_exclusion, acquis_le_utc, latitude,
                longitude, classe_confiance, frp_mw, taille_pixel_scan_km, taille_pixel_trace_km)
         """,
     )
+    # colonne ajoutée à part : elle n'est renseignée que pour les sites industriels
+    con.execute(
+        f"copy (select *, case when detection_id = 'e' then 'Aciérie' end "
+        f"as site_industriel_proche from '{(dossier / 'fct_detections.parquet').as_posix()}') "
+        f"to '{(dossier / 'fct_detections2.parquet').as_posix()}' (format parquet)"
+    )
+    (dossier / "fct_detections2.parquet").replace(dossier / "fct_detections.parquet")
     table(
         "agg_feux_jour_departement",
         """
@@ -243,8 +252,9 @@ def test_carte_des_points(publication: Path):
     pub = ouvrir(publication)
     ctx = pages.carte(pub)
     pub.fermer()
-    assert ctx["nb_points"] == 4
+    assert ctx["nb_points"] == 5
     assert ctx["nb_probables"] == 3
+    assert "Écartée : site industriel (Aciérie)" in ctx["carte"]
     assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
     assert "Écartée : confiance faible" in ctx["carte"]
     assert "Photos aériennes" in ctx["carte"]

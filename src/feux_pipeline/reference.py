@@ -138,7 +138,9 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Charge le référentiel des départements")
+    parser = argparse.ArgumentParser(
+        description="Charge les référentiels : départements et sites industriels"
+    )
     parser.add_argument("--force", action="store_true", help="retélécharger même si déjà chargé")
     args = parser.parse_args(argv)
     try:
@@ -150,8 +152,11 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    from feux_pipeline import industriels  # import ici : industriels importe ce module
+
     try:
         run(settings, force=args.force)
+        industriels.run(settings, force=args.force)
     except (ReferentielError, OSError) as exc:
         log.error("Échec du chargement du référentiel : %s", exc)
         return 1

@@ -287,3 +287,20 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
 - *Découverte grâce à la carte* : 81 des 144 détections des Bouches-du-Rhône tombent sur trois mailles de Fos-sur-Mer (zone industrielle), vues presque chaque jour depuis le 1er décembre. La règle « site persistant » (4 jours sur au moins 30 jours) ne peut pas les écarter avec 10 jours d'historique. Provence-Alpes-Côte d'Azur est donc en tête du classement à cause d'une aciérie. Question posée à Titouan : comment écarter plus vite ces sites.
 
 **Vérifications** : les modèles modifiés ont été reconstruits sur une copie de la vraie base (PASS=29 de `fct_detections` jusqu'aux agrégats). Site régénéré : la saison estivale est vide (aucune donnée de juin à octobre), la carte de chaleur a une seule colonne (décembre 2026, incomplet), et la carte montre 222 détections. Suite de tests en local : tous réussis, sauf les tests spatiaux, ignorés ici et exécutés en CI.
+
+**Sites industriels : registre IREP (2026-12-10)**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Méthode | **Croiser avec un registre public de sites industriels**, choisi par Titouan parmi : seuil de 6 jours, registre, attendre 30 jours | Plus juste qu'un seuil : on sait ce qu'est le site. |
+| Source | Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte), archive mise à jour en septembre 2026 | Liste les gros émetteurs industriels avec leurs coordonnées. La base ICPE a été écartée : fichier géographique de 2021, et des milliers de petites installations sans source de chaleur. |
+| Lecture | Détection du fichier, du séparateur, de l'encodage et des noms de colonnes ; arrêt avec la liste des colonnes trouvées si une colonne manque | Le format de l'archive n'est pas documenté de façon stable. |
+| Coordonnées | Lambert-93 converti en WGS 84 en Python (formules IGN) | Pas besoin de l'extension spatiale. Vérifié par l'origine de la projection et des allers-retours. |
+| Règle | Maille à moins de 2 km d'un établissement **et** vue chaude au moins 3 jours | Un feu isolé près d'une usine reste compté. |
+| Échec de chargement | Non bloquant (avertissement Dagster + test dbt « warn » si le registre est vide) | La règle statistique reste active ; ne pas bloquer la publication pour une source secondaire. |
+
+**Problèmes rencontrés**
+
+- *Impossible d'ouvrir l'archive IREP depuis l'environnement de développement* (data.gouv.fr y est bloqué). Je n'ai pas pu lancer une sonde temporaire en CI pour lire sa structure : l'action a été refusée. D'où un chargement tolérant, testé sur des archives fabriquées (3 séparateurs, Windows-1252, dossiers par année, colonne EPSG absente). La structure réelle sera confirmée au premier `feux-ref` de Titouan.
+- *Simulation sur la vraie base* : avec un seul établissement fictif placé à Fos-sur-Mer (43,44 ; 4,88), 130 des 222 détections passent en « site industriel », et Provence-Alpes-Côte d'Azur tombe de 63 à 14 mailles-jours. L'Occitanie passe en tête (30). Ces chiffres sont **simulés**. Les vrais chiffres viendront du registre complet.
+- *Manifeste dbt périmé* : un test d'orchestration échouait (clé inconnue) parce que le manifeste datait d'avant le nouveau modèle. Il se régénère au `dbt parse`, et la CI part toujours d'une machine neuve.

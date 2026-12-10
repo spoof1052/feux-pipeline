@@ -6,7 +6,7 @@ import httpx
 import pytest
 import respx
 
-from feux_pipeline import reference
+from feux_pipeline import industriels, reference
 from feux_pipeline.reference import ReferentielError, parse_departements
 
 from .geo import collection, fake_france, feature, rectangle
@@ -113,7 +113,12 @@ def test_main(monkeypatch, tmp_path):
     monkeypatch.setenv("DUCKDB_PATH", str(tmp_path / "f.duckdb"))
     monkeypatch.setenv("LANDING_DIR", str(tmp_path / "landing"))
     monkeypatch.setenv("REF_DEPARTEMENTS_URL", URL)
+    appels = []
+    # Le registre des sites industriels a ses propres tests (test_industriels.py).
+    monkeypatch.setattr(industriels, "run", lambda settings, force=False: appels.append(force))
     respx.get(URL).mock(return_value=httpx.Response(200, text="{}"))
     assert reference.main([]) == 1
+    assert appels == []  # les départements ont échoué : on s'arrête là
     respx.get(URL).mock(return_value=httpx.Response(200, text=fake_france()))
-    assert reference.main([]) == 0
+    assert reference.main(["--force"]) == 0
+    assert appels == [True]

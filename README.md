@@ -29,7 +29,7 @@
 uv sync                      # installe Python 3.12 et les dépendances
 cp .env.example .env         # puis renseigner FIRMS_MAP_KEY (clé gratuite)
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
-uv run feux-ref              # contours des départements (une fois)
+uv run feux-ref              # contours des départements et sites industriels (une fois)
 uv run feux-transform        # dbt build : modèles + tests
 uv run feux-publish          # contrôles de qualité, puis publication si tout est au vert
 uv run feux-site             # tableau de bord statique dans site/ (ouvrir site/index.html)
@@ -93,7 +93,7 @@ Un site statique généré en Python (`feux-site` : gabarits Jinja2, graphiques 
 uv sync
 cp .env.example .env         # then set FIRMS_MAP_KEY (free key)
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
-uv run feux-ref              # French department boundaries (once)
+uv run feux-ref              # department boundaries and industrial sites (once)
 uv run feux-transform        # dbt build: models + tests
 uv run feux-publish          # quality gate, then publish if everything is green
 uv run feux-site             # static dashboard in site/ (open site/index.html)
@@ -109,6 +109,6 @@ Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/i
 
 **Dashboard**: [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/). It is a static site generated in Python (`feux-site`, with Jinja2 templates and Plotly charts) from the published Parquet tables only. It is rebuilt and deployed to GitHub Pages after every successful daily run; if a quality check fails, yesterday's site stays online. Pages: overview map and daily series, a fire map (every detection of the last 30 days drawn as its satellite pixel footprint on IGN map or aerial imagery), "Which regions burn the most?" (total and per area), "Is the season starting earlier?" (month-by-region heatmap, then the start of the summer season, stating plainly when there is not enough history yet), and method & limits. No cookies, no trackers; only the fire map's base tiles come from IGN (the French mapping agency).
 
-*Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL).*
+*Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL). Industrial sites: French Pollutant Release Register (IREP, Géorisques / INERIS, Licence Ouverte). Base maps: IGN Géoplateforme (Licence Ouverte).*
 
 *Data: NASA FIRMS. "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS)."*

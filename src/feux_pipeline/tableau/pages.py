@@ -249,6 +249,8 @@ JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publi�
 def _infobulle(p: dict[str, Any]) -> str:
     """Texte de l'info-bulle d'une détection (HTML échappé)."""
     statut = "Feu probable" if p["est_feu_probable"] else f"Écartée : {p['motif_exclusion']}"
+    if p.get("site_industriel_proche"):
+        statut += f" ({p['site_industriel_proche']})"
     pixel = ""
     if p["taille_pixel_scan_km"] and p["taille_pixel_trace_km"]:
         pixel = (
@@ -274,7 +276,8 @@ def carte(pub: Publication) -> dict[str, Any]:
         select
             f.acquis_le_utc, f.latitude, f.longitude, f.instrument, f.plateforme,
             f.classe_confiance, f.frp_mw, f.taille_pixel_scan_km, f.taille_pixel_trace_km,
-            f.est_feu_probable, f.motif_exclusion, f.code_departement, d.nom_departement
+            f.est_feu_probable, f.motif_exclusion, f.site_industriel_proche,
+            f.code_departement, d.nom_departement
         from fct_detections as f
         join dim_departements as d using (code_departement)
         where f.date_acquisition

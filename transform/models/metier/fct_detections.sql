@@ -13,7 +13,8 @@ with detections as (
 
 sites as (
 
-    select maille_id, est_site_persistant from {{ ref('int_sites_persistants') }}
+    select maille_id, est_site_persistant, est_site_industriel, site_industriel_proche
+    from {{ ref('int_sites_persistants') }}
 
 ),
 
@@ -40,6 +41,9 @@ qualifiees as (
         d.est_de_jour,
         d.classe_confiance = 'faible' as est_confiance_faible,
         coalesce(s.est_site_persistant, false) as est_site_persistant,
+        coalesce(s.est_site_industriel, false) as est_site_industriel,
+        case when s.est_site_industriel then s.site_industriel_proche end
+            as site_industriel_proche,
         d.ingere_le
     from detections as d
     left join sites as s using (maille_id)
@@ -50,6 +54,7 @@ select
     *,
     not est_confiance_faible and not est_site_persistant as est_feu_probable,
     case
+        when est_site_industriel then 'site industriel'
         when est_site_persistant then 'source de chaleur persistante'
         when est_confiance_faible then 'confiance faible'
     end as motif_exclusion
