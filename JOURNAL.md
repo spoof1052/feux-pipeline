@@ -259,3 +259,8 @@ Explication détaillée : [docs/etape-6-tableau-de-bord.md](docs/etape-6-tableau
 - *Vérification sur les vraies données* : la base du run quotidien (release `donnees`) a été téléchargée, ses tables métier exportées, puis le site généré. 4 pages ; 220 feux probables, 112 mailles-jours, 18 départements touchés sur 101, du 1er au 10 décembre 2026. En tête : Provence-Alpes-Côte d'Azur (63 mailles-jours, 19,89 pour 10 000 km²), portée par les Bouches-du-Rhône (57).
 
 **Tests** : 17 nouveaux tests (`tests/test_tableau.py`). Suite complète en local : 85 réussis et 9 ignorés (les tests spatiaux, qui tournent en CI).
+
+**Première mise en ligne (2026-12-10, exécution 48672648241)**
+
+- Après le merge et l'activation de GitHub Pages (Source : GitHub Actions), le run quotidien a réussi. Le job `pipeline` a pris 43 s (génération du site comprise) et le job `deploiement` 18 s.
+- Le tableau de bord est en ligne sur https://spoof1052.github.io/feux-pipeline/
