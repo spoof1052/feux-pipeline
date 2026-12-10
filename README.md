@@ -16,23 +16,50 @@
 |---|---|---|
 | 1 | Choix de la source | ✅ |
 | 2 | Ingestion incrémentale, reprise sur erreur, journaux | ✅ |
-| 3 | DuckDB + dbt (brut / nettoyé / métier) | à venir |
+| 3 | DuckDB + dbt (brut / nettoyé / métier) | ✅ |
 | 4 | Tests de qualité bloquants | à venir |
 | 5 | Orchestration locale + exécution quotidienne | à venir |
 | 6 | Tableau de bord statique | à venir |
 | 7 | Observabilité | à venir |
 | 8 | Architecture, README complet, fiche portfolio | à venir |
 
-**Lancer l'ingestion**
+**Lancer le pipeline**
 
 ```bash
 uv sync                      # installe Python 3.12 et les dépendances
 cp .env.example .env         # puis renseigner FIRMS_MAP_KEY (clé gratuite)
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
-uv run pytest && uv run ruff check .
+uv run feux-ref              # contours des départements (une fois)
+uv run feux-transform        # dbt build : modèles + tests
+uv run pytest
+uv run ruff check .
 ```
 
-Les données arrivent dans `data/feux.duckdb` (schéma `raw`), l'historique d'exécution dans `meta.ingestion_runs` et `meta.ingestion_windows`, les journaux dans `logs/ingest.log`.
+Les données brutes arrivent dans `data/feux.duckdb` (schémas `raw` et `meta`), les journaux dans `logs/ingest.log`. dbt construit ensuite les schémas `nettoye` et `metier`.
+
+**Transformation (dbt)**
+
+```mermaid
+flowchart LR
+    A[raw.firms_detections] --> B[stg_firms__detections]
+    R[raw.ref_departements] --> C[stg_ref__departements]
+    B --> D[int_detections_localisees]
+    C --> D
+    D --> E[int_sites_persistants]
+    D --> F[fct_detections]
+    E --> F
+    C --> G[dim_departements]
+    S[seed regions] --> G
+    S --> H[dim_regions]
+    F --> I[agg_feux_jour_departement]
+    F --> J[agg_saison_region_annee]
+    M[meta.ingestion_windows] --> J
+```
+
+- **Nettoyée** : typage, harmonisation MODIS / VIIRS, rattachement de chaque point à son département (SQL spatial), repérage des sources de chaleur persistantes (usines, torchères).
+- **Métier** : `fct_detections` (chaque détection en France, avec `est_feu_probable` et le motif d'exclusion), dimensions départements / régions, agrégats par jour et département, saison des feux par région et par année.
+- Documentation navigable : `uv run feux-transform docs generate` puis `uv run feux-transform docs serve`.
+- Détails et justifications : [docs/etape-3-transformation.md](docs/etape-3-transformation.md).
 
 ## English
 
@@ -40,15 +67,20 @@ Les données arrivent dans `data/feux.duckdb` (schéma `raw`), l'historique d'ex
 
 **Data.** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) active fire detections (MODIS and VIIRS), published a few hours after each satellite pass. France first, then the whole world by widening the bounding box. Later: [BDIFF](https://bdiff.agriculture.gouv.fr/) (declared forest fires in France) for comparison.
 
-**Run the ingestion**
+**Run the pipeline**
 
 ```bash
 uv sync
 cp .env.example .env         # then set FIRMS_MAP_KEY (free key)
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
-uv run pytest && uv run ruff check .
+uv run feux-ref              # French department boundaries (once)
+uv run feux-transform        # dbt build: models + tests
+uv run pytest
+uv run ruff check .
 ```
 
-Data lands in `data/feux.duckdb` (`raw` schema), run history in `meta.ingestion_runs` / `meta.ingestion_windows`, logs in `logs/ingest.log`.
+Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/ingest.log`. dbt then builds the `nettoye` (cleaned) and `metier` (business) schemas: typed and harmonised MODIS / VIIRS detections, each point matched to its department with DuckDB spatial SQL, persistent heat sources (factories, flares) flagged rather than deleted, and daily / seasonal aggregates. Hotspot counts depend on how many satellites are flying, so year-on-year comparisons use the number of ~1 km² grid cells on fire per day instead. Browse the docs with `uv run feux-transform docs generate` then `uv run feux-transform docs serve`.
+
+*Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL).*
 
 *Data: NASA FIRMS. "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS)."*

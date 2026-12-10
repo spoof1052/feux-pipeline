@@ -83,3 +83,39 @@ Projet déplacé hors de OneDrive (`C:\Users\titou\Projets\feux-pipeline`), S-NP
 - Le second lancement ne redemande que la dernière journée (1 fenêtre par capteur au lieu de 2), soit 3 requêtes au lieu de 8.
 - Les 39 lignes de la journée du 10 sont toutes reconnues comme déjà présentes : 0 doublon inséré. L'idempotence fonctionne sur des données réelles.
 - L'avertissement « aucune détection » s'est déclenché pour MODIS sur cette seule journée : c'est attendu sur une journée isolée. À l'étape 4, le contrôle devra porter sur plusieurs jours consécutifs pour ne pas créer de fausses alertes.
+
+## Étape 3 : stockage et transformation avec dbt (2026-12-10)
+
+Explication détaillée : [docs/etape-3-transformation.md](docs/etape-3-transformation.md).
+
+**Décisions**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Base | DuckDB (fichier unique), pas Postgres | Un seul écrivain, requêtes analytiques, rien à administrer ni à exposer. |
+| Outil | dbt Core 1.12 + `dbt-duckdb`, pas dbt v2 | La v2 (moteur Rust, sortie en septembre 2026) est proposée par défaut à l'installation, mais la 1.x reste supportée, s'installe comme un paquet Python verrouillé par `uv`, et sa licence est Apache 2.0 sans ambiguïté. Projet écrit pour rester compatible v2 (`--select`, YAML strict). |
+| Couches | `raw`/`meta` (Python) → `nettoye` → `metier`, plus `referentiel` (seeds) | Une raison de changer par couche ; la donnée brute n'est jamais altérée. Macro `generate_schema_name` pour des noms de schémas lisibles. |
+| Nommage | Préfixes dbt (`stg_`, `int_`, `fct_`, `dim_`, `agg_`), colonnes dérivées en français, booléens en `est_` | Convention reconnue par tout data engineer, lisible pour un public français. |
+| Lancement | `uv run feux-transform` (lit `.env`, passe les bons dossiers à dbt, coupe les statistiques d'usage) | `profiles.yml` est versionné car il ne contient aucun secret, seulement `env_var('DUCKDB_PATH')`. |
+| Localisation | Extension `spatial` de DuckDB, jointure point dans polygone sur les contours des départements | Reste dans dbt et en SQL ; prépare la cartographie. |
+| Référentiel géographique | « Contours administratifs » data.gouv.fr, millésime 2026, 100 m, ODbL, chargé par `feux-ref` dans `raw.ref_departements` | Source officielle. Fichier lourd et sous ODbL : téléchargé, pas versionné. Validé avant chargement, remplacé en une transaction, retéléchargé seulement si absent ou `--force`. |
+| Régions | Seed `regions.csv` (18 codes Insee) | Petit, stable : versionné. |
+| Harmonisation | Confiance en 3 classes (MODIS : seuils 30 / 80 du guide FIRMS), plateforme déduite du produit, `try_cast` partout | Une valeur illisible devient NULL au lieu de bloquer le pipeline ; l'étape 4 la signalera. |
+| Faux feux | Maille de 0,01° ; site persistant si ≥ 4 jours distincts étalés sur ≥ 30 jours (paramètres dbt) | Les produits NRT n'ont pas la colonne `type` des archives. Deux seuils pour ne pas confondre un grand feu de plusieurs jours avec une usine. |
+| Qualification | Signaler (`est_feu_probable`, `motif_exclusion`), ne pas supprimer | Filtrage vérifiable, règles modifiables, analyses futures libres. |
+| Mesure | `nb_mailles_feu` (mailles touchées par jour, tous satellites) en plus de `nb_detections` | Le nombre de détections dépend du nombre de satellites en service ; les mailles permettent de comparer les années. |
+| Saison | Début = 10 % du cumul annuel de mailles (VIIRS seul), fin = 90 %, année marquée complète d'après `meta.ingestion_windows` | Le « premier feu » est trop sensible à un événement isolé. |
+| Incrémental | `int_detections_localisees` en incrémental sur `ingere_le` (`unique_key` = identifiant md5) ; le reste en vue / table complète | La jointure spatiale est le seul calcul coûteux. Le reste est instantané à l'échelle de la France et plus simple à raisonner en complet. |
+| Tests | Tests unitaires dbt (harmonisation, sites persistants, saison), tests de données de base, test pytest de bout en bout sur une base fabriquée (2 départements rectangulaires), y compris l'incrémental | Trois niveaux : logique, données, enchaînement. |
+
+**Problèmes rencontrés**
+
+- *L'extension spatiale de DuckDB ne peut pas être téléchargée depuis l'environnement de développement* (réseau sortant restreint). Résolution : la logique non spatiale est testée localement ; le test de bout en bout s'exécute en CI, où la variable `FEUX_EXIGER_DBT=1` interdit de l'ignorer. Il est passé du premier coup en CI (57 tests).
+- *Descriptions YAML refusées par dbt* : en français, « MODIS : Terra / Aqua » contient « deux-points + espace », que YAML lit comme une nouvelle clé. Résolution : mettre entre guillemets les descriptions qui en contiennent.
+- *Le site persistant ne peut rien filtrer au début* : avec 10 jours d'historique, aucune maille n'atteint 30 jours d'étendue. Assumé et documenté : la règle devient efficace après un mois de collecte.
+
+**Pour la suite**
+
+- Après un changement du référentiel des départements : `uv run feux-transform build --full-refresh`.
+- Étape 4 : fraîcheur des sources (par capteur, sur plusieurs jours), bornes (latitude, FRP), valeurs manquantes, et blocage de la publication.
+- Brûlages agricoles et BDIFF : croisement avec l'occupation du sol et avec les feux déclarés.
