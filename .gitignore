@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+
+# Secrets : seul .env.example est versionné
+.env
+
+# Données et journaux produits localement
+data/
+logs/
+*.duckdb
+*.duckdb.wal

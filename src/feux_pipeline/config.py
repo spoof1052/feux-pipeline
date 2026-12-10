@@ -1,0 +1,102 @@
+"""Configuration lue depuis l'environnement (et un éventuel fichier .env).
+
+Aucun secret n'est écrit dans le code : la clé FIRMS vient de FIRMS_MAP_KEY.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Sources « quasi temps réel » proposées par l'API area de FIRMS.
+KNOWN_SOURCES = frozenset(
+    {
+        "MODIS_NRT",
+        "MODIS_SP",
+        "VIIRS_SNPP_NRT",
+        "VIIRS_SNPP_SP",
+        "VIIRS_NOAA20_NRT",
+        "VIIRS_NOAA20_SP",
+        "VIIRS_NOAA21_NRT",
+        "LANDSAT_NRT",
+    }
+)
+
+# VIIRS_SNPP_NRT n'est plus produit depuis le 2026-11-02 (fin de Suomi NPP dans FIRMS).
+DEFAULT_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "MODIS_NRT")
+# France métropolitaine + Corse (ouest, sud, est, nord). Le filtrage fin se fera en aval.
+DEFAULT_BBOX = (-5.5, 41.2, 9.8, 51.2)
+MAX_DAY_RANGE = 10  # limite documentée de l'API area
+
+
+class ConfigError(ValueError):
+    """Configuration absente ou invalide."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    map_key: str
+    sources: tuple[str, ...]
+    bbox: tuple[float, float, float, float]
+    backfill_days: int
+    chunk_days: int
+    overlap_days: int
+    duckdb_path: Path
+    landing_dir: Path
+    log_dir: Path
+
+    @property
+    def bbox_str(self) -> str:
+        return ",".join(f"{v:g}" for v in self.bbox)
+
+
+def parse_bbox(raw: str) -> tuple[float, float, float, float]:
+    try:
+        west, south, east, north = (float(v) for v in raw.split(","))
+    except ValueError as exc:
+        raise ConfigError(f"FIRMS_BBOX doit valoir 'ouest,sud,est,nord', reçu {raw!r}") from exc
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise ConfigError(f"FIRMS_BBOX hors bornes ou inversée : {raw!r}")
+    return west, south, east, north
+
+
+def parse_sources(raw: str) -> tuple[str, ...]:
+    sources = tuple(s.strip().upper() for s in raw.split(",") if s.strip())
+    unknown = sorted(set(sources) - KNOWN_SOURCES)
+    if not sources or unknown:
+        raise ConfigError(f"FIRMS_SOURCES invalide (inconnues : {unknown or 'liste vide'})")
+    return sources
+
+
+def _int_env(name: str, default: int, low: int, high: int) -> int:
+    raw = os.environ.get(name, str(default))
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ConfigError(f"{name} doit être un entier, reçu {raw!r}") from exc
+    if not low <= value <= high:
+        raise ConfigError(f"{name} doit être entre {low} et {high}, reçu {value}")
+    return value
+
+
+def load_settings(*, require_key: bool = True) -> Settings:
+    load_dotenv(override=False)
+    map_key = os.environ.get("FIRMS_MAP_KEY", "").strip()
+    if require_key and not map_key:
+        raise ConfigError(
+            "FIRMS_MAP_KEY manquante : copiez .env.example en .env et renseignez votre clé."
+        )
+    return Settings(
+        map_key=map_key,
+        sources=parse_sources(os.environ.get("FIRMS_SOURCES", ",".join(DEFAULT_SOURCES))),
+        bbox=parse_bbox(os.environ.get("FIRMS_BBOX", ",".join(map(str, DEFAULT_BBOX)))),
+        backfill_days=_int_env("FIRMS_BACKFILL_DAYS", 10, 1, 366),
+        chunk_days=_int_env("FIRMS_CHUNK_DAYS", 5, 1, MAX_DAY_RANGE),
+        overlap_days=_int_env("FIRMS_OVERLAP_DAYS", 1, 0, 5),
+        duckdb_path=Path(os.environ.get("DUCKDB_PATH", "data/feux.duckdb")),
+        landing_dir=Path(os.environ.get("LANDING_DIR", "data/landing")),
+        log_dir=Path(os.environ.get("LOG_DIR", "logs")),
+    )

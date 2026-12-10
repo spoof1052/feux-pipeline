@@ -1,0 +1,157 @@
+"""Couche brute dans DuckDB : détections, état incrémental et historique d'exécution."""
+
+from __future__ import annotations
+
+import csv
+import io
+from datetime import date, datetime
+from pathlib import Path
+
+import duckdb
+
+# Colonnes publiées par FIRMS (MODIS et VIIRS n'ont pas exactement les mêmes).
+# La couche brute garde tout en texte : le typage se fera dans dbt (couche nettoyée).
+FIRMS_COLUMNS = (
+    "latitude",
+    "longitude",
+    "brightness",
+    "bright_ti4",
+    "scan",
+    "track",
+    "acq_date",
+    "acq_time",
+    "satellite",
+    "instrument",
+    "confidence",
+    "version",
+    "bright_t31",
+    "bright_ti5",
+    "frp",
+    "daynight",
+)
+KEY_COLUMNS = ("latitude", "longitude", "acq_date", "acq_time", "satellite")
+
+DDL = f"""
+create schema if not exists raw;
+create schema if not exists meta;
+
+create table if not exists raw.firms_detections (
+    source varchar not null,
+    {", ".join(f"{c} varchar" + (" not null" if c in KEY_COLUMNS else "") for c in FIRMS_COLUMNS)},
+    landing_file varchar,
+    run_id varchar,
+    ingested_at timestamp,
+    primary key (source, {", ".join(KEY_COLUMNS)})
+);
+
+create table if not exists meta.ingestion_state (
+    source varchar not null,
+    bbox varchar not null,
+    last_end_date date not null,
+    updated_at timestamp not null,
+    primary key (source, bbox)
+);
+
+create table if not exists meta.ingestion_runs (
+    run_id varchar primary key,
+    started_at timestamp not null,
+    finished_at timestamp,
+    status varchar,
+    bbox varchar,
+    sources varchar,
+    windows_ok integer,
+    windows_failed integer,
+    http_requests integer,
+    rows_fetched bigint,
+    rows_inserted bigint,
+    duration_s double,
+    error varchar
+);
+
+create table if not exists meta.ingestion_windows (
+    run_id varchar not null,
+    source varchar not null,
+    window_start date not null,
+    window_end date not null,
+    status varchar not null,
+    rows_fetched bigint,
+    rows_inserted bigint,
+    duration_s double,
+    error varchar
+);
+"""
+
+
+def connect(path: Path) -> duckdb.DuckDBPyConnection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(path))
+    con.execute(DDL)
+    return con
+
+
+def get_last_end_date(con: duckdb.DuckDBPyConnection, source: str, bbox: str) -> date | None:
+    row = con.execute(
+        "select last_end_date from meta.ingestion_state where source = ? and bbox = ?",
+        [source, bbox],
+    ).fetchone()
+    return row[0] if row else None
+
+
+def count_csv_rows(text: str) -> int:
+    reader = csv.reader(io.StringIO(text))
+    next(reader, None)
+    return sum(1 for row in reader if row)
+
+
+def load_window(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    csv_path: Path,
+    source: str,
+    bbox: str,
+    window_end: date,
+    run_id: str,
+    now: datetime,
+) -> int:
+    """Charge un fichier de dépôt et avance l'état, dans une seule transaction.
+
+    Si quoi que ce soit échoue, rien n'est écrit et l'état ne bouge pas :
+    la prochaine exécution reprendra exactement au même endroit.
+    Renvoie le nombre de lignes réellement nouvelles (les doublons sont ignorés).
+    """
+    with csv_path.open(encoding="utf-8") as fh:
+        header = [h.strip().lower() for h in next(csv.reader(fh), [])]
+    cols = [c for c in FIRMS_COLUMNS if c in header]
+    has_rows = count_csv_rows(csv_path.read_text(encoding="utf-8")) > 0
+
+    con.execute("begin transaction")
+    try:
+        before = con.execute("select count(*) from raw.firms_detections").fetchone()[0]
+        if has_rows:
+            select_cols = ", ".join(cols)
+            con.execute(
+                f"""
+                insert into raw.firms_detections
+                    (source, {select_cols}, landing_file, run_id, ingested_at)
+                select ?, {select_cols}, ?, ?, ?
+                from read_csv(?, header = true, all_varchar = true)
+                on conflict do nothing
+                """,
+                [source, str(csv_path), run_id, now, str(csv_path)],
+            )
+        after = con.execute("select count(*) from raw.firms_detections").fetchone()[0]
+        con.execute(
+            """
+            insert into meta.ingestion_state (source, bbox, last_end_date, updated_at)
+            values (?, ?, ?, ?)
+            on conflict (source, bbox) do update set
+                last_end_date = greatest(ingestion_state.last_end_date, excluded.last_end_date),
+                updated_at = excluded.updated_at
+            """,
+            [source, bbox, window_end, now],
+        )
+        con.execute("commit")
+    except Exception:
+        con.execute("rollback")
+        raise
+    return after - before
