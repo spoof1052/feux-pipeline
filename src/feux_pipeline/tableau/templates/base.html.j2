@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.titre }} · Feux détectés par satellite en France</title>
+  <meta name="description" content="Détections de feux NASA FIRMS en France, mises à jour chaque jour par un pipeline de données automatisé.">
+  <link rel="stylesheet" href="style.css">
+  <script src="plotly.min.js"></script>
+</head>
+<body>
+  <header class="entete">
+    <div class="conteneur">
+      <p class="surtitre">Pipeline de données ouvert · mise à jour quotidienne</p>
+      <h1><a href="index.html">Feux détectés par satellite en France</a></h1>
+      <nav aria-label="Pages">
+        <ul>
+          {% for p in pages %}
+          <li><a href="{{ p.fichier }}"{% if p.fichier == page.fichier %} aria-current="page"{% endif %}>{{ p.titre }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="conteneur">
+    <p class="fraicheur">
+      Données du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}
+      · publiées le {{ manifeste.publie_le | date_fr }} après {{ manifeste.controles.build.pass | default(0) | nombre }} contrôles réussis
+      {% if manifeste.alertes %}<span class="alerte">· {{ manifeste.alertes }} alerte(s) non bloquante(s), voir <a href="methode.html">Méthode</a></span>{% endif %}
+    </p>
+    {% block contenu %}{% endblock %}
+  </main>
+
+  <footer class="pied">
+    <div class="conteneur">
+      <p>
+        Sources : <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a> (VIIRS et MODIS, temps quasi réel)
+        · contours des départements : <a href="https://www.data.gouv.fr/">data.gouv.fr</a>, licence ODbL.
+        Une détection satellite n'est pas un incendie confirmé : voir <a href="methode.html">Méthode et limites</a>.
+      </p>
+      <p>
+        Données publiées téléchargeables : <a href="donnees/manifest.json">manifeste</a>
+        {% for t in manifeste.lignes %} · <a href="donnees/{{ t }}.parquet">{{ t }}</a>{% endfor %}
+        {% if depot %} · <a href="{{ depot }}">code source</a>{% endif %}
+      </p>
+      <p>Nous remercions le système FIRMS (Fire Information for Resource Management System) de la NASA, qui fait partie de l'ESDIS, pour l'usage de ses données.</p>
+      <p>Site statique : aucun cookie, aucun traceur, aucune ressource externe.</p>
+    </div>
+  </footer>
+  <script>
+    // Les graphiques sont dessinés pendant le chargement, parfois avant que la mise en page
+    // en colonnes soit terminée : on les ajuste une fois la page prête.
+    window.addEventListener("load", function () {
+      document.querySelectorAll(".js-plotly-plot").forEach(function (g) { Plotly.Plots.resize(g); });
+    });
+  </script>
+</body>
+</html>

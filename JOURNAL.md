@@ -228,3 +228,34 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 - Après le merge, l'exécution 48670481151 réussit, avec un job de **31 s**, dont 18 s pour l'étape Dagster. La base est restaurée depuis la release, l'ingestion prend 3,9 s, `dbt build` donne **PASS=72 WARN=0 ERROR=0** en 2,7 s, la fraîcheur passe, et la publication prend 0,5 s.
 - Sauvegarde : `feux.duckdb.gz` fait **3,4 Mo** dans la release `donnees`. L'artefact `publication` fait 0,9 Mo et il est conservé 30 jours.
 - Le run quotidien planifié (05:17 UTC) prend le relais à partir de maintenant.
+
+## Étape 6 : tableau de bord statique sur GitHub Pages (2026-12-10)
+
+Explication détaillée : [docs/etape-6-tableau-de-bord.md](docs/etape-6-tableau-de-bord.md).
+
+**Décisions**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Outil | **Générateur Python** (Jinja2 + Plotly), choisi par Titouan parmi Evidence.dev, Observable Framework et Python | Evidence classique n'a plus de version depuis février 2026 et son successeur (Evidence Core, août 2026) vise Docker et les requêtes en direct. Observable Framework ajoute Node.js et n'a publié qu'une version en 2026. En Python, on garde le même langage, pytest et ruff. |
+| Source des données | Uniquement `data/publication/` (Parquet + manifeste), ouvert dans un DuckDB en mémoire | Le site n'affiche que des données qui ont passé la porte de qualité. Les pages écrivent du SQL, comme dans Evidence. |
+| Séparation | Les fonctions de page calculent, les gabarits affichent | Tous les calculs sont testables sans lire de HTML. |
+| Gabarits | `autoescape` + `StrictUndefined` | Pas d'injection par un nom, et une variable oubliée fait échouer la génération au lieu d'afficher un vide. |
+| Mesure | Mailles-jours en feu (feux probables) | Indépendante du nombre de satellites (décision de l'étape 3). |
+| Questions sans réponse | Affichées comme telles (saison : il faut 2 années complètes ; BDIFF : pas encore intégrée) | Un graphique tracé sur 10 jours aurait l'air d'une réponse et serait trompeur. |
+| Carte | Contours simplifiés en Python (Douglas-Peucker, 0,004°) | Page d'accueil de 468 Ko avec la carte. Pas besoin de l'extension spatiale pour générer le site. |
+| Ressources | Plotly copié dans le site, aucun CDN, aucun cookie, aucun traceur | Dépôt public et aucune donnée personnelle : les visiteurs ne sont exposés à aucun tiers. |
+| Mise en ligne | GitHub Pages par `upload-pages-artifact@v5` + `deploy-pages@v5`, dans un job séparé qui ne démarre que si le pipeline a réussi | Seul ce job reçoit les droits Pages. Si un contrôle bloque, le site de la veille reste en ligne. |
+| Données téléchargeables | Les 5 Parquet + le manifeste sont copiés dans `donnees/` | Ouverture des données, et base pour de futures analyses. |
+| Thème | Clair uniquement | Plotly fige les couleurs dans chaque figure. Un thème sombre propre demanderait de redessiner les graphiques en JavaScript. Écarté pour l'instant. |
+
+**Problèmes rencontrés**
+
+- *`group by all` refusé par DuckDB* : une expression mélangeait un agrégat et une colonne non agrégée (`sum(...) * 10000 / superficie_km2`). Résolution : un `group by` explicite.
+- *Clé `manifeste` en double* : elle était passée à la fois par le contexte commun et par la page « Méthode ». Résolution : un seul endroit (le contexte commun).
+- *Requête cachée vers le CDN de Plotly*, trouvée en ouvrant le site dans un navigateur headless sans accès à Internet : même avec un fond invisible, une carte Plotly télécharge `world_110m.json`. Résolution : un fichier local vide, servi avec le site (`topojsonURL: "./"`).
+- *Graphique qui déborde de sa colonne* : Plotly dessine la figure pendant le chargement, avant que la grille CSS ait fixé la largeur des colonnes. Résolution : `min-width: 0` sur les colonnes, et un redimensionnement des graphiques à l'événement `load`.
+- *Étiquettes des barres en format anglais (19.8) et coupées* : le texte était formaté en Python, sans les séparateurs français de Plotly. Résolution : `texttemplate` (qui respecte `separators=", "`) et 18 % de marge à droite de l'axe.
+- *Vérification sur les vraies données* : la base du run quotidien (release `donnees`) a été téléchargée, ses tables métier exportées, puis le site généré. 4 pages ; 220 feux probables, 112 mailles-jours, 18 départements touchés sur 101, du 1er au 10 décembre 2026. En tête : Provence-Alpes-Côte d'Azur (63 mailles-jours, 19,89 pour 10 000 km²), portée par les Bouches-du-Rhône (57).
+
+**Tests** : 17 nouveaux tests (`tests/test_tableau.py`). Suite complète en local : 85 réussis et 9 ignorés (les tests spatiaux, qui tournent en CI).

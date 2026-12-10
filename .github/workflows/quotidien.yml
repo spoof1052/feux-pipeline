@@ -70,6 +70,19 @@ jobs:
           gh release upload "$RELEASE_TAG" feux.duckdb.gz --clobber
           echo "Sauvegarde : $(du -h feux.duckdb.gz | cut -f1)"
 
+      # Le site n'est construit que si tout a réussi : il lit uniquement la publication,
+      # qui n'existe sur ce runner que si la porte de qualité a laissé passer les données.
+      # Sinon, le site de la veille reste en ligne.
+      - name: Générer le tableau de bord
+        if: success()
+        run: uv run feux-site --publication data/publication --sortie site
+
+      - name: Préparer le site pour GitHub Pages
+        if: success()
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/
+
       - name: Conserver les tables publiées
         if: success()
         uses: actions/upload-artifact@v7
@@ -91,3 +104,20 @@ jobs:
               echo "Aucune publication (contrôle bloquant en échec ou étape précédente en erreur)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Mise en ligne du tableau de bord, dans un job séparé : c'est le seul qui reçoit le droit
+  # d'écrire sur GitHub Pages, et il ne démarre que si le pipeline a entièrement réussi.
+  deploiement:
+    needs: pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deploiement
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,42 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<section aria-labelledby="chiffres">
+  <h2 id="chiffres" class="visuellement-cache">Chiffres clés</h2>
+  <div class="tuiles">
+    <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
+    <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">mailles-jours en feu <small>(mailles de ~1 km² touchées, cumulées sur les jours)</small></span></div>
+    <div class="tuile"><span class="valeur">{{ nb_departements_touches }}</span><span class="libelle">départements touchés sur {{ nb_departements }}</span></div>
+    <div class="tuile"><span class="valeur">{{ periode.nb_jours }}</span><span class="libelle">jours observés</span></div>
+  </div>
+</section>
+
+<section aria-labelledby="titre-carte">
+  <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
+  <p class="aide">Mailles-jours en feu par département de métropole, sur toute la période. Les outre-mer sont hors de la zone interrogée.</p>
+  <figure class="graphique">{{ carte | safe }}</figure>
+</section>
+
+<section aria-labelledby="titre-serie">
+  <h2 id="titre-serie">Jour après jour</h2>
+  <p class="aide">Nombre de mailles en feu en France chaque jour, tous satellites confondus. Une même zone vue par deux satellites ne compte qu'une fois.</p>
+  <figure class="graphique">{{ serie | safe }}</figure>
+  <details>
+    <summary>Voir les données</summary>
+    <table>
+      <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">Mailles en feu</th></tr></thead>
+      <tbody>
+        {% for j in jours %}<tr><td>{{ j.jour | date_fr }}</td><td class="nombre">{{ j.mailles | nombre }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+
+<section aria-labelledby="titre-questions">
+  <h2 id="titre-questions">Les questions posées</h2>
+  <ul class="questions">
+    <li><a href="regions.html">Quelles régions brûlent le plus ?</a> Classement en volume et rapporté à la surface.</li>
+    <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Il faut plusieurs années complètes pour répondre : la page dit où en est l'historique.</li>
+    <li><a href="methode.html">Quelle part des feux déclarés est détectée ?</a> Demande le croisement avec la base BDIFF, prévu dans une étape suivante.</li>
+  </ul>
+</section>
+{% endblock %}

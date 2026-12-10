@@ -25,3 +25,4 @@ transform/logs/
 # Dagster (instance locale temporaire de `dagster dev`)
 .tmp_dagster_home_*/
 .dagster/
+site/
