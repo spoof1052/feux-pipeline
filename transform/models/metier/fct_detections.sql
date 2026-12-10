@@ -35,6 +35,8 @@ qualifiees as (
         d.classe_confiance,
         d.frp_mw,
         d.temperature_brillance_k,
+        d.taille_pixel_scan_km,
+        d.taille_pixel_trace_km,
         d.est_de_jour,
         d.classe_confiance = 'faible' as est_confiance_faible,
         coalesce(s.est_site_persistant, false) as est_site_persistant,

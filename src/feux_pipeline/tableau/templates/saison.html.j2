@@ -2,41 +2,66 @@
 {% block contenu %}
 <h2>La saison des feux commence-t-elle plus tôt ?</h2>
 <p class="aide">
-  Le début de saison d'une région est le jour où elle atteint 10 % de ses mailles en feu de l'année
-  (VIIRS uniquement). Le premier feu de l'année serait trop sensible à un brûlage isolé en janvier.
-  Seules les années entièrement couvertes par la collecte sont comparables.
+  En France, il y a des feux toute l'année : écobuage et brûlages agricoles en fin d'hiver,
+  surtout en montagne, incendies de végétation en été, surtout autour de la Méditerranée.
+  On regarde donc d'abord quand chaque région brûle, mois par mois, puis le début de la
+  saison <strong>estivale</strong> (juin à octobre), la seule où « plus tôt » a un sens.
 </p>
 
-{% if figures %}
-<div class="deux-colonnes">
-  {% for f in figures %}
-  <section>
-    <h3>{{ f.region }}</h3>
-    <figure class="graphique">{{ f.html | safe }}</figure>
-  </section>
-  {% endfor %}
-</div>
-{% else %}
-<aside class="limite">
-  <strong>Pas encore de réponse possible.</strong>
-  {% if annees_completes %}
-  Une seule année complète est disponible ({{ annees_completes | join(", ") }}) ; il en faut au moins {{ min_annees }} pour comparer.
+<section aria-labelledby="titre-chaleur">
+  <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
+  {% if chaleur %}
+  <p class="aide">Mailles-jours en feu par région et par mois. Un astérisque (*) signale un mois que la collecte ne couvre pas en entier.</p>
+  <figure class="graphique">{{ chaleur | safe }}</figure>
+  <details>
+    <summary>Jours collectés par mois</summary>
+    <table>
+      <thead><tr><th scope="col">Mois</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
+      <tbody>{% for m in mois_couverts %}<tr><td>{{ m.mois | date_fr }}</td><td class="nombre">{{ m.jours }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
   {% else %}
-  Aucune année n'est encore entièrement couverte par la collecte
-  ({% for annee, jours in jours_couverts.items() %}{{ annee }} : {{ jours }} jour(s){% if not loop.last %}, {% endif %}{% endfor %}).
+  <p>Aucun feu probable publié pour l'instant.</p>
   {% endif %}
-  Les graphiques apparaîtront ici d'eux-mêmes quand l'historique le permettra. Pour répondre sans attendre,
-  il faudra charger l'archive FIRMS des années passées (prévu après la mise en place du tableau de bord).
-</aside>
-{% endif %}
+</section>
 
-<details{% if not figures %} open{% endif %}>
-  <summary>Voir les données par région et par année</summary>
-  <table>
-    <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col" class="nombre">Mailles en feu</th><th scope="col">Début de saison</th><th scope="col">Fin de saison</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours couverts</th></tr></thead>
-    <tbody>
-      {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }}{% if not r.est_annee_complete %} <small>(incomplète)</small>{% endif %}</td></tr>{% endfor %}
-    </tbody>
-  </table>
-</details>
+<section aria-labelledby="titre-estivale">
+  <h3 id="titre-estivale">Le début de la saison estivale, année après année</h3>
+  <p class="aide">
+    Le début de saison d'une région est le jour où elle atteint 10 % de ses mailles en feu
+    de juin à octobre (VIIRS uniquement). Le premier feu serait trop sensible à un événement isolé.
+  </p>
+  {% if figures %}
+  <div class="deux-colonnes">
+    {% for f in figures %}
+    <section>
+      <h4>{{ f.region }}</h4>
+      <figure class="graphique">{{ f.html | safe }}</figure>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <aside class="limite">
+    <strong>Pas encore de réponse possible.</strong>
+    {% if saisons_completes %}
+    Une seule saison estivale est entièrement couverte ({{ saisons_completes | join(", ") }}) ; il en faut au moins {{ min_annees }} pour comparer.
+    {% else %}
+    Aucune saison estivale (juin à octobre) n'est encore entièrement couverte par la collecte.
+    {% endif %}
+    Les graphiques apparaîtront ici d'eux-mêmes. Pour répondre sans attendre, il faudra charger
+    l'archive FIRMS des années passées.
+  </aside>
+  {% endif %}
+  {% if lignes %}
+  <details>
+    <summary>Voir les saisons estivales par région</summary>
+    <table>
+      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
+      <tbody>
+        {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }} / {{ r.nb_jours_saison }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+</section>
 {% endblock %}

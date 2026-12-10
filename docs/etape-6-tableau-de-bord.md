@@ -163,3 +163,28 @@ Pour la future couche d'analyse (dans l'esprit de la cartographie de la scène T
 3. l'ajouter à `PAGES`.
 
 Le menu, le style, la mention de fraîcheur et la mise en ligne suivent automatiquement. Une visualisation d'un autre type (un graphe de réseau, par exemple) peut apporter sa propre bibliothèque JavaScript, copiée dans le site comme Plotly.
+
+---
+
+## 11. Correctifs après la première mise en ligne
+
+### La saison des feux dure toute l'année
+
+Premier retour sur le site en ligne : en France, **il y a des feux toute l'année**. L'écobuage et les brûlages agricoles ont lieu en fin d'hiver, surtout en montagne (Pyrénées, Massif central). Les incendies de végétation ont lieu en été, surtout autour de la Méditerranée. Un seuil de 10 % / 90 % calculé sur l'année civile mélange les deux pics : il donnerait une « saison » de février à octobre, qui ne veut rien dire.
+
+Choix retenu (par Titouan) :
+
+- **Un profil mois par mois**, par région : nouveau modèle `agg_feux_mois_region` (mailles-jours, détections, jours collectés dans le mois). Sur le site, c'est une carte de chaleur région × mois. Un astérisque signale un mois incomplet.
+- **Le début de saison n'est mesuré que sur la saison estivale** (juin à octobre, réglable avec `saison_mois_debut` et `saison_mois_fin` dans `dbt_project.yml`). C'est la seule période où la question « plus tôt ? » a un sens. `est_annee_complete` devient `est_saison_complete`, calculé sur les 153 jours de la saison.
+- Le calcul des jours couverts par la collecte sert maintenant à deux modèles. Il est donc dans une macro, `jours_couverts()`, plutôt que copié.
+- Un nouveau test vérifie que le total mensuel égale le total quotidien (`assert_agregat_mensuel_conserve_les_feux`).
+
+### Localiser chaque point de feu
+
+Deuxième retour : pouvoir voir **chaque détection à sa vraie place**. La page « Carte des feux » montre les 30 derniers jours :
+
+- **Le pixel au sol**, pas un simple point. Un satellite ne voit pas un feu, il voit un pixel plus chaud que ses voisins. Le feu est quelque part dans ce pixel. FIRMS fournit sa taille (`scan` et `track`, désormais dans `fct_detections` sous les noms `taille_pixel_scan_km` et `taille_pixel_trace_km`) : environ 375 m pour VIIRS et 1 km pour MODIS à la verticale du satellite, jusqu'à 2 à 5 fois plus au bord de la zone balayée. Sur les données de décembre, les pixels VIIRS vont de 320 à 780 m.
+- **Un fond IGN** (Géoplateforme) : le plan IGN ou les photos aériennes, au choix, pour voir ce qui brûle (champ, forêt, usine). C'est un service public gratuit, sans clé ni cookie (Licence Ouverte Etalab 2.0). Choix de Titouan, avec une contrepartie assumée : c'est la **seule ressource externe** du site. Le navigateur du visiteur télécharge les tuiles chez l'IGN. Le test « aucune ressource externe » accepte donc ce seul domaine.
+- Plotly sait afficher une carte MapLibre avec un style fourni sous forme de dictionnaire : pas de bibliothèque de plus.
+
+Cette carte a fait apparaître un problème de données. Plus de la moitié des détections des Bouches-du-Rhône tombent sur deux ou trois mailles de Fos-sur-Mer, vues chaque jour depuis le 1er décembre. C'est très probablement la zone industrielle (aciérie, raffineries), pas des feux. La règle « site persistant » (4 jours répartis sur au moins 30 jours) ne peut pas encore la repérer avec seulement 10 jours d'historique.

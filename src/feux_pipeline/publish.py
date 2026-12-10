@@ -42,6 +42,7 @@ TABLES = (
     "fct_detections",
     "agg_feux_jour_departement",
     "agg_saison_region_annee",
+    "agg_feux_mois_region",
 )
 
 BLOCKING = frozenset({"error", "fail", "runtime error"})

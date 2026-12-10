@@ -7,3 +7,5 @@ data_tests:
     description: Chaque détection localisée en France est présente une fois dans la table de faits.
   - name: assert_derniere_ingestion_reussie
     description: "Alerte si la dernière ingestion est partielle ou en échec (non bloquant)."
+  - name: assert_agregat_mensuel_conserve_les_feux
+    description: L'agrégat mensuel par région conserve les détections et mailles-jours de l'agrégat quotidien.

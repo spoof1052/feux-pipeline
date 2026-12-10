@@ -80,6 +80,23 @@ models:
         description: Puissance radiative du feu (MW).
       - name: temperature_brillance_k
         description: Température de brillance du canal feu (K).
+      - name: taille_pixel_scan_km
+        description: >
+          Largeur du pixel au sol, dans le sens du balayage (km). Environ 0,375 km pour VIIRS et
+          1 km pour MODIS à la verticale du satellite, jusqu'à 2 à 5 fois plus au bord de la fauchée.
+          C'est la précision de localisation : le feu est quelque part dans ce pixel.
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 0.1
+                max_value: 6
+      - name: taille_pixel_trace_km
+        description: Hauteur du pixel au sol, dans le sens de la trace du satellite (km).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 0.1
+                max_value: 6
       - name: est_de_jour
         description: Détection de jour.
       - name: est_confiance_faible
@@ -126,9 +143,10 @@ models:
 
   - name: agg_saison_region_annee
     description: >
-      Saison des feux par région et par année (VIIRS seul) : début (10 % du total annuel de
-      mailles en feu), fin (90 %), pic, et couverture des données pour savoir si l'année est
-      comparable.
+      Saison estivale des feux (juin à octobre par défaut) par région et par année, VIIRS seul :
+      début (10 % des mailles en feu de la saison), fin (90 %), pic, et couverture des données
+      pour savoir si la saison est comparable. Les feux du reste de l'année sont dans
+      agg_feux_mois_region.
     columns:
       - name: region_annee_id
         description: Clé « code_region-annee ».
@@ -138,11 +156,11 @@ models:
       - name: annee
         description: Année.
       - name: nb_mailles_feu
-        description: Total annuel de mailles-jours en feu.
+        description: Total de mailles-jours en feu sur la saison estivale.
       - name: nb_jours_avec_feu
         description: Nombre de jours avec au moins un feu probable.
       - name: premier_jour_feu
-        description: Premier jour de l'année avec un feu probable.
+        description: Premier jour de la saison estivale avec un feu probable.
       - name: date_debut_saison
         description: Jour où le cumul atteint le seuil de début (10 % par défaut).
       - name: jour_debut_saison
@@ -154,21 +172,67 @@ models:
       - name: date_pic
         description: Jour avec le plus de mailles en feu.
       - name: nb_jours_couverts
-        description: Nombre de jours de l'année couverts par une fenêtre d'ingestion réussie.
-      - name: est_annee_complete
-        description: Vrai si toute l'année est couverte. Sinon, les dates de saison ne sont pas comparables.
+        description: Nombre de jours de la saison estivale couverts par une fenêtre d'ingestion réussie.
+      - name: nb_jours_saison
+        description: Longueur de la saison estivale cette année-là (153 jours de juin à octobre).
+      - name: est_saison_complete
+        description: Vrai si toute la saison estivale est couverte. Sinon, les dates ne sont pas comparables.
+
+  - name: agg_feux_mois_region
+    description: >
+      Feux probables par mois et par région (mailles-jours, détections), avec la couverture
+      de la collecte dans le mois. Montre la répartition des feux sur toute l'année.
+    data_tests:
+      - combinaison_unique:
+          arguments:
+            columns: [code_region, mois]
+    columns:
+      - name: region_mois_id
+        description: Clé « code_region-AAAA-MM ».
+        data_tests: [unique, not_null]
+      - name: code_region
+        description: Région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_regions')
+                field: code_region
+      - name: annee
+        description: Année.
+      - name: numero_mois
+        description: Mois (1 à 12).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 1
+                max_value: 12
+      - name: mois
+        description: Premier jour du mois.
+        data_tests: [not_null]
+      - name: nb_mailles_jours
+        description: Somme sur le mois des mailles (~1 km²) en feu chaque jour.
+      - name: nb_detections
+        description: Nombre de détections de feux probables.
+      - name: nb_jours_avec_feu
+        description: Nombre de jours du mois avec au moins un feu probable dans la région.
+      - name: nb_jours_couverts
+        description: Nombre de jours du mois couverts par une fenêtre d'ingestion réussie.
+      - name: est_mois_complet
+        description: Vrai si tous les jours du mois ont été collectés.
 
 unit_tests:
   - name: test_debut_et_fin_de_saison
     description: >
-      Début de saison = premier jour où le cumul atteint 10 % du total, fin = 90 %.
-      Les détections non probables et MODIS sont ignorées.
+      Début de saison = premier jour où le cumul de la saison estivale (juin à octobre)
+      atteint 10 % du total, fin = 90 %. Les détections non probables, MODIS et les feux
+      hors saison estivale (écobuage de mars) sont ignorés.
     model: agg_saison_region_annee
     given:
       - input: ref('fct_detections')
         rows:
-          # 10 mailles au total pour la région 93 en 2026 : 1 le 1er avril, 8 le 1er août, 1 le 1er octobre.
-          - {code_region: '93', annee: 2026, date_acquisition: '2026-04-01', maille_id: a, instrument: VIIRS, est_feu_probable: true}
+          # 10 mailles sur la saison pour la région 93 en 2026 : 1 le 1er juin, 8 le 1er août, 1 le 1er octobre.
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-06-01', maille_id: a, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: b, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: c, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: d, instrument: VIIRS, est_feu_probable: true}
@@ -178,7 +242,11 @@ unit_tests:
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: h, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: i, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-10-01', maille_id: j, instrument: VIIRS, est_feu_probable: true}
-          # Ignorées : site persistant en janvier, MODIS en février.
+          # Ignorées : site persistant en juillet, MODIS en juillet, écobuage en mars (hors saison).
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-07-05', maille_id: x, instrument: VIIRS, est_feu_probable: false}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-07-06', maille_id: w, instrument: MODIS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-03-10', maille_id: v, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-03-11', maille_id: u, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-01-05', maille_id: z, instrument: VIIRS, est_feu_probable: false}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-02-05', maille_id: y, instrument: MODIS, est_feu_probable: true}
       - input: source('meta', 'ingestion_windows')
@@ -186,4 +254,4 @@ unit_tests:
           - {window_start: '2026-01-01', window_end: '2026-12-31', status: success}
     expect:
       rows:
-        - {region_annee_id: 93-2026, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-04-01', date_debut_saison: '2026-04-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 91, nb_jours_couverts: 365, est_annee_complete: true}
+        - {region_annee_id: 93-2026, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-06-01', date_debut_saison: '2026-06-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 152, nb_jours_couverts: 153, nb_jours_saison: 153, est_saison_complete: true}

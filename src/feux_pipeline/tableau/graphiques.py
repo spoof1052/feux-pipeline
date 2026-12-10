@@ -12,6 +12,7 @@ le site (aucune requête vers un service tiers, rien n'est chargé depuis un CDN
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any
 
@@ -141,3 +142,177 @@ def debut_saison(annees: list[int], jours: list[int], region: str) -> go.Figure:
     fig.update_xaxes(dtick=1, showgrid=False)
     fig.update_yaxes(title={"text": "Jour de l'année (1 = 1er janvier)"})
     return _mise_en_page(fig, 300)
+
+
+def carte_chaleur(
+    colonnes: list[str], lignes: list[str], z: list[list[float]], libelle: str
+) -> go.Figure:
+    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois."""
+    fig = go.Figure(
+        go.Heatmap(
+            x=colonnes,
+            y=lignes,
+            z=z,
+            colorscale=RAMPE,
+            zmin=0,
+            xgap=2,
+            ygap=2,
+            hovertemplate="<b>%{y}</b><br>%{x}<br>" + libelle + " : %{z:,}<extra></extra>",
+            colorbar={"title": {"text": libelle, "side": "right"}, "thickness": 12},
+        )
+    )
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False, side="top")
+    return _mise_en_page(fig, max(260, 26 * len(lignes) + 80))
+
+
+# --- Carte des points de feu -------------------------------------------------------------
+# Fonds de carte de l'IGN (Géoplateforme) : service public, gratuit, sans clé ni cookie,
+# Licence Ouverte Etalab 2.0. C'est la seule ressource externe du site : le navigateur du
+# visiteur télécharge les tuiles chez l'IGN quand il ouvre la carte.
+TUILES_IGN = (
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal"
+    "&TILEMATRIXSET=PM_0_19&FORMAT={format}&LAYER={couche}"
+    "&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}"
+)
+ATTRIBUTION_IGN = "© IGN, Géoplateforme"
+GRIS = "#8a8a8a"
+
+
+def style_ign(couche: str, format_image: str) -> dict[str, Any]:
+    """Style MapLibre minimal : une seule couche de tuiles raster IGN."""
+    return {
+        "version": 8,
+        "sources": {
+            "ign": {
+                "type": "raster",
+                "tiles": [TUILES_IGN.format(format=format_image, couche=couche)],
+                "tileSize": 256,
+                "maxzoom": 19,
+                "attribution": ATTRIBUTION_IGN,
+            }
+        },
+        "layers": [{"id": "ign", "type": "raster", "source": "ign"}],
+    }
+
+
+STYLE_PLAN = style_ign("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png")
+STYLE_PHOTOS = style_ign("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")
+
+
+def empreinte(lat: float, lon: float, scan_km: float, trace_km: float) -> list[list[float]]:
+    """Rectangle du pixel au sol, centré sur la détection.
+
+    Approximation : balayage d'est en ouest, trace du nord au sud (les satellites VIIRS et
+    MODIS ont une orbite quasi polaire ; l'inclinaison réelle de quelques degrés est ignorée).
+    """
+    demi_lat = trace_km / 2 / 111.32
+    demi_lon = scan_km / 2 / (111.32 * math.cos(math.radians(lat)))
+    return [
+        [lon - demi_lon, lat - demi_lat],
+        [lon + demi_lon, lat - demi_lat],
+        [lon + demi_lon, lat + demi_lat],
+        [lon - demi_lon, lat + demi_lat],
+        [lon - demi_lon, lat - demi_lat],
+    ]
+
+
+def carte_points(points: list[dict[str, Any]]) -> go.Figure:
+    """Chaque détection : son pixel au sol (rectangle) et un point cliquable au centre.
+
+    `points` : dictionnaires avec latitude, longitude, taille_pixel_scan_km,
+    taille_pixel_trace_km, est_feu_probable et `infobulle` (texte HTML).
+    """
+    couches = []
+    traces = []
+    for probable, couleur, nom in ((False, GRIS, "Écartée"), (True, ORANGE, "Feu probable")):
+        groupe = [p for p in points if bool(p["est_feu_probable"]) is probable]
+        if not groupe:
+            continue
+        pixels = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            empreinte(
+                                p["latitude"],
+                                p["longitude"],
+                                p["taille_pixel_scan_km"] or 0.375,
+                                p["taille_pixel_trace_km"] or 0.375,
+                            )
+                        ],
+                    },
+                }
+                for p in groupe
+            ],
+        }
+        couches += [
+            {
+                "sourcetype": "geojson",
+                "source": pixels,
+                "type": "fill",
+                "color": couleur,
+                "opacity": 0.3,
+            },
+            {
+                "sourcetype": "geojson",
+                "source": pixels,
+                "type": "line",
+                "color": couleur,
+                "line": {"width": 1.5},
+            },
+        ]
+        traces.append(
+            go.Scattermap(
+                lat=[p["latitude"] for p in groupe],
+                lon=[p["longitude"] for p in groupe],
+                mode="markers",
+                name=nom,
+                marker={"size": 7, "color": couleur},
+                text=[p["infobulle"] for p in groupe],
+                hovertemplate="%{text}<extra></extra>",
+            )
+        )
+    fig = go.Figure(traces)
+    fig.update_layout(
+        map={
+            "style": STYLE_PLAN,
+            "center": {"lat": 46.6, "lon": 2.4},
+            "zoom": 4.6,
+            "layers": couches,
+        },
+        updatemenus=[
+            {
+                "type": "buttons",
+                "direction": "right",
+                "x": 0.01,
+                "y": 0.99,
+                "xanchor": "left",
+                "yanchor": "top",
+                "bgcolor": SURFACE,
+                "bordercolor": GRILLE,
+                "buttons": [
+                    {
+                        "label": "Plan IGN",
+                        "method": "relayout",
+                        "args": [{"map.style": STYLE_PLAN}],
+                    },
+                    {
+                        "label": "Photos aériennes",
+                        "method": "relayout",
+                        "args": [{"map.style": STYLE_PHOTOS}],
+                    },
+                ],
+            }
+        ],
+    )
+    fig = _mise_en_page(fig, 640)
+    fig.update_layout(
+        showlegend=True,
+        legend={"x": 0.99, "y": 0.99, "xanchor": "right", "bgcolor": SURFACE},
+    )
+    return fig

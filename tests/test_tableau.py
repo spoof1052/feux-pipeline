@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from feux_pipeline.tableau import build, carto, pages
+from feux_pipeline.tableau import build, carto, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
 
@@ -54,12 +55,17 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         "fct_detections",
         """
         select * from (values
-            ('a', date '2026-12-01', '13', '93', 'VIIRS', 'N20', true, null),
-            ('b', date '2026-12-01', '13', '93', 'VIIRS', 'N21', true, null),
-            ('c', date '2026-12-03', '83', '93', 'MODIS', 'Terra', true, null),
-            ('d', date '2026-12-04', '29', '53', 'VIIRS', 'N20', false, 'confiance faible')
+            ('a', date '2026-12-01', '13', '93', 'VIIRS', 'NOAA-20', true, null,
+             timestamp '2026-12-01 12:50', 43.5, 5.4, 'nominale', 3.2, 0.39, 0.36),
+            ('b', date '2026-12-01', '13', '93', 'VIIRS', 'NOAA-21', true, null,
+             timestamp '2026-12-01 13:40', 43.5001, 5.4001, 'haute', 2.3, 0.52, 0.49),
+            ('c', date '2026-12-03', '83', '93', 'MODIS', 'Terra', true, null,
+             timestamp '2026-12-03 10:30', 43.4, 6.2, 'nominale', 12.0, 1.8, 1.31),
+            ('d', date '2026-12-04', '29', '53', 'VIIRS', 'NOAA-20', false, 'confiance faible',
+             timestamp '2026-12-04 01:10', 48.2, -4.1, 'faible', null, null, null)
         ) as t(detection_id, date_acquisition, code_departement, code_region, instrument,
-               plateforme, est_feu_probable, motif_exclusion)
+               plateforme, est_feu_probable, motif_exclusion, acquis_le_utc, latitude,
+               longitude, classe_confiance, frp_mw, taille_pixel_scan_km, taille_pixel_trace_km)
         """,
     )
     table(
@@ -72,12 +78,12 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
                nb_detections_viirs, nb_mailles_feu, frp_total_mw, frp_max_mw)
         """,
     )
-    lignes_saison = [("93", 2026, 1, 340, False)]
+    lignes_saison = [("93", 2026, 1, 40, False)]
     for annee in annees_completes:
-        lignes_saison.append(("93", annee, 5, 365, True))
+        lignes_saison.append(("93", annee, 5, 153, True))
     valeurs_saison = ", ".join(
         f"('{r}-{a}', '{r}', {a}, {m}, 1, make_date({a}, 7, 1), make_date({a}, 7, 1), 182,"
-        f" make_date({a}, 8, 1), 213, make_date({a}, 7, 15), {j}, {str(c).lower()})"
+        f" make_date({a}, 8, 1), 213, make_date({a}, 7, 15), {j}, 153, {str(c).lower()})"
         for r, a, m, j, c in lignes_saison
     )
     table(
@@ -85,7 +91,17 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         "select * from (values " + valeurs_saison + ") as t(region_annee_id, code_region, annee, "
         "nb_mailles_feu, nb_jours_avec_feu, premier_jour_feu, date_debut_saison, "
         "jour_debut_saison, date_fin_saison, jour_fin_saison, date_pic, nb_jours_couverts, "
-        "est_annee_complete)",
+        "nb_jours_saison, est_saison_complete)",
+    )
+    table(
+        "agg_feux_mois_region",
+        """
+        select * from (values
+            ('93-2026-11', '93', 2026, 11, date '2026-11-01', 3, 4, 2, 30, true),
+            ('93-2026-12', '93', 2026, 12, date '2026-12-01', 2, 3, 2, 4, false)
+        ) as t(region_mois_id, code_region, annee, numero_mois, mois, nb_mailles_jours,
+               nb_detections, nb_jours_avec_feu, nb_jours_couverts, est_mois_complet)
+        """,
     )
     con.close()
     manifeste = {
@@ -98,6 +114,7 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "fct_detections": 4,
             "agg_feux_jour_departement": 2,
             "agg_saison_region_annee": 1,
+            "agg_feux_mois_region": 2,
         },
     }
     (dossier / "manifest.json").write_text(json.dumps(manifeste), encoding="utf-8")
@@ -206,8 +223,11 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     ctx = pages.saison(pub)
     pub.fermer()
     assert ctx["figures"] == []
-    assert ctx["annees_completes"] == []
-    assert ctx["jours_couverts"] == {2026: 340}
+    assert ctx["saisons_completes"] == []
+    # carte de chaleur : 2 mois, toutes les régions de métropole, mois incomplet signalé
+    assert [m["jours"] for m in ctx["mois_couverts"]] == [30, 4]
+    assert "déc. 2026 *" in ctx["chaleur"]
+    assert "nov. 2026 *" not in ctx["chaleur"]
 
 
 def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
@@ -215,8 +235,28 @@ def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
     pub = ouvrir(dossier)
     ctx = pages.saison(pub)
     pub.fermer()
-    assert ctx["annees_completes"] == [2023, 2024, 2025]
+    assert ctx["saisons_completes"] == [2023, 2024, 2025]
     assert [f["region"] for f in ctx["figures"]] == ["Provence-Alpes-Côte d'Azur"]
+
+
+def test_carte_des_points(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.carte(pub)
+    pub.fermer()
+    assert ctx["nb_points"] == 4
+    assert ctx["nb_probables"] == 3
+    assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
+    assert "Écartée : confiance faible" in ctx["carte"]
+    assert "Photos aériennes" in ctx["carte"]
+
+
+def test_empreinte_du_pixel():
+    rect = graphiques.empreinte(45.0, 2.0, 1.0, 0.5)
+    assert rect[0] == rect[-1]
+    hauteur_km = (rect[2][1] - rect[0][1]) * 111.32
+    largeur_km = (rect[1][0] - rect[0][0]) * 111.32 * 0.7071
+    assert round(hauteur_km, 3) == 0.5
+    assert round(largeur_km, 2) == 1.0
 
 
 # --- site complet -----------------------------------------------------------------------
@@ -228,6 +268,7 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
     assert [p.name for p in ecrites] == [p.fichier for p in pages.PAGES]
     for nom in (
         "index.html",
+        "carte.html",
         "regions.html",
         "saison.html",
         "methode.html",
@@ -246,6 +287,9 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
     for page in pages.PAGES:
         html = (sortie / page.fichier).read_text(encoding="utf-8")
         assert 'src="http' not in html and "cdn." not in html, page.fichier
+        # seule ressource externe : les tuiles de l'IGN, sur la carte des feux
+        hotes = set(re.findall(r"https://([a-z0-9.-]+)/[^\"' ]*(?:tiles|wmts)", html))
+        assert hotes <= {"data.geopf.fr"}, page.fichier
 
 
 def test_generer_remplace_le_site_precedent(publication: Path, tmp_path: Path):

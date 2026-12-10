@@ -1,13 +1,18 @@
--- Couche métier : la saison des feux, par région et par année.
+-- Couche métier : la saison estivale des feux, par région et par année.
 -- Répond à « la saison commence-t-elle plus tôt ? ».
 --
--- Le premier feu de l'année est trop sensible à un événement isolé (un brûlage en janvier).
--- On définit donc le début de saison comme le jour où la région atteint 10 % de son total
--- annuel de mailles en feu, et la fin comme le jour des 90 % (seuils réglables dans
--- dbt_project.yml). Seul VIIRS est utilisé, pour ne pas mélanger des résolutions différentes.
+-- En France, il y a des feux toute l'année : écobuage et brûlages agricoles en fin d'hiver,
+-- incendies de végétation en été. Un seuil calculé sur l'année civile mélangerait les deux
+-- et donnerait une « saison » de février à octobre, sans signification. On se limite donc à
+-- la saison estivale (juin à octobre par défaut, réglable dans dbt_project.yml). La
+-- répartition sur toute l'année est dans agg_feux_mois_region.
 --
--- Une année n'est comparable que si elle est entièrement couverte par l'ingestion :
--- d'où nb_jours_couverts et est_annee_complete, calculés à partir de l'historique des fenêtres.
+-- Le premier feu de la saison est trop sensible à un événement isolé. Le début de saison est
+-- le jour où la région atteint 10 % de ses mailles en feu de la saison, la fin celui des 90 %.
+-- Seul VIIRS est utilisé, pour ne pas mélanger des résolutions différentes.
+--
+-- Une saison n'est comparable que si elle est entièrement couverte par l'ingestion :
+-- d'où nb_jours_couverts et est_saison_complete.
 
 with jour_region as (
 
@@ -17,7 +22,10 @@ with jour_region as (
         annee,
         count(distinct maille_id) as nb_mailles_feu
     from {{ ref('fct_detections') }}
-    where est_feu_probable and instrument = 'VIIRS'
+    where est_feu_probable
+        and instrument = 'VIIRS'
+        and month(date_acquisition)
+            between {{ var('saison_mois_debut') }} and {{ var('saison_mois_fin') }}
     group by code_region, date_acquisition, annee
 
 ),
@@ -55,20 +63,11 @@ saison as (
 
 ),
 
--- Journées réellement couvertes par au moins une fenêtre d'ingestion réussie.
-jours_couverts as (
-
-    select distinct cast(unnest(generate_series(window_start, window_end, interval 1 day)) as date)
-        as jour
-    from {{ source('meta', 'ingestion_windows') }}
-    where status = 'success'
-
-),
-
 couverture as (
 
     select year(jour) as annee, count(*) as nb_jours_couverts
-    from jours_couverts
+    from ({{ jours_couverts() }}) as j
+    where month(jour) between {{ var('saison_mois_debut') }} and {{ var('saison_mois_fin') }}
     group by year(jour)
 
 )
@@ -86,7 +85,16 @@ select
     dayofyear(s.date_fin_saison) as jour_fin_saison,
     s.date_pic,
     coalesce(c.nb_jours_couverts, 0) as nb_jours_couverts,
-    coalesce(c.nb_jours_couverts, 0)
-        >= dayofyear(make_date(s.annee, 12, 31)) as est_annee_complete
+    -- longueur de la saison cette année-là (du 1er du mois de début au dernier jour du mois de fin)
+    date_diff(
+        'day',
+        make_date(s.annee, {{ var('saison_mois_debut') }}, 1),
+        last_day(make_date(s.annee, {{ var('saison_mois_fin') }}, 1))
+    ) + 1 as nb_jours_saison,
+    coalesce(c.nb_jours_couverts, 0) >= date_diff(
+        'day',
+        make_date(s.annee, {{ var('saison_mois_debut') }}, 1),
+        last_day(make_date(s.annee, {{ var('saison_mois_fin') }}, 1))
+    ) + 1 as est_saison_complete
 from saison as s
 left join couverture as c using (annee)
