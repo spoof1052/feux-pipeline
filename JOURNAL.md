@@ -208,3 +208,7 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 - *Vérification du code de sortie* : sans clé FIRMS, `dagster job execute` renvoie bien 1, ce qui rend l'exécution GitHub Actions rouge.
 - *Avertissements en CI* : 6 `DeprecationWarning` viennent de `dagster-dbt` lui-même (`AssetExecutionContext.op`), pas de notre code. À revoir lors d'une mise à jour de `dagster-dbt`.
 - *Limite connue* : sur un dépôt public, GitHub désactive les workflows planifiés après 60 jours sans activité (il prévient par courriel).
+
+**Premier lancement local du job Dagster (2026-12-11, 00:01 heure de Paris)**
+
+- `uv run dagster dev`, puis « Materialize all » sur `pipeline_quotidien` : statut **Success**, en **48 s**, pour l'ensemble de la chaîne (ingestion, référentiel, modèles et contrôles dbt, publication).
