@@ -8,9 +8,9 @@
 --    pas le même kilomètre carré à plusieurs reprises sur des semaines. Il faut un mois
 --    d'historique pour qu'elle se déclenche.
 -- 2. Registre : une maille à moins de `site_industriel_distance_km` km d'un établissement du
---    Registre des émissions polluantes (IREP), vue chaude au moins `site_industriel_min_jours`
---    jours. Elle repère une aciérie dès ses premiers jours, sans écarter un feu isolé près
---    d'une usine.
+--    Registre des émissions polluantes (IREP), quand les environs de cet établissement ont été
+--    vus chauds au moins `site_industriel_min_jours` jours différents. Elle repère une aciérie
+--    dès ses premiers jours, sans écarter un feu isolé près d'un établissement calme.
 --
 -- Recalculé en entier à chaque fois : chaque nouvelle journée peut changer le verdict
 -- d'une maille (et donc de ses anciennes détections). La table reste petite (une ligne par maille).
@@ -33,15 +33,12 @@ with par_maille as (
 
 ),
 
--- Établissement industriel le plus proche de chaque maille (distance approchée, en km :
--- largement assez précise à moins de quelques kilomètres). Le filtre sur la latitude
--- évite de comparer chaque maille à tous les établissements de France.
-proches as (
+-- Couples (maille, établissement) à moins de `site_industriel_distance_km` km (distance
+-- approchée, largement assez précise à cette échelle). Le filtre sur la latitude évite de
+-- comparer chaque maille à tous les établissements de France.
+paires as (
 
-    select
-        m.maille_id,
-        arg_min(s.nom, d.distance_km) as site_industriel_proche,
-        min(d.distance_km) as distance_site_industriel_km
+    select m.maille_id, s.site_id, s.nom, d.distance_km
     from par_maille as m
     inner join {{ ref('stg_ref__sites_industriels') }} as s
         on abs(s.latitude - m.latitude_moyenne) < 0.05
@@ -55,7 +52,32 @@ proches as (
             )
         ) as distance_km
     ) as d
-    group by m.maille_id
+    where d.distance_km <= {{ var('site_industriel_distance_km') }}
+
+),
+
+-- Une grande usine couvre plusieurs mailles, et chaque jour la chaleur peut tomber dans une
+-- maille différente (Dunkerque, Fos). On compte donc les jours d'activité **autour de
+-- l'établissement**, toutes mailles proches confondues, et pas maille par maille.
+jours_par_site as (
+
+    select p.site_id, count(distinct d.date_acquisition) as nb_jours_site
+    from paires as p
+    inner join {{ ref('int_detections_localisees') }} as d using (maille_id)
+    group by p.site_id
+
+),
+
+proches as (
+
+    select
+        p.maille_id,
+        arg_min(p.nom, p.distance_km) as site_industriel_proche,
+        min(p.distance_km) as distance_site_industriel_km,
+        max(j.nb_jours_site) as nb_jours_site_industriel
+    from paires as p
+    inner join jours_par_site as j using (site_id)
+    group by p.maille_id
 
 ),
 
@@ -70,10 +92,9 @@ verdicts as (
             and date_diff('day', m.premiere_detection, m.derniere_detection)
                 >= {{ var('site_persistant_min_etendue_jours') }}
             as est_persistant_statistique,
+        p.nb_jours_site_industriel,
         coalesce(
-            p.distance_site_industriel_km <= {{ var('site_industriel_distance_km') }}
-            and m.nb_jours_distincts >= {{ var('site_industriel_min_jours') }},
-            false
+            p.nb_jours_site_industriel >= {{ var('site_industriel_min_jours') }}, false
         ) as est_site_industriel
     from par_maille as m
     left join proches as p using (maille_id)
