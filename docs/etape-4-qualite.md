@@ -142,6 +142,8 @@ Un test singulier, en **alerte**, signale en plus quand la dernière ingestion e
 
 Il croise deux sources : les fenêtres d'ingestion réussies (`meta.ingestion_windows`, pour savoir quels capteurs ont été interrogés) et les détections. Un capteur est muet s'il a été interrogé sur les N derniers jours, n'a **rien** renvoyé, alors que **les autres** capteurs ont vu au moins M détections sur la même période.
 
+« Interrogé » veut dire : demandé lors de la **dernière ingestion terminée**. La première version regardait toutes les fenêtres de la période, et a déclenché une fausse alerte au premier lancement réel : VIIRS S-NPP, interrogé le 10 décembre puis volontairement retiré de la configuration, apparaissait encore comme « interrogé et muet ». Un contrôle sur l'historique doit tenir compte des changements de configuration.
+
 Pourquoi comparer aux autres capteurs ? Parce qu'un silence peut être normal : en hiver, sur la France, il y a très peu de feux. Si tous les capteurs sont silencieux, c'est la météo ; si un seul l'est alors que les autres voient des centaines de points, c'est une panne.
 
 | Niveau | Fenêtre | Activité exigée ailleurs | Pourquoi |
