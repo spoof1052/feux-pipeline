@@ -1,0 +1,206 @@
+"""Orchestration Dagster : tout le pipeline, sous forme d'« assets » reliés entre eux.
+
+Un asset est une donnée produite par le pipeline (une table, un dossier publié). Dagster en
+déduit l'ordre d'exécution, affiche le graphe complet, de l'API FIRMS au tableau de bord,
+et garde l'historique de chaque matérialisation.
+
+    ingestion FIRMS (détections + historique) ─┐
+                                               ├─> modèles dbt ─> publication
+    référentiel des départements ──────────────┘
+
+    (un asset par modèle dbt ; chaque test dbt devient un « asset check »)
+
+Le même job sert partout :
+- en local, avec l'interface : `uv run dagster dev -m feux_pipeline.orchestration` ;
+- en ligne de commande ou sur GitHub Actions :
+  `uv run dagster job execute -m feux_pipeline.orchestration -j pipeline_quotidien`.
+"""
+
+import json
+import os
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dagster import (
+    AssetExecutionContext,
+    AssetKey,
+    AssetSelection,
+    AssetSpec,
+    DefaultScheduleStatus,
+    Definitions,
+    Failure,
+    MaterializeResult,
+    ScheduleDefinition,
+    asset,
+    define_asset_job,
+    in_process_executor,
+    multi_asset,
+)
+from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
+from dotenv import load_dotenv
+
+from feux_pipeline import ingest, publish, reference, transform
+from feux_pipeline.config import load_settings
+
+load_dotenv(override=False)  # DUCKDB_PATH, FIRMS_MAP_KEY... aussi pour le dbt lancé par Dagster
+os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
+# dbt est lancé depuis le dossier transform/ : un chemin relatif y désignerait une autre base.
+os.environ["DUCKDB_PATH"] = str(Path(os.environ.get("DUCKDB_PATH", "data/feux.duckdb")).resolve())
+
+DBT_DIR = Path(os.environ.get("DBT_PROJECT_DIR", transform.DEFAULT_PROJECT_DIR)).resolve()
+dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
+dbt_project.prepare_if_dev()  # sous `dagster dev`, régénère le manifeste dbt
+if not dbt_project.manifest_path.exists():  # premier lancement en ligne de commande
+    transform.invoke(["parse"])
+
+
+def build_summary_path() -> Path:
+    """Résumé du dernier `dbt build`, transmis à la publication (et à l'observabilité)."""
+    return (
+        load_settings(require_key=False).publication_dir.parent / "qualite" / "dernier_build.json"
+    )
+
+
+def resumer_run_results(run_results: dict) -> dict[str, int]:
+    """Nombre de nœuds dbt par statut (success, pass, warn, fail, error, skipped)."""
+    return dict(Counter(str(r.get("status")).lower() for r in run_results.get("results", [])))
+
+
+# --- Ingestion ----------------------------------------------------------------------------
+
+
+@multi_asset(
+    group_name="ingestion",
+    specs=[
+        AssetSpec(
+            "detections_firms",
+            description="Détections FIRMS chargées de façon incrémentale (raw.firms_detections).",
+        ),
+        AssetSpec(
+            "historique_ingestion", description="Une ligne par exécution (meta.ingestion_runs)."
+        ),
+        AssetSpec(
+            "fenetres_ingestion",
+            description="Une ligne par fenêtre demandée (meta.ingestion_windows).",
+        ),
+    ],
+)
+def ingestion_firms(context: AssetExecutionContext):
+    report = ingest.run(load_settings())
+    metadata = {
+        "statut": report.status,
+        "fenetres_ok": report.windows_ok,
+        "fenetres_en_echec": report.windows_failed,
+        "lignes_recues": report.rows_fetched,
+        "lignes_nouvelles": report.rows_inserted,
+    }
+    if report.status == "failed":
+        # Rien n'a pu être chargé : inutile de transformer et de publier.
+        raise Failure(description=" | ".join(report.errors)[:1000], metadata=metadata)
+    if report.status == "partial":
+        # Les capteurs qui ont répondu sont chargés ; la fraîcheur et le capteur muet
+        # décideront plus loin si la publication reste acceptable.
+        context.log.warning("Ingestion partielle : %s", " | ".join(report.errors)[:1000])
+    yield MaterializeResult(asset_key="detections_firms", metadata=metadata)
+    yield MaterializeResult(asset_key="historique_ingestion")
+    yield MaterializeResult(asset_key="fenetres_ingestion")
+
+
+@asset(
+    group_name="ingestion",
+    description="Contours des départements (data.gouv.fr), dans raw.ref_departements.",
+)
+def referentiel_departements() -> MaterializeResult:
+    return MaterializeResult(
+        metadata={"departements": reference.run(load_settings(require_key=False))}
+    )
+
+
+# --- Transformation et qualité (dbt) ------------------------------------------------------
+
+
+class Traducteur(DagsterDbtTranslator):
+    """Range les modèles dbt par couche dans l'interface (nettoye, metier, referentiel)."""
+
+    def get_group_name(self, dbt_resource_props: dict) -> str | None:
+        if dbt_resource_props.get("resource_type") == "seed":
+            return "referentiel"
+        fqn = dbt_resource_props.get("fqn", [])
+        return fqn[1] if len(fqn) > 2 else super().get_group_name(dbt_resource_props)
+
+
+@dbt_assets(manifest=dbt_project.manifest_path, dagster_dbt_translator=Traducteur())
+def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource):
+    """`dbt build` : chaque modèle devient un asset, chaque test dbt un contrôle (asset check)."""
+    invocation = dbt.cli(["build"], context=context, raise_on_error=False)
+    yield from invocation.stream()
+    resume = resumer_run_results(invocation.get_artifact("run_results.json"))
+    path = build_summary_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"termine_le": datetime.now(UTC).isoformat(timespec="seconds"), **resume}),
+        encoding="utf-8",
+    )
+    context.log.info("dbt build : %s", resume)
+    if not invocation.is_successful():
+        raise Failure(description=f"Contrôles dbt en échec : {resume}. Publication bloquée.")
+
+
+# --- Publication --------------------------------------------------------------------------
+
+
+@asset(
+    group_name="publication",
+    deps=[AssetKey(["metier", table]) for table in publish.TABLES],
+    description=(
+        "Tables métier exportées en Parquet pour le tableau de bord, seulement si la fraîcheur "
+        "et tous les contrôles bloquants passent."
+    ),
+)
+def publication(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    started = datetime.now(UTC)
+    fraicheur = publish.controler("fraicheur", ["source", "freshness"])
+    if not fraicheur.success:
+        raise Failure(description="Fraîcheur en échec : publication bloquée.")
+    statuts = json.loads(build_summary_path().read_text(encoding="utf-8"))
+    statuts.pop("termine_le", None)
+    build = publish.StepReport("build", True, Counter(statuts))
+    rows = publish.publier(settings, [fraicheur, build], started)
+    return MaterializeResult(
+        metadata={
+            "dossier": str(settings.publication_dir),
+            "alertes": build.statuses.get("warn", 0),
+            **{f"lignes_{t}": n for t, n in rows.items()},
+        }
+    )
+
+
+# --- Job et planification -----------------------------------------------------------------
+
+# Exécution dans un seul processus : DuckDB n'accepte qu'un écrivain à la fois, et
+# l'ingestion et le référentiel écrivent dans le même fichier.
+pipeline_quotidien = define_asset_job(
+    "pipeline_quotidien",
+    selection=AssetSelection.all(),
+    executor_def=in_process_executor,
+    description="Ingestion, transformation et contrôles dbt, puis publication si tout est vert.",
+)
+
+# Planification locale, désactivée par défaut : l'exécution de référence est celle de
+# GitHub Actions. À activer dans l'interface pour faire tourner le pipeline sur ce poste.
+planification_quotidienne = ScheduleDefinition(
+    name="planification_quotidienne",
+    job=pipeline_quotidien,
+    cron_schedule="0 7 * * *",
+    execution_timezone="Europe/Paris",
+    default_status=DefaultScheduleStatus.STOPPED,
+)
+
+defs = Definitions(
+    assets=[ingestion_firms, referentiel_departements, modeles_dbt, publication],
+    jobs=[pipeline_quotidien],
+    schedules=[planification_quotidienne],
+    resources={"dbt": DbtCliResource(project_dir=dbt_project)},
+)

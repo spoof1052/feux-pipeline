@@ -177,3 +177,38 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 - Leçon : un contrôle sur l'historique doit tenir compte des changements de configuration ; sinon il alerte sur une décision volontaire.
 - Publié dans `data/publication/` : 101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année.
 - Avertissement de `uv sync` : `build_system.requires = ["uv-build>=0.8,<0.12"]` n'incluait pas la version de `uv` installée sur le poste (plus récente). Borne relevée à `<0.14` (dernière version : 0.13.14). La borne haute reste utile : elle évite qu'une future version majeure du constructeur casse l'installation sans prévenir.
+- Relance après correction : **PASS=72, WARN=0, ERROR=0** en 7,9 s ; publication identique (101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année).
+
+## Étape 5 : orchestration et exécution quotidienne (2026-12-10)
+
+Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestration.md).
+
+**Décisions**
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Orchestrateur | Dagster 1.13 + `dagster-dbt` | Natif sous Windows (Airflow 3.4 ne prend en charge que les systèmes POSIX : WSL2 ou conteneurs sous Windows), aucune base de métadonnées à installer, chaque modèle dbt devient un asset et chaque test un contrôle. |
+| Modèle | Assets (données) plutôt que tâches | L'ordre se déduit des dépendances ; l'interface montre la lignée de l'API au dossier publié. |
+| Ingestion | Un `multi_asset` qui produit 3 assets (détections, historique des exécutions, fenêtres) | dbt lit les trois tables ; Dagster interdit que deux sources dbt pointent vers le même asset. |
+| Échec d'ingestion | Total : arrêt du job. Partiel : avertissement, la suite décide | La fraîcheur et le capteur muet (étape 4) sont faits pour juger un échec partiel. |
+| Exécution | `in_process_executor` | DuckDB n'accepte qu'un processus écrivain ; l'ingestion et le référentiel écriraient en parallèle. |
+| Chemin de la base | `DUCKDB_PATH` converti en absolu au chargement | `dagster-dbt` lance dbt depuis `transform/` : un chemin relatif y désignerait une autre base. |
+| Planification locale | 7 h heure de Paris, **désactivée par défaut** | L'exécution de référence est sur GitHub Actions ; éviter deux pipelines concurrents sans le vouloir. |
+| Exécution quotidienne | Workflow GitHub Actions à 05:17 UTC + lancement manuel, même commande qu'en local (`dagster job execute`) | Rien ne tourne depuis un poste personnel ; un seul code testé, lancé et planifié. Minute « impaire » pour éviter les retards de l'heure pile. |
+| Persistance | **Release GitHub `donnees`** (choix de Titouan parmi release, artefact, branche de données) : base compressée, remplacée à chaque exécution | Gratuit, sans expiration, dépôt léger. Les artefacts expirent après 90 jours, une branche de données grossirait le dépôt à chaque commit. |
+| Sauvegarde | Toujours, même si un contrôle bloque ; jamais si la restauration a échoué | Les données brutes nouvelles sont bonnes ; ne jamais écraser l'historique par une base vide. |
+| Secret | `FIRMS_MAP_KEY` en secret du dépôt, transmis à la seule étape qui l'utilise | Dépôt public. |
+| Garde-fous | `concurrency` (pas deux exécutions en même temps), `timeout-minutes: 30` | Une exécution manuelle pendant la planifiée écraserait la même sauvegarde. |
+
+**Problèmes rencontrés**
+
+- *`from __future__ import annotations` casse Dagster* : avec les annotations différées, Dagster ne reconnaît plus le type `AssetExecutionContext` du paramètre `context` et refuse la définition. Retiré de ce module uniquement.
+- *Deux sources dbt vers le même asset* : la première version reliait `firms_detections` et `ingestion_windows` au même asset Dagster, ce que `dagster-dbt` refuse. Résolution : l'ingestion produit trois assets distincts.
+- *Clés d'assets dbt préfixées par le schéma* (`metier/fct_detections`) : les dépendances de la publication ont été corrigées en conséquence, et un test vérifie qu'elle attend bien les 5 tables métier.
+- *Vérification du code de sortie* : sans clé FIRMS, `dagster job execute` renvoie bien 1, ce qui rend l'exécution GitHub Actions rouge.
+- *Avertissements en CI* : 6 `DeprecationWarning` viennent de `dagster-dbt` lui-même (`AssetExecutionContext.op`), pas de notre code. À revoir lors d'une mise à jour de `dagster-dbt`.
+- *Limite connue* : sur un dépôt public, GitHub désactive les workflows planifiés après 60 jours sans activité (il prévient par courriel).
+
+**Premier lancement local du job Dagster (2026-12-11, 00:01 heure de Paris)**
+
+- `uv run dagster dev`, puis « Materialize all » sur `pipeline_quotidien` : statut **Success**, en **48 s**, pour l'ensemble de la chaîne (ingestion, référentiel, modèles et contrôles dbt, publication).

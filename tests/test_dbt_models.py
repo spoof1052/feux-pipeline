@@ -282,3 +282,40 @@ def test_capteur_retire_ne_declenche_plus_d_alerte(db):
 def test_capteur_muet_interroge_declenche_une_alerte(db):
     # S-NPP encore interrogé lors de la dernière exécution, sans détection : alerte.
     assert _capteur_muet_statuses(db, ["VIIRS_SNPP_NRT"]) == {"warn": 1}
+
+
+# --- étape 5 : le job Dagster complet ------------------------------------------------------
+
+
+def _job_quotidien(monkeypatch, pub_settings):
+    """Exécute le job Dagster sans appeler l'API FIRMS (ingestion simulée)."""
+    from feux_pipeline import ingest, orchestration
+
+    monkeypatch.setenv("FIRMS_MAP_KEY", "test")
+    monkeypatch.setattr(
+        orchestration.ingest, "run", lambda settings: ingest.RunReport("test", windows_ok=1)
+    )
+    job = orchestration.defs.resolve_job_def("pipeline_quotidien")
+    return job.execute_in_process(raise_on_error=False)
+
+
+def test_dagster_job_publishes(monkeypatch, pub_settings):
+    result = _job_quotidien(monkeypatch, pub_settings)
+    assert result.success
+    assert manifest(pub_settings)["lignes"]["fct_detections"] == 9
+    # Les tests dbt sont remontés dans Dagster comme contrôles d'assets.
+    checks = [e for e in result.all_events if e.event_type_value == "ASSET_CHECK_EVALUATION"]
+    assert len(checks) > 40
+
+
+def test_dagster_job_blocks_publication_on_failed_check(monkeypatch, pub_settings):
+    insert_detections(
+        pub_settings.duckdb_path,
+        [det(VIIRS20, 95.0, 5.0, "2026-07-14")],
+        datetime(2026, 7, 15, 6),
+    )
+    result = _job_quotidien(monkeypatch, pub_settings)
+    assert not result.success
+    assert not pub_settings.publication_dir.exists()
+    executed = {e.step_key for e in result.all_events if e.event_type_value == "STEP_SUCCESS"}
+    assert "publication" not in executed

@@ -18,7 +18,7 @@
 | 2 | Ingestion incrémentale, reprise sur erreur, journaux | ✅ |
 | 3 | DuckDB + dbt (brut / nettoyé / métier) | ✅ |
 | 4 | Tests de qualité bloquants | ✅ |
-| 5 | Orchestration locale + exécution quotidienne | à venir |
+| 5 | Orchestration locale + exécution quotidienne | ✅ |
 | 6 | Tableau de bord statique | à venir |
 | 7 | Observabilité | à venir |
 | 8 | Architecture, README complet, fiche portfolio | à venir |
@@ -62,6 +62,16 @@ flowchart LR
 - Documentation navigable : `uv run feux-transform docs generate` puis `uv run feux-transform docs serve`.
 - Détails et justifications : [docs/etape-3-transformation.md](docs/etape-3-transformation.md).
 
+**Orchestration**
+
+Tout le pipeline est un job Dagster (`src/feux_pipeline/orchestration.py`) : ingestion, référentiel, chaque modèle dbt comme asset et chaque test comme contrôle, puis publication. En local :
+
+```bash
+uv run dagster dev -m feux_pipeline.orchestration    # interface sur http://127.0.0.1:3000
+```
+
+Chaque matin, GitHub Actions lance le même job (`.github/workflows/quotidien.yml`). La base DuckDB est conservée d'un jour à l'autre dans la release `donnees` du dépôt. Détails : [docs/etape-5-orchestration.md](docs/etape-5-orchestration.md).
+
 **Qualité**
 
 `feux-publish` vérifie la fraîcheur de l'ingestion, lance `dbt build` (une cinquantaine de contrôles : valeurs manquantes, doublons, bornes physiques, cohérence entre couches, capteur muet), et n'exporte les tables métier en Parquet dans `data/publication/` que si aucun contrôle bloquant n'échoue. Sinon, la publication précédente reste en place et la commande renvoie un code d'erreur. Détails : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
@@ -86,6 +96,8 @@ uv run ruff check .
 ```
 
 Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/ingest.log`. dbt then builds the `nettoye` (cleaned) and `metier` (business) schemas: typed and harmonised MODIS / VIIRS detections, each point matched to its department with DuckDB spatial SQL, persistent heat sources (factories, flares) flagged rather than deleted, and daily / seasonal aggregates. Hotspot counts depend on how many satellites are flying, so year-on-year comparisons use the number of ~1 km² grid cells on fire per day instead. Browse the docs with `uv run feux-transform docs generate` then `uv run feux-transform docs serve`.
+
+**Orchestration.** The whole pipeline is a Dagster job (every dbt model is an asset, every dbt test an asset check). Run `uv run dagster dev -m feux_pipeline.orchestration` locally; GitHub Actions runs the same job every morning (`.github/workflows/quotidien.yml`) and keeps the DuckDB file between runs as an asset of the `donnees` release.
 
 **Quality gate.** `feux-publish` checks ingestion freshness, runs `dbt build` (missing values, duplicates, physical bounds, cross-layer consistency, silent-sensor detection), and only then exports the business tables to Parquet in `data/publication/`, swapping the folder in one go. Any blocking failure leaves the previous publication untouched and exits non-zero; warnings are counted in the published `manifest.json`.
 
