@@ -10,6 +10,11 @@ sources:
     schema: raw
     tables:
       - name: firms_detections
+        # Dans Dagster, ces sources sont produites par l'étape d'ingestion (meta_ingestion).
+        config:
+          meta:
+            dagster:
+              asset_key: ["detections_firms"]
         description: >
           Une ligne par détection reçue de l'API FIRMS, toutes colonnes en texte. MODIS et VIIRS
           n'ont pas les mêmes colonnes : la table contient leur union, les colonnes absentes
@@ -80,6 +85,10 @@ sources:
     schema: raw
     tables:
       - name: ref_departements
+        config:
+          meta:
+            dagster:
+              asset_key: ["referentiel_departements"]
         description: >
           Contours des départements (data.gouv.fr, « Contours administratifs », millésime 2026,
           simplifiés à 100 m ; licence ODbL). Rechargé en entier quand il change.
@@ -108,12 +117,19 @@ sources:
         # On ne mesure pas la fraîcheur sur les détections : en hiver, une journée sans feu
         # est normale et ne signifie pas que le pipeline est arrêté.
         config:
+          meta:
+            dagster:
+              asset_key: ["historique_ingestion"]
           loaded_at_field: finished_at
           freshness:
             warn_after: {count: 30, period: hour}
             error_after: {count: 54, period: hour}
             filter: "status in ('success', 'partial')"
       - name: ingestion_windows
+        config:
+          meta:
+            dagster:
+              asset_key: ["fenetres_ingestion"]
         description: >
           Une ligne par fenêtre de dates demandée à l'API, par capteur, avec son statut.
           Sert à savoir quelles journées sont réellement couvertes par les données.

@@ -1,0 +1,93 @@
+name: Pipeline quotidien
+
+# Exécution de référence du pipeline : chaque matin, sur les serveurs de GitHub.
+# Rien ne tourne ni n'est exposé depuis une machine personnelle.
+on:
+  schedule:
+    # 05:17 UTC (06:17 à Paris en hiver, 07:17 en été). Une minute « impaire » pour éviter
+    # l'heure pile, où GitHub retarde souvent les tâches planifiées.
+    - cron: "17 5 * * *"
+  workflow_dispatch: # lancement manuel depuis l'onglet Actions
+
+permissions:
+  contents: write # nécessaire pour mettre à jour la release « donnees »
+
+# Jamais deux exécutions en même temps : elles écraseraient la même sauvegarde.
+concurrency:
+  group: pipeline-quotidien
+  cancel-in-progress: false
+
+env:
+  DUCKDB_PATH: data/feux.duckdb
+  RELEASE_TAG: donnees
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Installer les dépendances
+        run: uv sync --locked
+
+      # Le runner repart de zéro à chaque fois : on récupère la base de la veille.
+      - name: Restaurer la base depuis la release
+        id: restore
+        run: |
+          mkdir -p data
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data
+            gunzip data/feux.duckdb.gz
+            echo "Base restaurée : $(du -h data/feux.duckdb | cut -f1)"
+          else
+            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
+          fi
+
+      - name: Pipeline (Dagster) - ingestion, dbt, contrôles, publication
+        env:
+          FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+        run: uv run dagster job execute -m feux_pipeline.orchestration -j pipeline_quotidien
+
+      # Toujours sauvegarder, même si un contrôle a bloqué la publication : les nouvelles
+      # données brutes sont bonnes, et l'historique des exécutions (y compris les échecs)
+      # sert à l'observabilité. Mais jamais si la restauration a échoué : on écraserait
+      # l'historique avec une base vide.
+      - name: Sauvegarder la base dans la release
+        if: always() && steps.restore.outcome == 'success' && hashFiles('data/feux.duckdb') != ''
+        run: |
+          gzip -9 -c data/feux.duckdb > feux.duckdb.gz
+          if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --latest=false \
+              --title "Données du pipeline (mises à jour chaque jour)" \
+              --notes "Base DuckDB du pipeline, remplacée à chaque exécution quotidienne. Données : NASA FIRMS ; contours : data.gouv.fr (ODbL)."
+          fi
+          gh release upload "$RELEASE_TAG" feux.duckdb.gz --clobber
+          echo "Sauvegarde : $(du -h feux.duckdb.gz | cut -f1)"
+
+      - name: Conserver les tables publiées
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication
+          path: data/publication/
+          retention-days: 30
+
+      - name: Résumé de l'exécution
+        if: always()
+        run: |
+          {
+            echo "## Pipeline quotidien"
+            if [ -f data/publication/manifest.json ]; then
+              echo '```json'
+              cat data/publication/manifest.json
+              echo '```'
+            else
+              echo "Aucune publication (contrôle bloquant en échec ou étape précédente en erreur)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

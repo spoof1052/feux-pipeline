@@ -21,3 +21,7 @@ logs/
 transform/target/
 transform/dbt_packages/
 transform/logs/
+
+# Dagster (instance locale temporaire de `dagster dev`)
+.tmp_dagster_home_*/
+.dagster/

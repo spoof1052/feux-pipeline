@@ -1,0 +1,50 @@
+"""Le graphe Dagster : bonnes dépendances, bon job, bonne planification."""
+
+from dagster import AssetKey
+
+from feux_pipeline import publish
+from feux_pipeline.orchestration import defs, resumer_run_results
+
+
+def graph():
+    return defs.resolve_asset_graph()
+
+
+def parents(key: list[str] | str) -> set[str]:
+    return {k.to_user_string() for k in graph().get(AssetKey(key)).parent_keys}
+
+
+def test_ingestion_feeds_dbt_sources():
+    assert parents(["nettoye", "stg_firms__detections"]) == {"detections_firms"}
+    assert parents(["nettoye", "stg_ref__departements"]) == {"referentiel_departements"}
+    assert "fenetres_ingestion" in parents(["metier", "agg_saison_region_annee"])
+
+
+def test_publication_waits_for_all_business_tables():
+    assert parents("publication") == {f"metier/{t}" for t in publish.TABLES}
+
+
+def test_dbt_tests_become_asset_checks():
+    checks = {c.name for c in graph().asset_check_keys}
+    assert "not_null_stg_firms__detections_latitude" in checks
+    assert len(checks) > 40
+
+
+def test_job_and_schedule():
+    job = defs.resolve_job_def("pipeline_quotidien")
+    assert job.executor_def.name == "in_process"
+    schedule = defs.resolve_schedule_def("planification_quotidienne")
+    assert schedule.cron_schedule == "0 7 * * *"
+    assert schedule.execution_timezone == "Europe/Paris"
+
+
+def test_resumer_run_results():
+    rr = {
+        "results": [
+            {"status": "pass"},
+            {"status": "pass"},
+            {"status": "warn"},
+            {"status": "success"},
+        ]
+    }
+    assert resumer_run_results(rr) == {"pass": 2, "warn": 1, "success": 1}

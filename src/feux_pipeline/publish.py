@@ -100,26 +100,23 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
     return rows
 
 
-def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
-    started = datetime.now(UTC)
-    steps: list[StepReport] = []
-    for name, args in (
-        ("fraicheur", ["source", "freshness"]),
-        ("build", ["build"]),
-    ):
-        log.info("Contrôle %s : dbt %s", name, " ".join(args))
-        step = summarize(name, invoke(args))
-        steps.append(step)
-        log.info("%s : %s", name, dict(step.statuses))
-        if not step.success:
-            log.error(
-                "Publication BLOQUÉE : échec de l'étape %s (%s). La publication précédente "
-                "reste en place.",
-                name,
-                ", ".join(step.failures) or "voir la sortie de dbt",
-            )
-            return 1
+def controler(name: str, args: list[str], invoke: Callable = transform.invoke) -> StepReport:
+    """Lance une commande dbt et résume son résultat."""
+    log.info("Contrôle %s : dbt %s", name, " ".join(args))
+    step = summarize(name, invoke(args))
+    log.info("%s : %s", name, dict(step.statuses))
+    if not step.success:
+        log.error(
+            "Publication BLOQUÉE : échec de l'étape %s (%s). La publication précédente "
+            "reste en place.",
+            name,
+            ", ".join(step.failures) or "voir la sortie de dbt",
+        )
+    return step
 
+
+def publier(settings: Settings, steps: list[StepReport], started: datetime) -> dict[str, int]:
+    """Exporte les tables métier ; à n'appeler que si tous les contrôles ont réussi."""
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
         "controles": {s.name: dict(s.statuses) for s in steps},
@@ -127,6 +124,18 @@ def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
     }
     rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
     log.info("Publication mise à jour dans %s : %s", settings.publication_dir, rows)
+    return rows
+
+
+def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
+    started = datetime.now(UTC)
+    steps: list[StepReport] = []
+    for name, args in (("fraicheur", ["source", "freshness"]), ("build", ["build"])):
+        step = controler(name, args, invoke)
+        steps.append(step)
+        if not step.success:
+            return 1
+    publier(settings, steps, started)
     return 0
 
 
