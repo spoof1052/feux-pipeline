@@ -171,6 +171,6 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 
 - Ingestion juste avant : 3 fenêtres, 39 lignes reçues, 0 nouvelle (journée déjà chargée), 5,4 s.
 - `feux-publish` : fraîcheur **PASS** ; `dbt build` **PASS=71, WARN=1, ERROR=0** en 6,4 s.
-- L'alerte attendue s'est déclenchée : `capteur_muet_alerte` pour **MODIS** (aucune détection sur les 7 derniers jours alors que les deux VIIRS en voient). Le niveau bloquant (15 jours, au moins 500 détections ailleurs) passe : la publication n'est pas bloquée pour un silence normal en hiver. Le réglage des deux seuils se vérifie sur données réelles.
+- Une alerte `capteur_muet_alerte` (1 capteur muet sur 7 jours alors que les VIIRS détectent), sans blocage : le niveau bloquant (15 jours, au moins 500 détections ailleurs) passe. Capteur en cause à confirmer : MODIS (très peu de points en décembre) ou VIIRS S-NPP, interrogé au premier lancement du 10 décembre puis retiré.
 - Publié dans `data/publication/` : 101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année.
 - Avertissement de `uv sync` : `build_system.requires = ["uv-build>=0.8,<0.12"]` n'incluait pas la version de `uv` installée sur le poste (plus récente). Borne relevée à `<0.14` (dernière version : 0.13.14). La borne haute reste utile : elle évite qu'une future version majeure du constructeur casse l'installation sans prévenir.
