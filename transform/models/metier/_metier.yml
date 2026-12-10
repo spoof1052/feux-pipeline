@@ -1,0 +1,184 @@
+version: 2
+
+models:
+  - name: dim_departements
+    description: Référentiel des départements, avec leur région, leur surface et leur contour.
+    columns:
+      - name: code_departement
+        description: Code Insee du département.
+        data_tests: [unique, not_null]
+      - name: nom_departement
+        description: Nom du département.
+      - name: code_region
+        description: Code Insee de la région.
+      - name: nom_region
+        description: Nom de la région.
+        data_tests: [not_null]
+      - name: est_metropole
+        description: Vrai pour la métropole et la Corse.
+      - name: superficie_km2
+        description: Surface en km² (métropole uniquement).
+      - name: geometrie_geojson
+        description: Contour au format GeoJSON, pour les cartes.
+
+  - name: dim_regions
+    description: Référentiel des régions, avec leur surface pour normaliser les comparaisons.
+    columns:
+      - name: code_region
+        description: Code Insee de la région.
+        data_tests: [unique, not_null]
+      - name: nom_region
+        description: Nom de la région.
+      - name: nb_departements
+        description: Nombre de départements de la région présents dans le référentiel.
+      - name: est_metropole
+        description: Vrai pour les régions de métropole et la Corse.
+      - name: superficie_km2
+        description: Somme des surfaces des départements (métropole uniquement).
+
+  - name: fct_detections
+    description: >
+      Table de faits : une ligne par détection située en France, qualifiée. Les détections
+      douteuses sont gardées et signalées (est_feu_probable, motif_exclusion), jamais supprimées.
+    columns:
+      - name: detection_id
+        description: Identifiant de la détection.
+        data_tests: [unique, not_null]
+      - name: date_acquisition
+        description: Date du passage du satellite (UTC).
+        data_tests: [not_null]
+      - name: acquis_le_utc
+        description: Date et heure du passage (UTC).
+      - name: annee
+        description: Année de la détection.
+      - name: latitude
+        description: Latitude (degrés décimaux).
+      - name: longitude
+        description: Longitude (degrés décimaux).
+      - name: maille_id
+        description: Maille de la grille (~1 km²).
+      - name: code_departement
+        description: Département de la détection.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_departements')
+                field: code_departement
+      - name: code_region
+        description: Région de la détection.
+      - name: instrument
+        description: VIIRS ou MODIS.
+      - name: plateforme
+        description: Satellite.
+      - name: produit_firms
+        description: Produit FIRMS d'origine.
+      - name: classe_confiance
+        description: Confiance harmonisée (faible, nominale, haute).
+      - name: frp_mw
+        description: Puissance radiative du feu (MW).
+      - name: temperature_brillance_k
+        description: Température de brillance du canal feu (K).
+      - name: est_de_jour
+        description: Détection de jour.
+      - name: est_confiance_faible
+        description: Vrai si la confiance est faible (souvent reflets, bords de nuages).
+      - name: est_site_persistant
+        description: Vrai si la maille est une source de chaleur persistante (site industriel probable).
+      - name: ingere_le
+        description: Horodatage de l'insertion dans la couche brute.
+      - name: est_feu_probable
+        description: Vrai si la détection n'est ni de confiance faible ni sur un site persistant.
+        data_tests: [not_null]
+      - name: motif_exclusion
+        description: Raison pour laquelle la détection n'est pas un feu probable (NULL sinon).
+
+  - name: agg_feux_jour_departement
+    description: >
+      Feux probables par jour et par département : nombre de détections, de mailles touchées
+      et puissance radiative. Base des classements par territoire et des séries temporelles.
+    columns:
+      - name: date_acquisition
+        description: Jour (UTC).
+        data_tests: [not_null]
+      - name: code_departement
+        description: Département.
+        data_tests: [not_null]
+      - name: code_region
+        description: Région du département.
+      - name: nb_detections
+        description: Nombre de détections (dépend du nombre de satellites en service).
+      - name: nb_detections_viirs
+        description: Nombre de détections VIIRS uniquement.
+      - name: nb_mailles_feu
+        description: >
+          Nombre de mailles (~1 km²) touchées dans la journée, tous satellites confondus.
+          Mesure à privilégier pour comparer des périodes entre elles.
+      - name: frp_total_mw
+        description: Somme des puissances radiatives (MW).
+      - name: frp_max_mw
+        description: Puissance radiative maximale observée (MW).
+
+  - name: agg_saison_region_annee
+    description: >
+      Saison des feux par région et par année (VIIRS seul) : début (10 % du total annuel de
+      mailles en feu), fin (90 %), pic, et couverture des données pour savoir si l'année est
+      comparable.
+    columns:
+      - name: region_annee_id
+        description: Clé « code_region-annee ».
+        data_tests: [unique, not_null]
+      - name: code_region
+        description: Région.
+      - name: annee
+        description: Année.
+      - name: nb_mailles_feu
+        description: Total annuel de mailles-jours en feu.
+      - name: nb_jours_avec_feu
+        description: Nombre de jours avec au moins un feu probable.
+      - name: premier_jour_feu
+        description: Premier jour de l'année avec un feu probable.
+      - name: date_debut_saison
+        description: Jour où le cumul atteint le seuil de début (10 % par défaut).
+      - name: jour_debut_saison
+        description: Même date, en numéro de jour dans l'année (1 à 366), pour comparer les années.
+      - name: date_fin_saison
+        description: Jour où le cumul atteint le seuil de fin (90 % par défaut).
+      - name: jour_fin_saison
+        description: Même date, en numéro de jour dans l'année.
+      - name: date_pic
+        description: Jour avec le plus de mailles en feu.
+      - name: nb_jours_couverts
+        description: Nombre de jours de l'année couverts par une fenêtre d'ingestion réussie.
+      - name: est_annee_complete
+        description: Vrai si toute l'année est couverte. Sinon, les dates de saison ne sont pas comparables.
+
+unit_tests:
+  - name: test_debut_et_fin_de_saison
+    description: >
+      Début de saison = premier jour où le cumul atteint 10 % du total, fin = 90 %.
+      Les détections non probables et MODIS sont ignorées.
+    model: agg_saison_region_annee
+    given:
+      - input: ref('fct_detections')
+        rows:
+          # 10 mailles au total pour la région 93 en 2026 : 1 le 1er avril, 8 le 1er août, 1 le 1er octobre.
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-04-01', maille_id: a, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: b, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: c, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: d, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: e, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: f, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: g, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: h, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: i, instrument: VIIRS, est_feu_probable: true}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-10-01', maille_id: j, instrument: VIIRS, est_feu_probable: true}
+          # Ignorées : site persistant en janvier, MODIS en février.
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-01-05', maille_id: z, instrument: VIIRS, est_feu_probable: false}
+          - {code_region: '93', annee: 2026, date_acquisition: '2026-02-05', maille_id: y, instrument: MODIS, est_feu_probable: true}
+      - input: source('meta', 'ingestion_windows')
+        rows:
+          - {window_start: '2026-01-01', window_end: '2026-12-31', status: success}
+    expect:
+      rows:
+        - {region_annee_id: 93-2026, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-04-01', date_debut_saison: '2026-04-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 91, nb_jours_couverts: 365, est_annee_complete: true}

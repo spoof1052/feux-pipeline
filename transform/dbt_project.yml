@@ -1,0 +1,43 @@
+# Projet dbt : transforme la couche brute (écrite par Python) en couches nettoyée et métier.
+# Lancer depuis la racine du dépôt avec `uv run feux-transform` (voir README).
+name: feux
+version: "0.3.0"
+config-version: 2
+profile: feux
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+flags:
+  send_anonymous_usage_stats: false
+
+# Paramètres métier, modifiables sans toucher au SQL :
+#   uv run feux-transform build --vars "{site_persistant_min_jours: 3}"
+vars:
+  # Maille de la grille (en degrés, ~1 km) qui sert à repérer les sources de chaleur fixes
+  # et à compter les « mailles en feu » de façon indépendante du nombre de satellites.
+  taille_maille_deg: 0.01
+  # Une maille vue chaude au moins N jours distincts, étalés sur au moins M jours,
+  # est considérée comme une source persistante (usine, torchère...) et non un feu.
+  site_persistant_min_jours: 4
+  site_persistant_min_etendue_jours: 30
+  # Début / fin de saison : jour où l'on atteint 10 % / 90 % du total annuel.
+  saison_seuil_debut: 0.10
+  saison_seuil_fin: 0.90
+
+models:
+  feux:
+    nettoye:
+      +schema: nettoye
+      +materialized: view
+    metier:
+      +schema: metier
+      +materialized: table
+
+seeds:
+  feux:
+    +schema: referentiel

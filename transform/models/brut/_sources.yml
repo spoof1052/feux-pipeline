@@ -1,0 +1,93 @@
+version: 2
+
+# Couche brute : écrite par les scripts Python (feux-ingest, feux-ref), jamais par dbt.
+# Tout y est gardé tel que reçu (texte) ; dbt la déclare comme « source » pour la lire,
+# la documenter et tracer la lignée jusqu'aux tables métier.
+
+sources:
+  - name: firms
+    description: Détections de points chauds NASA FIRMS, chargées par `feux-ingest`.
+    schema: raw
+    tables:
+      - name: firms_detections
+        description: >
+          Une ligne par détection reçue de l'API FIRMS, toutes colonnes en texte. MODIS et VIIRS
+          n'ont pas les mêmes colonnes : la table contient leur union, les colonnes absentes
+          d'un capteur valent NULL. Clé : (source, latitude, longitude, acq_date, acq_time,
+          satellite).
+        columns:
+          - name: source
+            description: Produit FIRMS interrogé (VIIRS_NOAA20_NRT, VIIRS_NOAA21_NRT, MODIS_NRT...).
+          - name: latitude
+            description: Latitude du centre du pixel (degrés, WGS84).
+          - name: longitude
+            description: Longitude du centre du pixel (degrés, WGS84).
+          - name: brightness
+            description: MODIS uniquement. Température de brillance canal 21/22 (kelvins).
+          - name: bright_ti4
+            description: VIIRS uniquement. Température de brillance canal I-4 (kelvins).
+          - name: bright_t31
+            description: MODIS uniquement. Température de brillance canal 31 (kelvins).
+          - name: bright_ti5
+            description: VIIRS uniquement. Température de brillance canal I-5 (kelvins).
+          - name: scan
+            description: Taille du pixel le long du balayage (km).
+          - name: track
+            description: Taille du pixel le long de la trace (km).
+          - name: acq_date
+            description: Date d'acquisition (UTC), au format AAAA-MM-JJ.
+          - name: acq_time
+            description: Heure d'acquisition (UTC), au format HHMM sans zéros garantis.
+          - name: satellite
+            description: "Satellite (MODIS : Terra / Aqua, ou T / A ; VIIRS : code du satellite)."
+          - name: instrument
+            description: MODIS ou VIIRS.
+          - name: confidence
+            description: >
+              Confiance de la détection. MODIS : entier de 0 à 100. VIIRS : l (faible),
+              n (nominale) ou h (haute).
+          - name: version
+            description: Version de l'algorithme ; le suffixe NRT signale le quasi temps réel.
+          - name: frp
+            description: Puissance radiative du feu (Fire Radiative Power, mégawatts).
+          - name: daynight
+            description: D (jour) ou N (nuit).
+          - name: landing_file
+            description: Fichier de dépôt d'où vient la ligne (traçabilité).
+          - name: run_id
+            description: Exécution d'ingestion qui a inséré la ligne.
+          - name: ingested_at
+            description: Horodatage (UTC) de l'insertion. Sert au chargement incrémental dans dbt.
+
+  - name: referentiel
+    description: Référentiels géographiques chargés par `feux-ref`.
+    schema: raw
+    tables:
+      - name: ref_departements
+        description: >
+          Contours des départements (data.gouv.fr, « Contours administratifs », millésime 2026,
+          simplifiés à 100 m ; licence ODbL). Rechargé en entier quand il change.
+        columns:
+          - name: code
+            description: Code Insee du département (« 01 », « 2A », « 971 »).
+          - name: nom
+            description: Nom du département.
+          - name: code_region
+            description: Code Insee de la région du département.
+          - name: geometrie_geojson
+            description: Contour au format GeoJSON (Polygon ou MultiPolygon, coordonnées lon/lat).
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
+  - name: meta
+    description: Historique des exécutions d'ingestion, écrit par `feux-ingest`.
+    schema: meta
+    tables:
+      - name: ingestion_runs
+        description: Une ligne par exécution (statut, durée, requêtes, lignes reçues et nouvelles).
+      - name: ingestion_windows
+        description: >
+          Une ligne par fenêtre de dates demandée à l'API, par capteur, avec son statut.
+          Sert à savoir quelles journées sont réellement couvertes par les données.

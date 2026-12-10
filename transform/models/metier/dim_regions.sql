@@ -1,0 +1,12 @@
+-- Couche métier : une région par ligne, avec sa surface (somme de ses départements)
+-- pour comparer des régions de tailles différentes (détections par 1 000 km²).
+
+select
+    r.code_region,
+    r.nom_region,
+    count(d.code_departement) as nb_departements,
+    bool_and(d.est_metropole) as est_metropole,
+    sum(d.superficie_km2) as superficie_km2
+from {{ ref('regions') }} as r
+left join {{ ref('stg_ref__departements') }} as d using (code_region)
+group by r.code_region, r.nom_region

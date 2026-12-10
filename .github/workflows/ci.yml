@@ -22,5 +22,8 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check .
-      - name: Tests (pytest)
+      - name: Tests (pytest, dont dbt build de bout en bout)
+        env:
+          # En CI, le test dbt ne doit jamais être ignoré faute d'extension spatiale.
+          FEUX_EXIGER_DBT: "1"
         run: uv run pytest
