@@ -206,4 +206,5 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 - *Deux sources dbt vers le même asset* : la première version reliait `firms_detections` et `ingestion_windows` au même asset Dagster, ce que `dagster-dbt` refuse. Résolution : l'ingestion produit trois assets distincts.
 - *Clés d'assets dbt préfixées par le schéma* (`metier/fct_detections`) : les dépendances de la publication ont été corrigées en conséquence, et un test vérifie qu'elle attend bien les 5 tables métier.
 - *Vérification du code de sortie* : sans clé FIRMS, `dagster job execute` renvoie bien 1, ce qui rend l'exécution GitHub Actions rouge.
+- *Avertissements en CI* : 6 `DeprecationWarning` viennent de `dagster-dbt` lui-même (`AssetExecutionContext.op`), pas de notre code. À revoir lors d'une mise à jour de `dagster-dbt`.
 - *Limite connue* : sur un dépôt public, GitHub désactive les workflows planifiés après 60 jours sans activité (il prévient par courriel).
