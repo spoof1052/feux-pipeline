@@ -1,0 +1,71 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Méthode et limites</h2>
+
+<section>
+  <h3>D'où viennent les données</h3>
+  <p>
+    Chaque matin, un pipeline automatisé (GitHub Actions) interroge l'API de NASA FIRMS sur un rectangle
+    englobant la France métropolitaine, pour les capteurs VIIRS (satellites NOAA-20 et NOAA-21, résolution
+    375 m) et MODIS (1 km). Chaque détection est rattachée à un département par jointure spatiale, puis les
+    tables sont reconstruites avec dbt et DuckDB.
+  </p>
+  <table>
+    <thead><tr><th scope="col">Satellite</th><th scope="col">Instrument</th><th scope="col" class="nombre">Détections en France</th></tr></thead>
+    <tbody>{% for c in capteurs %}<tr><td>{{ c.plateforme }}</td><td>{{ c.instrument }}</td><td class="nombre">{{ c.nb | nombre }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<section>
+  <h3>Ce qui est compté comme feu</h3>
+  <p>
+    Une détection est un pixel anormalement chaud, pas un incendie confirmé. Sont écartées des mesures
+    (mais conservées dans les données) les détections de faible confiance et celles de <em>sites persistants</em> :
+    une même maille d'environ 1 km² chaude au moins 4 jours différents étalés sur 30 jours ou plus,
+    typiquement une usine ou une torchère.
+  </p>
+  <table>
+    <thead><tr><th scope="col">Statut</th><th scope="col" class="nombre">Détections</th></tr></thead>
+    <tbody>{% for e in exclusions %}<tr><td>{{ e.motif }}</td><td class="nombre">{{ e.nb | nombre }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p>
+    La mesure principale est la <strong>maille en feu</strong> : une maille de 0,01° (~1 km²) où au moins un
+    satellite a vu un feu dans la journée. Contrairement au nombre de détections, elle ne dépend pas du
+    nombre de satellites en service, ce qui permet de comparer des années entre elles.
+  </p>
+</section>
+
+<section>
+  <h3>Contrôles de qualité</h3>
+  <p>
+    Le site est construit uniquement à partir de tables qui ont passé tous les contrôles bloquants
+    (fraîcheur de la collecte, unicité, valeurs plausibles, couverture du territoire, capteur muet…).
+    Si un contrôle échoue, la publication de la veille reste en ligne.
+  </p>
+  <table>
+    <thead><tr><th scope="col">Étape</th><th scope="col">Résultats</th></tr></thead>
+    <tbody>
+      {% for etape, statuts in manifeste.controles.items() %}<tr><td>{{ etape }}</td><td>{% for s, n in statuts.items() %}{{ s }} : {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h3>Quelle part des feux déclarés est détectée ?</h3>
+  <p>
+    Pour y répondre, il faut croiser les détections avec la Base de données sur les incendies de forêts
+    en France (BDIFF), qui recense les feux déclarés avec leur commune, leur date et leur surface.
+    La BDIFF est publiée une fois par an : ce croisement est prévu dans une étape suivante.
+  </p>
+</section>
+
+<section>
+  <h3>Limites connues</h3>
+  <ul>
+    <li>Les satellites passent quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>
+    <li>Une détection ne donne pas la surface brûlée : la maille dit qu'il y a un feu, pas son étendue.</li>
+    <li>Les données « temps quasi réel » sont provisoires ; la NASA publie plus tard une version consolidée.</li>
+    <li>Les outre-mer ne sont pas encore couverts par la zone interrogée.</li>
+  </ul>
+</section>
+{% endblock %}

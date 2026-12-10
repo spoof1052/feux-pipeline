@@ -19,7 +19,7 @@
 | 3 | DuckDB + dbt (brut / nettoyé / métier) | ✅ |
 | 4 | Tests de qualité bloquants | ✅ |
 | 5 | Orchestration locale + exécution quotidienne | ✅ |
-| 6 | Tableau de bord statique | à venir |
+| 6 | Tableau de bord statique | ✅ |
 | 7 | Observabilité | à venir |
 | 8 | Architecture, README complet, fiche portfolio | à venir |
 
@@ -32,6 +32,7 @@ uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : inc
 uv run feux-ref              # contours des départements (une fois)
 uv run feux-transform        # dbt build : modèles + tests
 uv run feux-publish          # contrôles de qualité, puis publication si tout est au vert
+uv run feux-site             # tableau de bord statique dans site/ (ouvrir site/index.html)
 uv run pytest
 uv run ruff check .
 ```
@@ -76,6 +77,10 @@ Chaque matin, GitHub Actions lance le même job (`.github/workflows/quotidien.ym
 
 `feux-publish` vérifie la fraîcheur de l'ingestion, lance `dbt build` (une cinquantaine de contrôles : valeurs manquantes, doublons, bornes physiques, cohérence entre couches, capteur muet), et n'exporte les tables métier en Parquet dans `data/publication/` que si aucun contrôle bloquant n'échoue. Sinon, la publication précédente reste en place et la commande renvoie un code d'erreur. Détails : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 
+**Tableau de bord** : [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/)
+
+Un site statique généré en Python (`feux-site` : gabarits Jinja2, graphiques Plotly) à partir de la seule publication, donc de données qui ont passé tous les contrôles. Quatre pages : vue d'ensemble (carte des départements, série quotidienne), « Quelles régions brûlent le plus ? » (en volume et rapporté à la surface), « La saison commence-t-elle plus tôt ? » (qui dit honnêtement quand l'historique ne suffit pas encore) et « Méthode et limites ». Il est régénéré et mis en ligne sur GitHub Pages après chaque exécution quotidienne réussie. Si un contrôle échoue, le site de la veille reste en ligne. Aucun cookie, aucun traceur, aucune ressource externe. Les tables publiées sont téléchargeables en Parquet. Détails : [docs/etape-6-tableau-de-bord.md](docs/etape-6-tableau-de-bord.md).
+
 ## English
 
 **The problem.** Which French regions burn the most, is the fire season starting earlier each year, and what share of declared fires do satellites actually detect?
@@ -91,6 +96,7 @@ uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # French department boundaries (once)
 uv run feux-transform        # dbt build: models + tests
 uv run feux-publish          # quality gate, then publish if everything is green
+uv run feux-site             # static dashboard in site/ (open site/index.html)
 uv run pytest
 uv run ruff check .
 ```
@@ -100,6 +106,8 @@ Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/i
 **Orchestration.** The whole pipeline is a Dagster job (every dbt model is an asset, every dbt test an asset check). Run `uv run dagster dev -m feux_pipeline.orchestration` locally; GitHub Actions runs the same job every morning (`.github/workflows/quotidien.yml`) and keeps the DuckDB file between runs as an asset of the `donnees` release.
 
 **Quality gate.** `feux-publish` checks ingestion freshness, runs `dbt build` (missing values, duplicates, physical bounds, cross-layer consistency, silent-sensor detection), and only then exports the business tables to Parquet in `data/publication/`, swapping the folder in one go. Any blocking failure leaves the previous publication untouched and exits non-zero; warnings are counted in the published `manifest.json`.
+
+**Dashboard**: [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/). It is a static site generated in Python (`feux-site`, with Jinja2 templates and Plotly charts) from the published Parquet tables only. It is rebuilt and deployed to GitHub Pages after every successful daily run; if a quality check fails, yesterday's site stays online. Pages: overview map and daily series, "Which regions burn the most?" (total and per area), "Is the season starting earlier?" (which states plainly when there is not enough history yet), and method & limits. No cookies, no trackers, no external resources.
 
 *Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL).*
 

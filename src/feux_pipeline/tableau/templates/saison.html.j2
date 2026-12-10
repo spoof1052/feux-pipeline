@@ -1,0 +1,42 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>La saison des feux commence-t-elle plus tôt ?</h2>
+<p class="aide">
+  Le début de saison d'une région est le jour où elle atteint 10 % de ses mailles en feu de l'année
+  (VIIRS uniquement). Le premier feu de l'année serait trop sensible à un brûlage isolé en janvier.
+  Seules les années entièrement couvertes par la collecte sont comparables.
+</p>
+
+{% if figures %}
+<div class="deux-colonnes">
+  {% for f in figures %}
+  <section>
+    <h3>{{ f.region }}</h3>
+    <figure class="graphique">{{ f.html | safe }}</figure>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<aside class="limite">
+  <strong>Pas encore de réponse possible.</strong>
+  {% if annees_completes %}
+  Une seule année complète est disponible ({{ annees_completes | join(", ") }}) ; il en faut au moins {{ min_annees }} pour comparer.
+  {% else %}
+  Aucune année n'est encore entièrement couverte par la collecte
+  ({% for annee, jours in jours_couverts.items() %}{{ annee }} : {{ jours }} jour(s){% if not loop.last %}, {% endif %}{% endfor %}).
+  {% endif %}
+  Les graphiques apparaîtront ici d'eux-mêmes quand l'historique le permettra. Pour répondre sans attendre,
+  il faudra charger l'archive FIRMS des années passées (prévu après la mise en place du tableau de bord).
+</aside>
+{% endif %}
+
+<details{% if not figures %} open{% endif %}>
+  <summary>Voir les données par région et par année</summary>
+  <table>
+    <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col" class="nombre">Mailles en feu</th><th scope="col">Début de saison</th><th scope="col">Fin de saison</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours couverts</th></tr></thead>
+    <tbody>
+      {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }}{% if not r.est_annee_complete %} <small>(incomplète)</small>{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endblock %}

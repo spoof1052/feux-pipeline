@@ -1,0 +1,270 @@
+"""Tableau de bord : génération du site à partir d'une publication fictive."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from feux_pipeline.tableau import build, carto, pages
+from feux_pipeline.tableau.donnees import PublicationError, ouvrir
+
+
+def carre(x: float, y: float, cote: float = 1.0) -> dict:
+    return {
+        "type": "Polygon",
+        "coordinates": [[[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote], [x, y]]],
+    }
+
+
+def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ()) -> Path:
+    """Crée une publication minimale : 3 départements, 2 régions, quelques feux."""
+    dossier.mkdir(parents=True)
+    con = duckdb.connect()
+
+    def table(nom: str, sql: str) -> None:
+        chemin = (dossier / f"{nom}.parquet").as_posix()
+        con.execute(f"copy ({sql}) to '{chemin}' (format parquet)")
+
+    deps = [
+        ("13", "Bouches-du-Rhône", "93", "Provence-Alpes-Côte d'Azur", True, 5087.0, carre(5, 43)),
+        ("83", "Var", "93", "Provence-Alpes-Côte d'Azur", True, 5973.0, carre(6, 43)),
+        ("29", "Finistère", "53", "Bretagne", True, 6733.0, carre(-4.5, 48)),
+    ]
+    valeurs = ", ".join(
+        f"('{c}', '{n.replace(chr(39), chr(39) * 2)}', '{r}', '{nr.replace(chr(39), chr(39) * 2)}',"
+        f" {m}, {s}, '{json.dumps(g)}')"
+        for c, n, r, nr, m, s, g in deps
+    )
+    table(
+        "dim_departements",
+        "select * from (values " + valeurs + ") as t(code_departement, nom_departement, "
+        "code_region, nom_region, est_metropole, superficie_km2, geometrie_geojson)",
+    )
+    table(
+        "dim_regions",
+        "select * from (values ('93', 'Provence-Alpes-Côte d''Azur', 2, true, 11060.0), "
+        "('53', 'Bretagne', 1, true, 6733.0)) as t(code_region, nom_region, nb_departements, "
+        "est_metropole, superficie_km2)",
+    )
+    table(
+        "fct_detections",
+        """
+        select * from (values
+            ('a', date '2026-12-01', '13', '93', 'VIIRS', 'N20', true, null),
+            ('b', date '2026-12-01', '13', '93', 'VIIRS', 'N21', true, null),
+            ('c', date '2026-12-03', '83', '93', 'MODIS', 'Terra', true, null),
+            ('d', date '2026-12-04', '29', '53', 'VIIRS', 'N20', false, 'confiance faible')
+        ) as t(detection_id, date_acquisition, code_departement, code_region, instrument,
+               plateforme, est_feu_probable, motif_exclusion)
+        """,
+    )
+    table(
+        "agg_feux_jour_departement",
+        """
+        select * from (values
+            (date '2026-12-01', '13', '93', 2, 2, 1, 5.5, 3.2),
+            (date '2026-12-03', '83', '93', 1, 0, 1, 12.0, 12.0)
+        ) as t(date_acquisition, code_departement, code_region, nb_detections,
+               nb_detections_viirs, nb_mailles_feu, frp_total_mw, frp_max_mw)
+        """,
+    )
+    lignes_saison = [("93", 2026, 1, 340, False)]
+    for annee in annees_completes:
+        lignes_saison.append(("93", annee, 5, 365, True))
+    valeurs_saison = ", ".join(
+        f"('{r}-{a}', '{r}', {a}, {m}, 1, make_date({a}, 7, 1), make_date({a}, 7, 1), 182,"
+        f" make_date({a}, 8, 1), 213, make_date({a}, 7, 15), {j}, {str(c).lower()})"
+        for r, a, m, j, c in lignes_saison
+    )
+    table(
+        "agg_saison_region_annee",
+        "select * from (values " + valeurs_saison + ") as t(region_annee_id, code_region, annee, "
+        "nb_mailles_feu, nb_jours_avec_feu, premier_jour_feu, date_debut_saison, "
+        "jour_debut_saison, date_fin_saison, jour_fin_saison, date_pic, nb_jours_couverts, "
+        "est_annee_complete)",
+    )
+    con.close()
+    manifeste = {
+        "publie_le": "2026-12-10T05:17:00+00:00",
+        "controles": {"fraicheur": {"pass": 1}, "build": {"pass": 72}},
+        "alertes": 0,
+        "lignes": {
+            "dim_departements": 3,
+            "dim_regions": 2,
+            "fct_detections": 4,
+            "agg_feux_jour_departement": 2,
+            "agg_saison_region_annee": 1,
+        },
+    }
+    (dossier / "manifest.json").write_text(json.dumps(manifeste), encoding="utf-8")
+    return dossier
+
+
+@pytest.fixture
+def publication(tmp_path: Path) -> Path:
+    return ecrire_publication(tmp_path / "publication")
+
+
+# --- formatage --------------------------------------------------------------------------
+
+
+def test_nombre_typographie_francaise():
+    assert build.nombre(1234567) == "1\u202f234\u202f567"
+    assert build.nombre(1234.5, 1) == "1\u202f234,5"
+    assert build.nombre(None) == "\N{EN DASH}"
+
+
+def test_date_fr():
+    assert build.date_fr(date(2026, 12, 1)) == "1er décembre 2026"
+    assert build.date_fr("2026-07-14T05:17:00+00:00") == "14 juillet 2026"
+
+
+# --- carto ------------------------------------------------------------------------------
+
+
+def test_douglas_peucker_supprime_les_points_alignes():
+    ligne = [[0, 0], [1, 0.0001], [2, 0], [3, 0]]
+    assert carto.douglas_peucker(ligne, 0.01) == [[0, 0], [3, 0]]
+
+
+def test_douglas_peucker_garde_les_angles():
+    ligne = [[0, 0], [1, 1], [2, 0]]
+    assert carto.douglas_peucker(ligne, 0.01) == ligne
+
+
+def test_simplification_garde_un_anneau_ferme():
+    # un carré dont chaque côté a 50 points intermédiaires alignés
+    cote = [[i / 50, 0] for i in range(50)] + [[1, i / 50] for i in range(50)]
+    cote += [[1 - i / 50, 1] for i in range(50)] + [[0, 1 - i / 50] for i in range(50)]
+    geom = {"type": "Polygon", "coordinates": [[*cote, [0, 0]]]}
+    simple = carto.simplifier_geometrie(geom)
+    anneau = simple["coordinates"][0]
+    assert anneau[0] == anneau[-1]
+    assert len(anneau) == 5
+
+
+def test_simplification_supprime_les_ilots_mais_jamais_tout():
+    ilot = [[[0, 0], [0.001, 0], [0.001, 0.001], [0, 0]]]
+    gros = carre(1, 1)["coordinates"]
+    multi = {"type": "MultiPolygon", "coordinates": [gros, ilot]}
+    assert carto.simplifier_geometrie(multi)["type"] == "Polygon"
+    seul = carto.simplifier_geometrie({"type": "Polygon", "coordinates": ilot})
+    assert len(seul["coordinates"][0]) == 4  # gardé tel quel plutôt que perdu
+
+
+def test_simplification_refuse_les_autres_geometries():
+    with pytest.raises(ValueError):
+        carto.simplifier_geometrie({"type": "Point", "coordinates": [0, 0]})
+
+
+# --- données ----------------------------------------------------------------------------
+
+
+def test_publication_absente(tmp_path: Path):
+    with pytest.raises(PublicationError, match="manifeste"):
+        ouvrir(tmp_path)
+
+
+def test_publication_incomplete(publication: Path):
+    (publication / "dim_regions.parquet").unlink()
+    with pytest.raises(PublicationError, match="dim_regions"):
+        ouvrir(publication)
+
+
+# --- pages ------------------------------------------------------------------------------
+
+
+def test_vue_ensemble(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.vue_ensemble(pub)
+    pub.fermer()
+    assert ctx["periode"]["nb_feux_probables"] == 3
+    assert ctx["periode"]["nb_jours"] == 4
+    assert ctx["nb_departements_touches"] == 2
+    assert ctx["nb_mailles_jours"] == 2
+    # les jours sans feu sont présents avec 0, pour ne pas fausser la série
+    assert [j["mailles"] for j in ctx["jours"]] == [1, 0, 1, 0]
+
+
+def test_regions_volume_et_densite(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.regions(pub)
+    pub.fermer()
+    noms = [r["nom_region"] for r in ctx["regions"]]
+    assert noms == ["Provence-Alpes-Côte d'Azur", "Bretagne"]
+    assert ctx["regions"][1]["mailles"] == 0  # une région sans feu reste listée
+    assert ctx["regions"][0]["densite"] == round(2 * 10000 / 11060.0, 2)
+    assert [d["code_departement"] for d in ctx["top_departements"]] == ["13", "83"]
+
+
+def test_saison_sans_historique_ne_trace_rien(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.saison(pub)
+    pub.fermer()
+    assert ctx["figures"] == []
+    assert ctx["annees_completes"] == []
+    assert ctx["jours_couverts"] == {2026: 340}
+
+
+def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
+    dossier = ecrire_publication(tmp_path / "p", annees_completes=(2023, 2024, 2025))
+    pub = ouvrir(dossier)
+    ctx = pages.saison(pub)
+    pub.fermer()
+    assert ctx["annees_completes"] == [2023, 2024, 2025]
+    assert [f["region"] for f in ctx["figures"]] == ["Provence-Alpes-Côte d'Azur"]
+
+
+# --- site complet -----------------------------------------------------------------------
+
+
+def test_generer_le_site(publication: Path, tmp_path: Path):
+    sortie = tmp_path / "site"
+    ecrites = build.generer(publication, sortie)
+    assert [p.name for p in ecrites] == [p.fichier for p in pages.PAGES]
+    for nom in (
+        "index.html",
+        "regions.html",
+        "saison.html",
+        "methode.html",
+        "style.css",
+        "plotly.min.js",
+        "world_110m.json",
+        "donnees/manifest.json",
+        "donnees/fct_detections.parquet",
+    ):
+        assert (sortie / nom).exists(), nom
+    index = (sortie / "index.html").read_text(encoding="utf-8")
+    assert "1er décembre 2026" in index
+    assert 'aria-current="page"' in index
+    assert "Plotly.newPlot" in index
+    # aucune ressource chargée depuis un autre site
+    for page in pages.PAGES:
+        html = (sortie / page.fichier).read_text(encoding="utf-8")
+        assert 'src="http' not in html and "cdn." not in html, page.fichier
+
+
+def test_generer_remplace_le_site_precedent(publication: Path, tmp_path: Path):
+    sortie = tmp_path / "site"
+    sortie.mkdir()
+    (sortie / "ancien.html").write_text("x", encoding="utf-8")
+    build.generer(publication, sortie)
+    assert not (sortie / "ancien.html").exists()
+    assert not (tmp_path / "site.tmp").exists()
+
+
+def test_main_sans_publication(tmp_path: Path, capsys):
+    code = build.main(["--publication", str(tmp_path / "rien"), "--sortie", str(tmp_path / "s")])
+    assert code == 2
+    assert "rien n'a été publié" in capsys.readouterr().err
+
+
+def test_main_genere(publication: Path, tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "exemple/depot")
+    sortie = tmp_path / "s"
+    assert build.main(["--publication", str(publication), "--sortie", str(sortie)]) == 0
+    assert "https://github.com/exemple/depot" in (sortie / "methode.html").read_text("utf-8")

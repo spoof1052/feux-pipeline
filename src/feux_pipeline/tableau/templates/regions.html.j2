@@ -1,0 +1,45 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Quelles régions brûlent le plus ?</h2>
+<p class="aide">
+  Sur {{ periode.nb_jours }} jours de données. Deux classements, car ils ne racontent pas la même chose :
+  le volume favorise les grandes régions, la densité (rapportée à 10 000 km²) les compare à surface égale.
+</p>
+
+<div class="deux-colonnes">
+  <section aria-labelledby="titre-total">
+    <h3 id="titre-total">En volume</h3>
+    <figure class="graphique">{{ barres_total | safe }}</figure>
+  </section>
+  <section aria-labelledby="titre-densite">
+    <h3 id="titre-densite">Rapporté à la surface</h3>
+    <figure class="graphique">{{ barres_densite | safe }}</figure>
+  </section>
+</div>
+
+<details>
+  <summary>Voir les données par région</summary>
+  <table>
+    <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th></tr></thead>
+    <tbody>
+      {% for r in regions %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.mailles | nombre }}</td><td class="nombre">{{ r.detections | nombre }}</td><td class="nombre">{{ r.densite | nombre(2) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</details>
+
+<section aria-labelledby="titre-departements">
+  <h3 id="titre-departements">Les 15 départements les plus touchés</h3>
+  <table>
+    <thead><tr><th scope="col">Département</th><th scope="col">Région</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th><th scope="col" class="nombre">Puissance max. (MW)</th></tr></thead>
+    <tbody>
+      {% for d in top_departements %}<tr><td>{{ d.nom_departement }} ({{ d.code_departement }})</td><td>{{ d.nom_region }}</td><td class="nombre">{{ d.mailles | nombre }}</td><td class="nombre">{{ d.detections | nombre }}</td><td class="nombre">{{ d.densite | nombre(2) }}</td><td class="nombre">{{ d.frp_max_mw | nombre(1) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<aside class="limite">
+  <strong>À lire avec prudence.</strong> Une courte période ne dit rien d'une année entière : en hiver,
+  les détections viennent surtout de brûlages agricoles et de petits feux, pas des grands incendies d'été.
+  Le classement prendra son sens au fil des mois de collecte.
+</aside>
+{% endblock %}

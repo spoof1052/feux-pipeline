@@ -1,0 +1,162 @@
+"""Génère le site statique du tableau de bord : `feux-site`.
+
+Entrée : le dossier de publication (Parquet + manifest.json), produit par la porte de
+qualité. Sortie : un dossier HTML autonome, prêt pour GitHub Pages (aucune ressource
+externe, aucun traceur, aucun cookie).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import sys
+from datetime import date, datetime
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
+from plotly.offline import get_plotlyjs
+
+from feux_pipeline.publish import TABLES
+from feux_pipeline.tableau.donnees import PublicationError, ouvrir
+from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
+from feux_pipeline.tableau.pages import PAGES
+
+log = logging.getLogger("feux_pipeline.tableau")
+
+ESPACE_FINE = "\u202f"  # séparateur de milliers en français
+MOIS = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+]
+
+
+def nombre(valeur: Any, decimales: int = 0) -> str:
+    """1234567.8 -> « 1 234 567,8 » (typographie française)."""
+    if valeur is None:
+        return "\N{EN DASH}"
+    texte = f"{valeur:,.{decimales}f}"
+    return texte.replace(",", ESPACE_FINE).replace(".", ",")
+
+
+def date_fr(valeur: date | datetime | str | None) -> str:
+    """2026-12-10 -> « 10 décembre 2026 »."""
+    if valeur is None:
+        return "\N{EN DASH}"
+    if isinstance(valeur, str):
+        valeur = datetime.fromisoformat(valeur)
+    jour = "1er" if valeur.day == 1 else str(valeur.day)
+    return f"{jour} {MOIS[valeur.month - 1]} {valeur.year}"
+
+
+def environnement() -> Environment:
+    env = Environment(
+        loader=PackageLoader("feux_pipeline.tableau", "templates"),
+        autoescape=select_autoescape(["html", "j2"]),
+        undefined=StrictUndefined,  # une variable oubliée fait échouer la génération
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    env.filters["nombre"] = nombre
+    env.filters["date_fr"] = date_fr
+    return env
+
+
+def url_depot() -> str | None:
+    """Lien vers le dépôt, déduit de GitHub Actions ou de SITE_DEPOT_URL."""
+    if url := os.environ.get("SITE_DEPOT_URL"):
+        return url
+    if repo := os.environ.get("GITHUB_REPOSITORY"):
+        return f"https://github.com/{repo}"
+    return None
+
+
+def generer(publication: Path, sortie: Path) -> list[Path]:
+    """Génère le site complet. Renvoie la liste des pages écrites."""
+    pub = ouvrir(publication)
+    try:
+        env = environnement()
+        tmp = sortie.with_name(f"{sortie.name}.tmp")
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        (tmp / "donnees").mkdir(parents=True)
+        commun = {
+            "pages": PAGES,
+            "manifeste": pub.manifeste,
+            "depot": url_depot(),
+        }
+        ecrites = []
+        for page in PAGES:
+            contexte = page.contexte(pub)
+            html = env.get_template(page.gabarit).render({**commun, **contexte, "page": page})
+            (tmp / page.fichier).write_text(html, encoding="utf-8")
+            ecrites.append(sortie / page.fichier)
+            log.info("Page %s générée (%d Ko)", page.fichier, len(html.encode()) // 1024)
+
+        statique = resources.files("feux_pipeline.tableau") / "statique"
+        for fichier in statique.iterdir():
+            if fichier.is_file():
+                (tmp / fichier.name).write_bytes(fichier.read_bytes())
+        (tmp / "plotly.min.js").write_text(get_plotlyjs(), encoding="utf-8")
+        (tmp / "world_110m.json").write_text(json.dumps(FOND_CARTE_VIDE), encoding="utf-8")
+        # Les données publiées sont téléchargeables telles quelles, avec leur manifeste.
+        for table in TABLES:
+            shutil.copy2(publication / f"{table}.parquet", tmp / "donnees" / f"{table}.parquet")
+        shutil.copy2(publication / "manifest.json", tmp / "donnees" / "manifest.json")
+
+        if sortie.exists():
+            shutil.rmtree(sortie)
+        tmp.rename(sortie)
+    except Exception:
+        shutil.rmtree(sortie.with_name(f"{sortie.name}.tmp"), ignore_errors=True)
+        raise
+    finally:
+        pub.fermer()
+    return ecrites
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    parser = argparse.ArgumentParser(description="Génère le tableau de bord statique")
+    parser.add_argument(
+        "--publication",
+        type=Path,
+        default=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
+        help="dossier de la publication (Parquet + manifest.json)",
+    )
+    parser.add_argument(
+        "--sortie",
+        type=Path,
+        default=Path(os.environ.get("SITE_DIR", "site")),
+        help="dossier du site généré",
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
+    )
+    try:
+        pages = generer(args.publication, args.sortie)
+    except PublicationError as exc:
+        print(f"Erreur : {exc}", file=sys.stderr)
+        return 2
+    log.info("Site généré dans %s (%d pages)", args.sortie, len(pages))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

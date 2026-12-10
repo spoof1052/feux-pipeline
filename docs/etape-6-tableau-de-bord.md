@@ -1,0 +1,165 @@
+# Étape 6 : un tableau de bord statique, publié chaque jour
+
+Les tables métier existent et passent les contrôles. Il reste à les montrer : un site que tout le monde peut ouvrir, mis à jour chaque matin, sans serveur à faire tourner.
+
+Plan :
+
+0. Le but de l'étape
+1. Pourquoi un site statique
+2. Le choix de l'outil : Evidence, Observable ou Python ?
+3. Ne lire que la publication
+4. L'organisation du code
+5. Trois questions, des réponses honnêtes
+6. La carte sans fond de carte externe
+7. Les règles de lisibilité
+8. La mise en ligne sur GitHub Pages
+9. Tester un site
+10. Ajouter une analyse plus tard
+
+---
+
+## 0. Le but de l'étape
+
+- **Répondre aux questions du projet** avec les données publiées, et dire clairement quand on ne peut pas encore répondre.
+- **Zéro serveur** : le site est un dossier de fichiers HTML hébergé gratuitement par GitHub Pages. Rien n'est exposé depuis une machine personnelle.
+- **Toujours à jour** : il est régénéré après chaque exécution quotidienne réussie.
+- **Jamais faux** : si un contrôle bloquant échoue, le site de la veille reste en ligne.
+
+---
+
+## 1. Pourquoi un site statique
+
+Un tableau de bord « dynamique » (Metabase, Superset, Streamlit…) a besoin d'un serveur qui tourne en permanence et interroge la base à chaque visite. Ici, les données ne changent qu'une fois par jour : on peut tout calculer **au moment de la génération** et servir des fichiers figés.
+
+| | Site statique | Application avec serveur |
+|---|---|---|
+| Hébergement | Gratuit (GitHub Pages) | Machine ou service payant à maintenir |
+| Sécurité | Rien à attaquer : des fichiers | Un serveur exposé, une base accessible |
+| Fraîcheur | Une fois par jour, comme les données | Temps réel, inutile ici |
+| Interactivité | Info-bulles, zoom, tableaux dépliables | Filtres libres, requêtes à la volée |
+
+---
+
+## 2. Le choix de l'outil : Evidence, Observable ou Python ?
+
+Trois candidats ont été comparés en décembre 2026 :
+
+- **Evidence.dev** : pages écrites en Markdown + SQL, très adapté. Mais la version « classique », celle qui produit un site statique, n'a plus été publiée depuis février 2026. Son successeur, Evidence Core (août 2026), est construit autour de requêtes en direct et de conteneurs Docker, pas de sites statiques.
+- **Observable Framework** : très beau rendu, avec des chargeurs de données en Python. Mais il ajoute toute une chaîne Node.js, et le projet n'a publié qu'une seule version en 2026.
+- **Un générateur Python** : gabarits **Jinja2** pour le HTML, **Plotly** pour les graphiques. Même langage, mêmes tests (pytest) et même lint (ruff) que le reste du pipeline, et aucune dépendance à un outil en perte de vitesse.
+
+Choix retenu (par Titouan) : **le générateur Python**. Le prix à payer : plus de code à écrire (environ 1 000 lignes, gabarits et style compris). Le gain : tout est compris et testé, et chaque analyse future s'ajoute comme une fonction Python.
+
+---
+
+## 3. Ne lire que la publication
+
+Le site ne lit **jamais** la base DuckDB de travail. Il lit le dossier `data/publication/` produit par la porte de qualité (étape 4) : cinq fichiers Parquet et un `manifest.json`.
+
+```
+data/publication/  ──►  feux-site  ──►  site/
+  *.parquet                               index.html, regions.html, ...
+  manifest.json                           donnees/*.parquet (téléchargeables)
+```
+
+`donnees.py` ouvre ces fichiers dans un DuckDB **en mémoire** et crée une vue par table. Les pages peuvent alors écrire du SQL normal (`select ... from agg_feux_jour_departement`), comme dans Evidence, sans toucher la vraie base.
+
+Si le manifeste ou une table manque, la génération s'arrête avec une erreur (`PublicationError`) : on ne publie pas un site à moitié vide.
+
+---
+
+## 4. L'organisation du code
+
+```
+src/feux_pipeline/tableau/
+├── donnees.py      ouvre la publication, l'expose en SQL
+├── carto.py        allège les contours des départements pour la carte
+├── graphiques.py   les figures Plotly (carte, barres, série, saison)
+├── pages.py        une fonction par page : requêtes SQL -> contexte
+├── build.py        assemble le site (commande feux-site)
+├── templates/      gabarits Jinja2 (base + une page chacun)
+└── statique/       style.css
+```
+
+Le principe : **les pages calculent, les gabarits affichent**. Une fonction de page renvoie un dictionnaire (chiffres, lignes de tableau, figures en HTML) ; le gabarit ne fait que le mettre en forme. Tout le calcul est donc testable sans lire de HTML.
+
+Deux réglages de Jinja2 méritent d'être notés :
+
+- `autoescape` : un nom de département contenant `<` ou `&` ne peut pas casser la page ;
+- `StrictUndefined` : une variable oubliée dans un gabarit fait **échouer** la génération, au lieu d'afficher silencieusement un vide.
+
+---
+
+## 5. Trois questions, des réponses honnêtes
+
+| Question | Ce que montre le site aujourd'hui |
+|---|---|
+| Quelles régions brûlent le plus ? | Deux classements : en volume, et rapporté à 10 000 km². Le volume favorise les grandes régions ; la densité les compare à surface égale. Avec un encadré « à lire avec prudence » : 10 jours de décembre ne disent rien d'un été. |
+| La saison commence-t-elle plus tôt ? | **Pas encore de réponse.** Il faut au moins deux années entièrement couvertes. La page l'affiche, avec le nombre de jours couverts par année. Les graphiques apparaîtront d'eux-mêmes quand l'historique le permettra. |
+| Quelle part des feux déclarés est détectée ? | Demande la BDIFF, pas encore intégrée. La page « Méthode » explique ce qu'il faudra faire. |
+
+Afficher « pas encore de réponse » est un choix délibéré. Un graphique tracé sur 10 jours aurait l'air d'une réponse, et serait faux.
+
+La mesure affichée partout est la **maille-jour en feu** : une maille d'environ 1 km² où au moins un satellite a vu un feu ce jour-là. On l'a choisie à l'étape 3 parce qu'elle ne dépend pas du nombre de satellites en service.
+
+---
+
+## 6. La carte sans fond de carte externe
+
+Deux problèmes, deux solutions :
+
+1. **Le poids des contours.** Les contours publiés sont précis à 100 m environ, soit plusieurs mégaoctets. `carto.py` applique l'algorithme de **Douglas-Peucker** : on garde le premier et le dernier point d'une ligne, on cherche le point le plus éloigné du segment qui les relie, et on ne le garde que s'il s'en écarte de plus de 0,004° (environ 400 m). On recommence sur chaque moitié. Résultat : la page d'accueil, carte comprise, pèse moins de 500 Ko. Les petites îles qui deviennent des triangles plats disparaissent, mais un département n'est jamais supprimé en entier.
+2. **Les requêtes cachées.** Même avec un fond invisible, Plotly télécharge une carte du monde sur son CDN. On l'a vu en testant la page dans un navigateur sans accès à Internet. On lui fournit donc un fichier local vide (`world_110m.json`) : le site ne fait **aucune requête** vers un autre domaine. Un test le vérifie.
+
+---
+
+## 7. Les règles de lisibilité
+
+- **Une seule série par graphique**, donc pas de légende à déchiffrer, et une seule couleur (orange).
+- **Carte en une seule teinte**, du clair (peu de feux) au foncé (beaucoup). Pas d'arc-en-ciel.
+- **Jamais deux axes verticaux** : volume et densité sont deux graphiques côte à côte.
+- **Les jours sans feu valent 0** dans la série quotidienne, au lieu d'être absents. Sinon, les barres se resserrent et cachent les jours calmes.
+- **Un tableau sous chaque graphique** (« Voir les données ») : lisible au clavier, par un lecteur d'écran, ou pour copier les chiffres.
+- **Typographie française** : `1 234,5` (espace fine pour les milliers, virgule décimale) et « 1er décembre 2026 ».
+
+---
+
+## 8. La mise en ligne sur GitHub Pages
+
+Le workflow quotidien gagne deux étapes et un job :
+
+```
+job pipeline     : ... pipeline Dagster ... -> feux-site -> upload-pages-artifact
+job deploiement  : (seulement si pipeline a réussi) -> deploy-pages
+```
+
+- `feux-site` et l'envoi du site ne tournent que si tout ce qui précède a réussi (`if: success()`).
+- Le job `deploiement` est **séparé** : c'est le seul qui reçoit les droits `pages: write` et `id-token: write`. Le job principal n'en a pas besoin.
+- Si un contrôle bloque, aucune publication n'existe sur le runner, donc pas de site, donc pas de déploiement : la version de la veille reste en ligne.
+
+**Réglage à faire une fois** dans le dépôt : *Settings → Pages → Build and deployment → Source : GitHub Actions*.
+
+---
+
+## 9. Tester un site
+
+`tests/test_tableau.py` (17 tests) crée une petite publication fictive (3 départements, 2 régions, quelques feux) et vérifie :
+
+- le formatage (nombres et dates en français) ;
+- la simplification des contours (points alignés supprimés, angles gardés, anneaux fermés, petites îles) ;
+- les calculs de chaque page (jours sans feu à 0, région sans feu listée, densité, saison sans historique puis avec trois années complètes) ;
+- le site complet : toutes les pages et fichiers présents, aucune ressource externe, remplacement propre de l'ancien site, code de sortie 2 sans publication.
+
+Les tests ne regardent pas le rendu visuel. Pour cela, le site a été généré à partir des vraies données du premier run quotidien et inspecté dans un navigateur headless (Playwright). C'est ce contrôle qui a révélé la requête cachée vers le CDN de Plotly et un graphique qui débordait de sa colonne.
+
+---
+
+## 10. Ajouter une analyse plus tard
+
+Pour la future couche d'analyse (dans l'esprit de la cartographie de la scène Twitch française de Nicolas Bouchaid), il suffit de :
+
+1. écrire une fonction `ma_page(pub) -> dict` dans `pages.py` (ou un nouveau module) ;
+2. écrire son gabarit `templates/ma_page.html.j2` qui étend `base.html.j2` ;
+3. l'ajouter à `PAGES`.
+
+Le menu, le style, la mention de fraîcheur et la mise en ligne suivent automatiquement. Une visualisation d'un autre type (un graphe de réseau, par exemple) peut apporter sa propre bibliothèque JavaScript, copiée dans le site comme Plotly.
