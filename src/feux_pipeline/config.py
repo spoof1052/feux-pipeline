@@ -30,6 +30,11 @@ DEFAULT_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "MODIS_NRT")
 # France métropolitaine + Corse (ouest, sud, est, nord). Le filtrage fin se fera en aval.
 DEFAULT_BBOX = (-5.5, 41.2, 9.8, 51.2)
 MAX_DAY_RANGE = 10  # limite documentée de l'API area
+# Contours des départements (data.gouv.fr « Contours administratifs », millésime 2026,
+# simplifiés à 100 m, licence ODbL). Sert à rattacher chaque détection à un département.
+DEFAULT_REF_DEPARTEMENTS_URL = (
+    "https://contours-administratifs.s3.rbx.io.cloud.ovh.net/2026/geojson/departements-100m.geojson"
+)
 
 
 class ConfigError(ValueError):
@@ -47,6 +52,7 @@ class Settings:
     duckdb_path: Path
     landing_dir: Path
     log_dir: Path
+    ref_departements_url: str = DEFAULT_REF_DEPARTEMENTS_URL
 
     @property
     def bbox_str(self) -> str:
@@ -99,4 +105,6 @@ def load_settings(*, require_key: bool = True) -> Settings:
         duckdb_path=Path(os.environ.get("DUCKDB_PATH", "data/feux.duckdb")),
         landing_dir=Path(os.environ.get("LANDING_DIR", "data/landing")),
         log_dir=Path(os.environ.get("LOG_DIR", "logs")),
+        ref_departements_url=os.environ.get("REF_DEPARTEMENTS_URL", "").strip()
+        or DEFAULT_REF_DEPARTEMENTS_URL,
     )

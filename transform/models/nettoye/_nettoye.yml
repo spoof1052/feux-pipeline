@@ -1,0 +1,182 @@
+version: 2
+
+models:
+  - name: stg_firms__detections
+    description: >
+      Détections FIRMS typées et harmonisées entre MODIS et VIIRS. Une ligne par ligne brute,
+      aucune suppression. Les valeurs illisibles deviennent NULL.
+    columns:
+      - name: detection_id
+        description: Identifiant stable (empreinte md5 de la clé brute).
+        data_tests: [unique, not_null]
+      - name: produit_firms
+        description: Produit FIRMS d'origine (ex. VIIRS_NOAA20_NRT).
+      - name: latitude
+        description: Latitude du centre du pixel (degrés décimaux, WGS84).
+      - name: longitude
+        description: Longitude du centre du pixel (degrés décimaux, WGS84).
+      - name: date_acquisition
+        description: Date du passage du satellite (UTC).
+      - name: acquis_le_utc
+        description: Date et heure du passage du satellite (UTC).
+      - name: instrument
+        description: VIIRS, MODIS ou LANDSAT, déduit du produit.
+      - name: plateforme
+        description: Satellite (NOAA-20, NOAA-21, Suomi NPP, Terra, Aqua).
+      - name: confiance_brute
+        description: Confiance telle que publiée (pourcentage MODIS ou l/n/h VIIRS).
+      - name: classe_confiance
+        description: Confiance harmonisée en trois classes.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['faible', 'nominale', 'haute']
+      - name: temperature_brillance_k
+        description: Température de brillance du canal « feu » (I-4 VIIRS, 21/22 MODIS), en kelvins.
+      - name: temperature_fond_k
+        description: Température de brillance du canal de fond (I-5 VIIRS, 31 MODIS), en kelvins.
+      - name: frp_mw
+        description: Puissance radiative du feu (mégawatts). Proxy de l'intensité.
+      - name: taille_pixel_scan_km
+        description: Taille du pixel le long du balayage (km). Grandit en bord de fauchée.
+      - name: taille_pixel_trace_km
+        description: Taille du pixel le long de la trace (km).
+      - name: est_de_jour
+        description: Vrai si la détection a été faite de jour.
+      - name: version_algorithme
+        description: Version de l'algorithme de détection.
+      - name: est_quasi_temps_reel
+        description: Vrai pour les données NRT (publiées en quelques heures, non retraitées).
+      - name: run_id
+        description: Exécution d'ingestion qui a inséré la ligne.
+      - name: fichier_depot
+        description: Fichier de dépôt d'origine.
+      - name: ingere_le
+        description: Horodatage (UTC) de l'insertion dans la couche brute.
+
+  - name: stg_ref__departements
+    description: >
+      Contours des 101 départements (96 en métropole, 5 outre-mer) convertis en géométries,
+      avec leur surface. Les collectivités d'outre-mer présentes dans le fichier source
+      (Nouvelle-Calédonie, Polynésie...) sont écartées : elles n'appartiennent à aucune région.
+    columns:
+      - name: code_departement
+        description: Code Insee du département.
+        data_tests: [unique, not_null]
+      - name: nom_departement
+        description: Nom du département.
+      - name: code_region
+        description: Code Insee de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('regions')
+                field: code_region
+      - name: est_metropole
+        description: Vrai pour la métropole et la Corse, faux pour l'outre-mer.
+      - name: geometrie
+        description: Contour (type GEOMETRY de l'extension spatiale, coordonnées lon/lat).
+      - name: superficie_km2
+        description: Surface en km², calculée en Lambert-93 (métropole uniquement).
+      - name: source_url
+        description: Adresse du fichier source.
+      - name: charge_le
+        description: Horodatage du chargement du référentiel.
+
+  - name: int_detections_localisees
+    description: >
+      Détections rattachées à un département (point dans polygone) et à une maille de la
+      grille. Chargement incrémental : seules les nouvelles détections sont traitées.
+      Les détections hors de France (pays voisins, mer) sont gardées avec est_en_france = faux.
+    columns:
+      - name: detection_id
+        description: Identifiant de la détection.
+        data_tests: [unique, not_null]
+      - name: code_departement
+        description: Département qui contient le point, NULL hors de France.
+      - name: code_region
+        description: Région du département, NULL hors de France.
+      - name: est_en_france
+        description: Vrai si le point tombe dans un département français.
+      - name: maille_id
+        description: >
+          Maille de la grille (pas réglable, 0,01° par défaut, soit ~1,1 km en latitude
+          et ~0,75 km en longitude en France). Format « ligne_colonne ».
+        data_tests: [not_null]
+
+  - name: int_sites_persistants
+    description: >
+      Une ligne par maille déjà vue chaude, avec le verdict « source de chaleur persistante »
+      (site industriel probable). Recalculée en entier à chaque exécution.
+    columns:
+      - name: maille_id
+        description: Identifiant de maille.
+        data_tests: [unique, not_null]
+      - name: nb_detections
+        description: Nombre total de détections dans la maille.
+      - name: nb_jours_distincts
+        description: Nombre de jours différents où la maille a été vue chaude.
+      - name: premiere_detection
+        description: Date de la première détection.
+      - name: derniere_detection
+        description: Date de la dernière détection.
+      - name: etendue_jours
+        description: Nombre de jours entre la première et la dernière détection.
+      - name: latitude_moyenne
+        description: Latitude moyenne des détections de la maille.
+      - name: longitude_moyenne
+        description: Longitude moyenne des détections de la maille.
+      - name: code_departement
+        description: Département de la maille (NULL hors de France).
+      - name: est_site_persistant
+        description: Vrai si la maille dépasse les deux seuils (jours distincts et étendue).
+        data_tests: [not_null]
+
+unit_tests:
+  - name: test_harmonisation_modis_viirs
+    description: >
+      La confiance, la plateforme, l'heure et les températures sont harmonisées de la même
+      façon quel que soit le capteur.
+    model: stg_firms__detections
+    given:
+      - input: source('firms', 'firms_detections')
+        rows:
+          - {source: VIIRS_NOAA20_NRT, latitude: '43.5', longitude: '5.1', acq_date: '2026-07-01', acq_time: '42', satellite: N20, confidence: h, bright_ti4: '340.2', bright_ti5: '295.1', brightness: null, bright_t31: null, frp: '12.5', daynight: N, version: 2.0NRT}
+          - {source: VIIRS_NOAA21_NRT, latitude: '43.6', longitude: '5.2', acq_date: '2026-07-01', acq_time: '1305', satellite: N21, confidence: l, bright_ti4: '310.0', bright_ti5: '290.0', brightness: null, bright_t31: null, frp: '1.0', daynight: D, version: 2.0NRT}
+          - {source: MODIS_NRT, latitude: '44.0', longitude: '4.0', acq_date: '2026-07-02', acq_time: '1030', satellite: Aqua, confidence: '29', bright_ti4: null, bright_ti5: null, brightness: '320.4', bright_t31: '295.2', frp: '20.0', daynight: D, version: 6.1NRT}
+          - {source: MODIS_NRT, latitude: '44.1', longitude: '4.1', acq_date: '2026-07-02', acq_time: '1031', satellite: T, confidence: '80', bright_ti4: null, bright_ti5: null, brightness: '330.0', bright_t31: '296.0', frp: 'n/a', daynight: D, version: 6.1NRT}
+    expect:
+      rows:
+        - {produit_firms: VIIRS_NOAA20_NRT, instrument: VIIRS, plateforme: NOAA-20, classe_confiance: haute, acquis_le_utc: '2026-07-01 00:42:00', temperature_brillance_k: 340.2, temperature_fond_k: 295.1, frp_mw: 12.5, est_de_jour: false}
+        - {produit_firms: VIIRS_NOAA21_NRT, instrument: VIIRS, plateforme: NOAA-21, classe_confiance: faible, acquis_le_utc: '2026-07-01 13:05:00', temperature_brillance_k: 310.0, temperature_fond_k: 290.0, frp_mw: 1.0, est_de_jour: true}
+        - {produit_firms: MODIS_NRT, instrument: MODIS, plateforme: Aqua, classe_confiance: faible, acquis_le_utc: '2026-07-02 10:30:00', temperature_brillance_k: 320.4, temperature_fond_k: 295.2, frp_mw: 20.0, est_de_jour: true}
+        - {produit_firms: MODIS_NRT, instrument: MODIS, plateforme: Terra, classe_confiance: haute, acquis_le_utc: '2026-07-02 10:31:00', temperature_brillance_k: 330.0, temperature_fond_k: 296.0, frp_mw: null, est_de_jour: true}
+
+  - name: test_site_persistant
+    description: >
+      Une maille chaude 4 jours sur plus d'un mois est une source persistante ; un feu qui
+      dure 5 jours d'affilée n'en est pas une, ni une maille vue 2 fois à 3 mois d'écart.
+    model: int_sites_persistants
+    given:
+      - input: ref('int_detections_localisees')
+        rows:
+          # Usine : vue 4 jours, étalés sur 45 jours.
+          - {maille_id: usine, date_acquisition: '2026-01-01', latitude: 51.0, longitude: 2.3, code_departement: '59'}
+          - {maille_id: usine, date_acquisition: '2026-01-15', latitude: 51.0, longitude: 2.3, code_departement: '59'}
+          - {maille_id: usine, date_acquisition: '2026-02-01', latitude: 51.0, longitude: 2.3, code_departement: '59'}
+          - {maille_id: usine, date_acquisition: '2026-02-15', latitude: 51.0, longitude: 2.3, code_departement: '59'}
+          # Grand feu : 5 jours consécutifs.
+          - {maille_id: feu, date_acquisition: '2026-07-12', latitude: 44.5, longitude: -0.9, code_departement: '33'}
+          - {maille_id: feu, date_acquisition: '2026-07-13', latitude: 44.5, longitude: -0.9, code_departement: '33'}
+          - {maille_id: feu, date_acquisition: '2026-07-14', latitude: 44.5, longitude: -0.9, code_departement: '33'}
+          - {maille_id: feu, date_acquisition: '2026-07-15', latitude: 44.5, longitude: -0.9, code_departement: '33'}
+          - {maille_id: feu, date_acquisition: '2026-07-16', latitude: 44.5, longitude: -0.9, code_departement: '33'}
+          # Champ brûlé deux fois.
+          - {maille_id: champ, date_acquisition: '2026-03-01', latitude: 46.0, longitude: 1.0, code_departement: '36'}
+          - {maille_id: champ, date_acquisition: '2026-06-01', latitude: 46.0, longitude: 1.0, code_departement: '36'}
+    expect:
+      rows:
+        - {maille_id: usine, nb_jours_distincts: 4, etendue_jours: 45, est_site_persistant: true}
+        - {maille_id: feu, nb_jours_distincts: 5, etendue_jours: 4, est_site_persistant: false}
+        - {maille_id: champ, nb_jours_distincts: 2, etendue_jours: 92, est_site_persistant: false}

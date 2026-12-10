@@ -1,0 +1,11 @@
+# Aucun secret ici : seul le chemin du fichier DuckDB, lu dans l'environnement (.env).
+# Le chemin est relatif au dossier d'où l'on lance la commande (la racine du dépôt).
+feux:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'data/feux.duckdb') }}"
+      extensions:
+        - spatial
+      threads: 4

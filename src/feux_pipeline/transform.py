@@ -1,0 +1,45 @@
+"""Lance dbt sur le projet `transform/` avec la configuration du fichier .env.
+
+`uv run feux-transform` équivaut à `dbt build` (modèles + tests + seeds) ;
+`uv run feux-transform run -s fct_detections` passe les arguments tels quels à dbt.
+Sans ce raccourci, il faudrait taper `--project-dir` et `--profiles-dir` à chaque fois,
+et dbt ne lirait pas le fichier .env (où se trouve DUCKDB_PATH).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Chemin relatif à la racine du dépôt, comme DUCKDB_PATH : on lance tout depuis la racine.
+DEFAULT_PROJECT_DIR = "transform"
+
+
+def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
+    project_dir = project_dir or Path(os.environ.get("DBT_PROJECT_DIR", DEFAULT_PROJECT_DIR))
+    args = list(argv) or ["build"]
+    if "--project-dir" not in args:
+        args += ["--project-dir", str(project_dir)]
+    if "--profiles-dir" not in args:
+        args += ["--profiles-dir", str(project_dir)]
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv(override=False)
+    # Pas de statistiques d'usage envoyées à dbt Labs.
+    os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
+    from dbt.cli.main import dbtRunner  # import tardif : dbt est lourd à charger
+
+    result = dbtRunner().invoke(dbt_args(sys.argv[1:] if argv is None else argv))
+    if result.exception is not None:
+        print(f"Erreur dbt : {result.exception}", file=sys.stderr)
+        return 2
+    return 0 if result.success else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

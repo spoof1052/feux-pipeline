@@ -16,3 +16,8 @@ data/
 logs/
 *.duckdb
 *.duckdb.wal
+
+# dbt : fichiers générés
+transform/target/
+transform/dbt_packages/
+transform/logs/

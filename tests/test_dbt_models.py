@@ -1,0 +1,192 @@
+"""Test de bout en bout des modèles dbt sur une base DuckDB fabriquée pour l'occasion.
+
+On place quelques détections choisies dans deux départements fictifs (des rectangles),
+on lance `dbt build` (modèles, tests de données et tests unitaires dbt), puis on vérifie
+les tables métier. Un second lancement vérifie le chargement incrémental.
+
+Il faut l'extension spatiale de DuckDB, téléchargée au premier usage. Sans réseau, le test
+est ignoré, sauf si FEUX_EXIGER_DBT=1 (c'est le cas en CI : là, il doit tourner).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from feux_pipeline import reference, storage, transform
+
+from .geo import collection, feature, rectangle
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _spatial_available() -> bool:
+    try:
+        duckdb.connect().execute("install spatial; load spatial")
+    except duckdb.Error:
+        return False
+    return True
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("FEUX_EXIGER_DBT") != "1" and not _spatial_available(),
+    reason="extension spatiale de DuckDB indisponible (pas de réseau ?)",
+)
+
+# Deux départements fictifs : « 13 » (région 93) et « 33 » (région 75), plus une
+# collectivité d'outre-mer (comme dans le vrai fichier) qui doit être écartée.
+DEPARTEMENTS = collection(
+    [
+        feature("13", "Bouches-du-Rhône", "93", rectangle(4.0, 43.0, 6.0, 44.0)),
+        feature("33", "Gironde", "75", rectangle(-1.5, 44.0, 0.0, 45.5)),
+        feature("988", "Nouvelle-Calédonie", "988", rectangle(164.0, -22.5, 167.0, -20.0)),
+    ]
+)
+
+
+def det(source, lat, lon, day, time="1300", sat="N20", conf="n"):
+    return (source, str(lat), str(lon), day, time, sat, conf)
+
+
+VIIRS20, VIIRS21, MODIS = "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "MODIS_NRT"
+
+DETECTIONS = [
+    # Feu en Gironde vu par deux satellites dans la même maille le même jour.
+    det(VIIRS20, 44.5001, -0.9001, "2026-07-12", "1250", "N20", "h"),
+    det(VIIRS21, 44.5002, -0.9002, "2026-07-12", "1340", "N21", "n"),
+    det(VIIRS20, 44.5201, -0.9201, "2026-07-13", "1250", "N20", "n"),
+    # Confiance faible dans les Bouches-du-Rhône.
+    det(VIIRS20, 43.4, 5.0, "2026-07-12", "1250", "N20", "l"),
+    # Usine dans les Bouches-du-Rhône : même maille, 4 jours étalés sur 45 jours.
+    det(VIIRS20, 43.3001, 4.8001, "2026-01-01"),
+    det(VIIRS20, 43.3002, 4.8002, "2026-01-15"),
+    det(VIIRS20, 43.3003, 4.8003, "2026-02-01"),
+    det(VIIRS20, 43.3004, 4.8004, "2026-02-15"),
+    # MODIS (feu probable, mais ignoré pour la saison).
+    det(MODIS, 43.6, 5.5, "2026-03-01", "1030", "Aqua", "85"),
+    # En Espagne : hors de France.
+    det(VIIRS20, 42.0, -3.0, "2026-07-12"),
+]
+
+
+def insert_detections(db: Path, rows, now: datetime) -> None:
+    con = storage.connect(db)
+    con.executemany(
+        "insert into raw.firms_detections (source, latitude, longitude, acq_date, acq_time, "
+        "satellite, confidence, frp, daynight, run_id, ingested_at) "
+        "values (?, ?, ?, ?, ?, ?, ?, '5.0', 'D', 'test', ?)",
+        [(*r, now) for r in rows],
+    )
+    con.execute(
+        "insert into meta.ingestion_windows values "
+        "('test', 'VIIRS_NOAA20_NRT', '2026-01-01', '2026-12-31', 'success', 0, 0, 0, null)"
+    )
+    con.close()
+
+
+def query(db: Path, sql: str):
+    con = duckdb.connect(str(db))
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch) -> Path:
+    path = tmp_path / "feux.duckdb"
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("DUCKDB_PATH", str(path))
+    con = storage.connect(path)
+    reference.load_departements(
+        con, _rows(DEPARTEMENTS), source_url="test", now=datetime(2026, 7, 1)
+    )
+    con.close()
+    insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
+    return path
+
+
+def _rows(text: str):
+    # parse_departements exige au moins 96 départements : on contourne ce garde-fou ici.
+    return [
+        (
+            f["properties"]["code"],
+            f["properties"]["nom"],
+            f["properties"]["region"],
+            json.dumps(f["geometry"]),
+        )
+        for f in json.loads(text)["features"]
+    ]
+
+
+def test_dbt_build_end_to_end(db):
+    assert transform.main(["build"]) == 0
+
+    # Seules les détections situées en France arrivent dans la table de faits.
+    assert query(db, "select count(*) from metier.fct_detections") == [(9,)]
+    assert query(
+        db, "select est_en_france from nettoye.int_detections_localisees where longitude = -3"
+    ) == [(False,)]
+
+    # Qualification : motif d'exclusion par département.
+    motifs = query(
+        db,
+        "select code_departement, motif_exclusion, count(*) from metier.fct_detections "
+        "group by all order by all",
+    )
+    assert motifs == [
+        ("13", "confiance faible", 1),
+        ("13", "source de chaleur persistante", 4),
+        ("13", None, 1),  # MODIS
+        ("33", None, 3),
+    ]
+
+    # Deux satellites dans la même maille le même jour : 2 détections, 1 maille.
+    assert query(
+        db,
+        "select nb_detections, nb_detections_viirs, nb_mailles_feu "
+        "from metier.agg_feux_jour_departement "
+        "where code_departement = '33' and date_acquisition = '2026-07-12'",
+    ) == [(2, 2, 1)]
+
+    # Saison en Nouvelle-Aquitaine (75) : 2 mailles-jours, début le 12/07, année couverte.
+    assert query(
+        db,
+        "select nb_mailles_feu, date_debut_saison::varchar, est_annee_complete "
+        "from metier.agg_saison_region_annee where code_region = '75'",
+    ) == [(2, "2026-07-12", True)]
+
+    # La collectivité d'outre-mer n'est pas un département.
+    assert query(db, "select count(*) from metier.dim_departements") == [(2,)]
+
+    # Dimensions : noms de régions venus du seed, surface plausible (2° x 1° vers 43,5° N).
+    dep = query(
+        db,
+        "select nom_region, superficie_km2 from metier.dim_departements "
+        "where code_departement = '13'",
+    )
+    assert dep[0][0] == "Provence-Alpes-Côte d'Azur"
+    assert 15_000 < dep[0][1] < 20_000
+
+
+def test_incremental_only_processes_new_rows(db):
+    assert transform.main(["build"]) == 0
+    first = query(db, "select max(ingere_le) from nettoye.int_detections_localisees")
+
+    # Nouvelle détection arrivée plus tard.
+    later = datetime(2026, 7, 15, 6)
+    insert_detections(db, [det(VIIRS20, 44.9, -0.5, "2026-07-14")], later)
+    assert transform.main(["build"]) == 0
+
+    assert query(db, "select count(*) from nettoye.int_detections_localisees") == [(11,)]
+    assert query(db, "select max(ingere_le) from nettoye.int_detections_localisees") == [(later,)]
+    assert first[0][0] < later
+
+    # Relancer sans nouvelle donnée ne change rien (idempotent).
+    assert transform.main(["build"]) == 0
+    assert query(db, "select count(*) from metier.fct_detections") == [(10,)]

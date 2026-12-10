@@ -1,4 +1,4 @@
-"""Couche brute dans DuckDB : détections, état incrémental et historique d'exécution."""
+"""Couche brute dans DuckDB : détections, référentiel, état incrémental et historique."""
 
 from __future__ import annotations
 
@@ -42,6 +42,16 @@ create table if not exists raw.firms_detections (
     run_id varchar,
     ingested_at timestamp,
     primary key (source, {", ".join(KEY_COLUMNS)})
+);
+
+-- Référentiel : contours des départements (data.gouv.fr), rechargé en entier quand il change.
+create table if not exists raw.ref_departements (
+    code varchar primary key,
+    nom varchar not null,
+    code_region varchar,
+    geometrie_geojson varchar not null,
+    source_url varchar,
+    loaded_at timestamp
 );
 
 create table if not exists meta.ingestion_state (

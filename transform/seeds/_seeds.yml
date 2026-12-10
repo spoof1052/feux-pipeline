@@ -1,0 +1,18 @@
+version: 2
+
+seeds:
+  - name: regions
+    description: >
+      Les 18 régions françaises et leur code officiel (Code officiel géographique de l'Insee,
+      en vigueur depuis 2016). Petit référentiel stable : on le versionne dans le dépôt.
+    config:
+      column_types:
+        code_region: varchar
+        nom_region: varchar
+    columns:
+      - name: code_region
+        description: Code Insee de la région, sur deux caractères (« 93 », « 01 »).
+        data_tests: [unique, not_null]
+      - name: nom_region
+        description: Nom officiel de la région.
+        data_tests: [not_null]
