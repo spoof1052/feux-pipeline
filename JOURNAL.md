@@ -150,7 +150,7 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 | Sujet | Choix | Pourquoi |
 |---|---|---|
 | Politique | **Bloquant** si la donnée est fausse ou le pipeline cassé ; **alerte** si elle est seulement suspecte | Un contrôle trop sévère bloque pour rien et finit ignoré. |
-| Outils | Tests dbt : génériques fournis, 6 génériques sur mesure (`transform/tests/generic/`), 3 singuliers | Pas de `dbt_utils` : six macros lisibles plutôt qu'un `dbt deps` qui télécharge à chaque environnement neuf. |
+| Outils | 59 tests de données dbt (dont 5 en alerte) + 3 tests unitaires + 1 contrôle de fraîcheur. Génériques fournis, 6 génériques sur mesure (`transform/tests/generic/`), 3 singuliers | Pas de `dbt_utils` : six macros lisibles plutôt qu'un `dbt deps` qui télécharge à chaque environnement neuf. |
 | Valeurs manquantes | `not_null` bloquant sur position, date, heure, instrument, plateforme, confiance, température ; FRP toléré jusqu'à 1 % de NULL (alerte) | Le `try_cast` de l'étape 3 transforme l'illisible en NULL : ces tests le rattrapent. |
 | Doublons | Unicité de (plateforme, instant, latitude, longitude) | La clé brute n'empêche pas le même pixel d'arriver par deux produits (NRT puis archive). |
 | Bornes | Physiques, pas statistiques (coordonnées, dates depuis 2000-11-01 et pas dans le futur, 150-800 K, 0-100 000 MW, pixel 0-10 km) | On cherche l'impossible, pas le rare. |
@@ -164,4 +164,5 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 **Problèmes rencontrés**
 
 - *Le capteur muet bloquait à tort sur des données de test* : avec un seul seuil d'activité (50) pour les deux niveaux, la fenêtre de 15 jours accumule plus de détections chez les autres capteurs que celle de 7 jours, et le niveau bloquant se déclenchait avant l'alerte. Surtout, MODIS ne voit que 2 points en 10 jours sur la France en décembre : un blocage à 15 jours aurait arrêté la publication en plein hiver sans panne. Résolution : seuils d'activité séparés, 50 pour l'alerte, 500 pour le blocage.
+- *Le nouveau contrôle a trouvé un défaut… dans mes propres données de test* : le test de bout en bout insérait des détections sans température de brillance, et le `not_null` sur `temperature_brillance_k` a fait échouer la CI. Le contrôle fonctionne : ce sont les données fictives qui ont été complétées.
 - *API DuckDB 2.0* : `duckdb.sql(...).fetchone()` n'existe plus sur une relation ; il faut `fetchall()`. Rencontré dans un test.
