@@ -67,6 +67,7 @@ models:
                 field: code_departement
       - name: code_region
         description: Région de la détection.
+        data_tests: [not_null]
       - name: instrument
         description: VIIRS ou MODIS.
       - name: plateforme
@@ -97,6 +98,10 @@ models:
     description: >
       Feux probables par jour et par département : nombre de détections, de mailles touchées
       et puissance radiative. Base des classements par territoire et des séries temporelles.
+    data_tests:
+      - combinaison_unique:
+          arguments:
+            columns: [date_acquisition, code_departement]
     columns:
       - name: date_acquisition
         description: Jour (UTC).

@@ -28,13 +28,18 @@ def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
     return args
 
 
-def main(argv: list[str] | None = None) -> int:
+def invoke(argv: list[str]):
+    """Lance une commande dbt dans ce processus et renvoie son résultat (dbtRunnerResult)."""
     load_dotenv(override=False)
     # Pas de statistiques d'usage envoyées à dbt Labs.
     os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
     from dbt.cli.main import dbtRunner  # import tardif : dbt est lourd à charger
 
-    result = dbtRunner().invoke(dbt_args(sys.argv[1:] if argv is None else argv))
+    return dbtRunner().invoke(dbt_args(argv))
+
+
+def main(argv: list[str] | None = None) -> int:
+    result = invoke(sys.argv[1:] if argv is None else argv)
     if result.exception is not None:
         print(f"Erreur dbt : {result.exception}", file=sys.stderr)
         return 2

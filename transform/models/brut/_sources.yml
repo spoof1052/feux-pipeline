@@ -15,6 +15,22 @@ sources:
           n'ont pas les mêmes colonnes : la table contient leur union, les colonnes absentes
           d'un capteur valent NULL. Clé : (source, latitude, longitude, acq_date, acq_time,
           satellite).
+        data_tests:
+          # Capteur muet (le cas VIIRS S-NPP de l'étape 2) : alerte après 7 jours sans
+          # détection quand les autres en voient, blocage après 15 jours (seuils dans
+          # dbt_project.yml).
+          - capteur_muet:
+              name: capteur_muet_alerte
+              arguments:
+                jours: "{{ var('capteur_muet_alerte_jours') }}"
+                min_autres: "{{ var('capteur_muet_alerte_min_autres') }}"
+              config:
+                severity: warn
+          - capteur_muet:
+              name: capteur_muet_bloquant
+              arguments:
+                jours: "{{ var('capteur_muet_bloquant_jours') }}"
+                min_autres: "{{ var('capteur_muet_bloquant_min_autres') }}"
         columns:
           - name: source
             description: Produit FIRMS interrogé (VIIRS_NOAA20_NRT, VIIRS_NOAA21_NRT, MODIS_NRT...).
@@ -87,6 +103,16 @@ sources:
     tables:
       - name: ingestion_runs
         description: Une ligne par exécution (statut, durée, requêtes, lignes reçues et nouvelles).
+        # Fraîcheur : l'ingestion doit avoir tourné récemment. Elle est quotidienne : alerte
+        # après 30 h sans exécution réussie, blocage après 54 h (deux exécutions manquées).
+        # On ne mesure pas la fraîcheur sur les détections : en hiver, une journée sans feu
+        # est normale et ne signifie pas que le pipeline est arrêté.
+        config:
+          loaded_at_field: finished_at
+          freshness:
+            warn_after: {count: 30, period: hour}
+            error_after: {count: 54, period: hour}
+            filter: "status in ('success', 'partial')"
       - name: ingestion_windows
         description: >
           Une ligne par fenêtre de dates demandée à l'API, par capteur, avec son statut.

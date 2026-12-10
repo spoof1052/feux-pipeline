@@ -53,6 +53,7 @@ class Settings:
     landing_dir: Path
     log_dir: Path
     ref_departements_url: str = DEFAULT_REF_DEPARTEMENTS_URL
+    publication_dir: Path = Path("data/publication")
 
     @property
     def bbox_str(self) -> str:
@@ -107,4 +108,5 @@ def load_settings(*, require_key: bool = True) -> Settings:
         log_dir=Path(os.environ.get("LOG_DIR", "logs")),
         ref_departements_url=os.environ.get("REF_DEPARTEMENTS_URL", "").strip()
         or DEFAULT_REF_DEPARTEMENTS_URL,
+        publication_dir=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
     )
