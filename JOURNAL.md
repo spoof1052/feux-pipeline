@@ -171,6 +171,9 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 
 - Ingestion juste avant : 3 fenêtres, 39 lignes reçues, 0 nouvelle (journée déjà chargée), 5,4 s.
 - `feux-publish` : fraîcheur **PASS** ; `dbt build` **PASS=71, WARN=1, ERROR=0** en 6,4 s.
-- Une alerte `capteur_muet_alerte` (1 capteur muet sur 7 jours alors que les VIIRS détectent), sans blocage : le niveau bloquant (15 jours, au moins 500 détections ailleurs) passe. Capteur en cause à confirmer : MODIS (très peu de points en décembre) ou VIIRS S-NPP, interrogé au premier lancement du 10 décembre puis retiré.
+- Une alerte `capteur_muet_alerte`, sans blocage (le niveau bloquant passe).
+- **Problème : fausse alerte.** J'attendais MODIS, mais depuis le 2026-12-03 la base contient MODIS 2, NOAA-20 137, NOAA-21 111 détections. Le capteur en cause était **VIIRS S-NPP** : interrogé au premier lancement (fenêtres jusqu'au 10 décembre), puis retiré de la configuration. Le test considérait « interrogé » tout capteur ayant une fenêtre réussie dans la période, même s'il n'est plus demandé.
+- **Résolution :** le test ne regarde plus que les capteurs interrogés lors de la **dernière ingestion terminée**. Deux tests de bout en bout couvrent les deux cas : capteur retiré (pas d'alerte) et capteur toujours interrogé mais muet (alerte).
+- Leçon : un contrôle sur l'historique doit tenir compte des changements de configuration ; sinon il alerte sur une décision volontaire.
 - Publié dans `data/publication/` : 101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année.
 - Avertissement de `uv sync` : `build_system.requires = ["uv-build>=0.8,<0.12"]` n'incluait pas la version de `uv` installée sur le poste (plus récente). Borne relevée à `<0.14` (dernière version : 0.13.14). La borne haute reste utile : elle évite qu'une future version majeure du constructeur casse l'installation sans prévenir.

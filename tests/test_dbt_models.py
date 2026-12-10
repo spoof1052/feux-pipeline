@@ -246,3 +246,39 @@ def test_stale_ingestion_blocks_publication(pub_settings):
     con.close()
     assert publish.run(pub_settings) == 1
     assert not pub_settings.publication_dir.exists()
+
+
+def _capteur_muet_statuses(db, sources_derniere_execution):
+    con = storage.connect(db)
+    # Ancienne exécution : S-NPP interrogé jusqu'au 31/12, sans aucune détection.
+    con.execute(
+        "insert into meta.ingestion_runs (run_id, started_at, finished_at, status) "
+        "values ('ancien', '2026-01-01', '2026-01-01', 'success')"
+    )
+    con.execute(
+        "insert into meta.ingestion_windows values ('ancien', 'VIIRS_SNPP_NRT', "
+        "'2026-12-20', '2026-12-31', 'success', 0, 0, 0, null)"
+    )
+    for source in sources_derniere_execution:
+        con.execute(
+            "insert into meta.ingestion_windows values ('test', ?, "
+            "'2026-12-20', '2026-12-31', 'success', 0, 0, 0, null)",
+            [source],
+        )
+    con.close()
+    # NOAA-20 voit un feu dans les 7 derniers jours.
+    insert_detections(db, [det(VIIRS20, 44.0, 5.0, "2026-12-30")], datetime(2026, 12, 31))
+    result = transform.invoke(
+        ["test", "-s", "capteur_muet_alerte", "--vars", "{capteur_muet_alerte_min_autres: 1}"]
+    )
+    return publish.summarize("test", result).statuses
+
+
+def test_capteur_retire_ne_declenche_plus_d_alerte(db):
+    # S-NPP n'est plus dans la dernière exécution : pas d'alerte.
+    assert _capteur_muet_statuses(db, []) == {"pass": 1}
+
+
+def test_capteur_muet_interroge_declenche_une_alerte(db):
+    # S-NPP encore interrogé lors de la dernière exécution, sans détection : alerte.
+    assert _capteur_muet_statuses(db, ["VIIRS_SNPP_NRT"]) == {"warn": 1}

@@ -12,7 +12,7 @@
 {% test capteur_muet(model, jours, min_autres) %}
 
 with fenetres as (
-    select source, window_start, window_end
+    select source, window_end
     from {{ source('meta', 'ingestion_windows') }}
     where status = 'success'
 ),
@@ -21,11 +21,21 @@ fin as (
     select max(window_end) as derniere_date from fenetres
 ),
 
--- Capteurs effectivement interrogés pendant la période observée.
+-- Capteurs interrogés lors de la dernière ingestion terminée : un capteur retiré de la
+-- configuration (comme S-NPP) ne doit plus déclencher d'alerte.
+derniere_execution as (
+    select run_id
+    from {{ source('meta', 'ingestion_runs') }}
+    where status in ('success', 'partial')
+    order by started_at desc
+    limit 1
+),
+
 interroges as (
-    select distinct f.source
-    from fenetres as f, fin
-    where f.window_end > fin.derniere_date - {{ jours }}
+    select distinct w.source
+    from {{ source('meta', 'ingestion_windows') }} as w
+    inner join derniere_execution using (run_id)
+    where w.status = 'success'
 ),
 
 detections as (
