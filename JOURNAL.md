@@ -166,3 +166,11 @@ Explication détaillée : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
 - *Le capteur muet bloquait à tort sur des données de test* : avec un seul seuil d'activité (50) pour les deux niveaux, la fenêtre de 15 jours accumule plus de détections chez les autres capteurs que celle de 7 jours, et le niveau bloquant se déclenchait avant l'alerte. Surtout, MODIS ne voit que 2 points en 10 jours sur la France en décembre : un blocage à 15 jours aurait arrêté la publication en plein hiver sans panne. Résolution : seuils d'activité séparés, 50 pour l'alerte, 500 pour le blocage.
 - *Le nouveau contrôle a trouvé un défaut… dans mes propres données de test* : le test de bout en bout insérait des détections sans température de brillance, et le `not_null` sur `temperature_brillance_k` a fait échouer la CI. Le contrôle fonctionne : ce sont les données fictives qui ont été complétées.
 - *API DuckDB 2.0* : `duckdb.sql(...).fetchone()` n'existe plus sur une relation ; il faut `fetchall()`. Rencontré dans un test.
+
+**Premier lancement réel de la porte de qualité (2026-12-10)**
+
+- Ingestion juste avant : 3 fenêtres, 39 lignes reçues, 0 nouvelle (journée déjà chargée), 5,4 s.
+- `feux-publish` : fraîcheur **PASS** ; `dbt build` **PASS=71, WARN=1, ERROR=0** en 6,4 s.
+- L'alerte attendue s'est déclenchée : `capteur_muet_alerte` pour **MODIS** (aucune détection sur les 7 derniers jours alors que les deux VIIRS en voient). Le niveau bloquant (15 jours, au moins 500 détections ailleurs) passe : la publication n'est pas bloquée pour un silence normal en hiver. Le réglage des deux seuils se vérifie sur données réelles.
+- Publié dans `data/publication/` : 101 départements, 18 régions, 222 détections, 40 lignes jour × département, 7 lignes région × année.
+- Avertissement de `uv sync` : `build_system.requires = ["uv-build>=0.8,<0.12"]` n'incluait pas la version de `uv` installée sur le poste (plus récente). Borne relevée à `<0.14` (dernière version : 0.13.14). La borne haute reste utile : elle évite qu'une future version majeure du constructeur casse l'installation sans prévenir.
