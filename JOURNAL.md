@@ -225,6 +225,6 @@ Explication détaillée : [docs/etape-5-orchestration.md](docs/etape-5-orchestra
 **Après le correctif : succès sur GitHub Actions (2026-12-10, exécution 48670481151)**
 
 - Une deuxième exécution lancée avant le merge du correctif (48670237074, commit `e88f5d2`) a échoué de la même façon. C'est attendu, puisqu'elle tournait encore sur l'ancien code.
-- Après le merge, l'exécution 48670481151 réussit en **35 s** de bout en bout, dont 18 s pour l'étape Dagster. La base est restaurée depuis la release, l'ingestion prend 3,9 s, `dbt build` donne **PASS=72 WARN=0 ERROR=0** en 2,7 s, la fraîcheur passe, et la publication prend 0,5 s.
+- Après le merge, l'exécution 48670481151 réussit, avec un job de **31 s**, dont 18 s pour l'étape Dagster. La base est restaurée depuis la release, l'ingestion prend 3,9 s, `dbt build` donne **PASS=72 WARN=0 ERROR=0** en 2,7 s, la fraîcheur passe, et la publication prend 0,5 s.
 - Sauvegarde : `feux.duckdb.gz` fait **3,4 Mo** dans la release `donnees`. L'artefact `publication` fait 0,9 Mo et il est conservé 30 jours.
 - Le run quotidien planifié (05:17 UTC) prend le relais à partir de maintenant.
