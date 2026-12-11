@@ -32,6 +32,12 @@ geo as (
 
 select
     *,
+    -- Rectangle englobant : un filtre de comparaison simple, qui écarte d'emblée la plupart
+    -- des départements avant le test « point dans polygone » (millions de points sur 25 ans).
+    ST_XMin(geometrie) as longitude_min,
+    ST_XMax(geometrie) as longitude_max,
+    ST_YMin(geometrie) as latitude_min,
+    ST_YMax(geometrie) as latitude_max,
     -- Surface en projection Lambert-93 (EPSG:2154), la projection légale en métropole.
     -- Elle n'est pas valable outre-mer, d'où le NULL (hors de l'emprise actuelle de toute façon).
     case

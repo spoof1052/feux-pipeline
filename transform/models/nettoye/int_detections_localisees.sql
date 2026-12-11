@@ -26,7 +26,9 @@ with detections as (
 
 departements as (
 
-    select code_departement, code_region, geometrie
+    select
+        code_departement, code_region, geometrie,
+        longitude_min, longitude_max, latitude_min, latitude_max
     from {{ ref('stg_ref__departements') }}
 
 ),
@@ -39,8 +41,11 @@ localisees as (
         dep.code_region
     from detections as d
     left join departements as dep
+        -- Rectangle englobant d'abord (comparaisons simples), polygone ensuite.
+        on d.longitude between dep.longitude_min and dep.longitude_max
+        and d.latitude between dep.latitude_min and dep.latitude_max
         -- GeoJSON est en (longitude, latitude) : x = longitude.
-        on ST_Contains(dep.geometrie, ST_Point(d.longitude, d.latitude))
+        and ST_Contains(dep.geometrie, ST_Point(d.longitude, d.latitude))
     -- Un point pile sur une frontière peut toucher deux départements : on n'en garde qu'un.
     qualify row_number() over (
         partition by d.detection_id order by dep.code_departement nulls last

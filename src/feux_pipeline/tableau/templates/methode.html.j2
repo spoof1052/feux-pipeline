@@ -30,9 +30,10 @@
     fixe à ce qu'elle revient plusieurs jours. Au début de la collecte, elles sont donc incomplètes :
     {% if periode.nb_jours < 30 %}avec {{ periode.nb_jours }} jours de données, la règle des sites
     persistants ne peut encore rien écarter (il faut 30 jours), et{% else %}de même,{% endif %}
-    un site industriel vu chaud un seul jour reste compté comme feu probable. À l'inverse, les jours
-    sont comptés sur tout l'historique : un établissement souvent entouré de feux agricoles finira
-    par écarter aussi ces feux. Le registre utilisé date de 2019 (dernière année publiée).
+    un site industriel vu chaud un seul jour reste compté comme feu probable. Les deux règles
+    comptent les jours année par année : sur un long historique, une parcelle écobuée chaque hiver
+    ou une prairie brûlée près d'un élevage du registre ne devient pas une « source persistante ».
+    Le registre utilisé date de 2019 (dernière année publiée).
   </aside>
   <table>
     <thead><tr><th scope="col">Statut</th><th scope="col" class="nombre">Détections</th></tr></thead>
@@ -42,6 +43,11 @@
     La mesure principale est la <strong>maille en feu</strong> : une maille de 0,01° (~1 km²) où au moins un
     satellite a vu un feu dans la journée. Contrairement au nombre de détections, elle ne dépend pas du
     nombre de satellites en service, ce qui permet de comparer des années entre elles.
+  </p>
+  <p>
+    FIRMS publie chaque détection deux fois : en quasi temps réel (NRT), puis dans une archive
+    retraitée (SP), avec plusieurs mois de retard. Pour un satellite et un jour donnés, l'archive
+    remplace le NRT dès qu'elle est chargée : une détection n'est jamais comptée deux fois.
   </p>
 </section>
 
@@ -74,7 +80,7 @@
   <ul>
     <li>Les satellites passent quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>
     <li>Une détection ne donne pas la surface brûlée : la maille dit qu'il y a un feu, pas son étendue.</li>
-    <li>Les données « temps quasi réel » sont provisoires ; la NASA publie plus tard une version consolidée.</li>
+    <li>Les données « temps quasi réel » des derniers mois sont provisoires ; elles sont remplacées par l'archive consolidée de la NASA quand elle est chargée.</li>
     <li>Les outre-mer ne sont pas encore couverts par la zone interrogée.</li>
   </ul>
 </section>

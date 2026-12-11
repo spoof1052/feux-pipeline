@@ -396,3 +396,31 @@ Audit de tout le projet (sécurité, normes de code, justesse de ce qu'affiche l
 **Problèmes rencontrés**
 - *L'extension spatiale de DuckDB ne se télécharge pas dans l'environnement de l'audit* : les modèles dbt n'ont pas pu être reconstruits localement. Résolution : effets du nouveau seuil simulés en SQL sur la base de production, et tests dbt de bout en bout laissés à la CI (`FEUX_EXIGER_DBT=1`).
 - *La CSP doit laisser passer la carte* (MapLibre crée un worker en mémoire) : `worker-src blob:` ; vérifié dans Chromium, aucune violation sur les six pages et un script injecté bloqué.
+
+## Étape 9 : remonter l'historique aussi loin que possible (2026-12-11)
+
+Demande de Titouan : récupérer les 3 dernières années, puis « remonte le plus loin possible ». L'archive FIRMS couvre la France depuis novembre 2000 (MODIS) et 2012 (VIIRS). Détails : [`docs/etape-9-historique.md`](docs/etape-9-historique.md).
+
+| Décision | Choix | Pourquoi |
+|---|---|---|
+| Source de l'historique | Archive SP de chaque satellite, puis NRT après sa dernière date. Dates lues dans l'API `data_availability` au lancement | L'archive est retraitée et définitive. Le NRT ne couvre que les mois récents. Les dates bougent chaque mois : rien en dur. |
+| Satellites | MODIS (Terra/Aqua), VIIRS S-NPP, NOAA-20, NOAA-21 | « Le plus loin possible » : S-NPP est le seul VIIRS avant 2018, même s'il n'est plus produit. |
+| Quota | Une transaction comptée par jour demandé, 4 000 par 10 minutes glissantes | La doc dit seulement qu'une requête de plusieurs jours « peut compter pour plusieurs ». Mieux vaut attendre que se faire couper. |
+| Reprise | Une fenêtre déjà chargée n'est jamais redemandée ; une fenêtre en échec n'arrête pas le rattrapage | ~1 800 requêtes : une coupure est probable. On relance la même commande. |
+| Doublons NRT / archive | Vue `int_detections_retenues` : par satellite et par jour, l'archive remplace tout le NRT si elle est chargée | Les deux versions ne sont pas identiques au pixel près : impossible de les apparier ligne à ligne. Une vue, pour que la règle s'applique aussi quand l'archive arrive après le NRT. |
+| Sites persistants | Règles statistique et IREP comptées par année civile | Sur 25 ans, une parcelle écobuée chaque hiver dépassait « 4 jours sur 30 jours » et toutes ses détections étaient écartées. |
+| Début de saison | Calculé séparément pour MODIS et VIIRS, pente en jours par décennie à partir de 10 saisons | Additionner les deux ferait apparaître une fausse hausse en 2012, à l'arrivée de VIIRS. Deux séries homogènes qui concordent, c'est un constat solide. |
+| Épisodes | Propagation d'étiquettes (`with recursive ... using key`) au lieu de suivre tous les chemins | L'ancienne requête coûtait le carré de la taille d'un épisode. |
+| Lancement | Champ « historique_depuis » sur le workflow quotidien (lancement manuel), délai porté à 5 h 30 dans ce cas | La base de production est dans la release et la clé est un secret du dépôt : rien à faire tourner chez soi. |
+
+**Problèmes rencontrés**
+- *La première version de l'algorithme d'épisodes ne passe pas à l'échelle.* J'ai mesuré sur 227 000 mailles-jours synthétiques (150 000 feux isolés, et 40 épisodes d'environ 1 800 mailles-jours). La propagation d'étiquettes prend 2 secondes. J'ai vérifié sur la base de production que les épisodes sont identiques à ceux de l'ancienne version, sur les 49 mailles-jours, un par un.
+- *L'API FIRMS n'est pas joignable depuis l'environnement de développement.* Aucune vraie date de disponibilité ni aucun volume n'a donc pu être mesuré avant le lancement. Résolution :
+  - le code lit les dates au moment du lancement ;
+  - `feux-historique --simulation` affiche le vrai plan sans rien télécharger ;
+  - les chiffres du README seront mis à jour après le rattrapage, avec les mesures réelles.
+- *Un rattrapage aurait faussé les contrôles « dernière ingestion ».* Sans précaution :
+  - l'archive SP, sans détection récente, passait pour un capteur muet ;
+  - un rattrapage récent masquait une ingestion quotidienne arrêtée.
+
+  Résolution : le run_id du rattrapage contient `-historique-`. La macro `est_ingestion_quotidienne()` l'exclut de la fraîcheur, du test « capteur muet », de « dernière ingestion réussie » et des capteurs actifs de la page Santé.

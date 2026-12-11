@@ -149,16 +149,23 @@ models:
 
   - name: agg_saison_region_annee
     description: >
-      Saison estivale des feux (juin à octobre par défaut) par région et par année, VIIRS seul :
+      Saison estivale des feux (juin à octobre par défaut) par région, par année et par
+      instrument (MODIS et VIIRS séparément, chacun homogène) :
       début (10 % des mailles en feu de la saison), fin (90 %), pic, et couverture des données
       pour savoir si la saison est comparable. Les feux du reste de l'année sont dans
       agg_feux_mois_region.
     columns:
       - name: region_annee_id
-        description: Clé « code_region-annee ».
+        description: Clé « code_region-annee-instrument ».
         data_tests: [unique, not_null]
       - name: code_region
         description: Région.
+      - name: instrument
+        description: MODIS (depuis 2000, 1 km) ou VIIRS (depuis 2012, 375 m).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [MODIS, VIIRS]
       - name: annee
         description: Année.
       - name: nb_mailles_feu
@@ -178,7 +185,7 @@ models:
       - name: date_pic
         description: Jour avec le plus de mailles en feu.
       - name: nb_jours_couverts
-        description: Nombre de jours de la saison estivale couverts par une fenêtre d'ingestion réussie.
+        description: Nombre de jours de la saison estivale couverts par une fenêtre d'ingestion réussie d'un produit de cet instrument.
       - name: nb_jours_saison
         description: Longueur de la saison estivale cette année-là (153 jours de juin à octobre).
       - name: est_saison_complete
@@ -335,7 +342,7 @@ unit_tests:
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: h, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-08-01', maille_id: i, instrument: VIIRS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-10-01', maille_id: j, instrument: VIIRS, est_feu_probable: true}
-          # Ignorées : site persistant en juillet, MODIS en juillet, écobuage en mars (hors saison).
+          # Ignorées : site persistant en juillet, écobuage en mars (hors saison). MODIS : sa propre série.
           - {code_region: '93', annee: 2026, date_acquisition: '2026-07-05', maille_id: x, instrument: VIIRS, est_feu_probable: false}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-07-06', maille_id: w, instrument: MODIS, est_feu_probable: true}
           - {code_region: '93', annee: 2026, date_acquisition: '2026-03-10', maille_id: v, instrument: VIIRS, est_feu_probable: true}
@@ -344,10 +351,13 @@ unit_tests:
           - {code_region: '93', annee: 2026, date_acquisition: '2026-02-05', maille_id: y, instrument: MODIS, est_feu_probable: true}
       - input: source('meta', 'ingestion_windows')
         rows:
-          - {window_start: '2026-01-01', window_end: '2026-12-31', status: success}
+          - {source: VIIRS_NOAA20_SP, window_start: '2026-01-01', window_end: '2026-12-31', status: success}
+          # MODIS : seulement juin et juillet collectés, saison incomplète.
+          - {source: MODIS_SP, window_start: '2026-06-01', window_end: '2026-07-31', status: success}
     expect:
       rows:
-        - {region_annee_id: 93-2026, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-06-01', date_debut_saison: '2026-06-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 152, nb_jours_couverts: 153, nb_jours_saison: 153, est_saison_complete: true}
+        - {region_annee_id: 93-2026-VIIRS, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-06-01', date_debut_saison: '2026-06-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 152, nb_jours_couverts: 153, nb_jours_saison: 153, est_saison_complete: true}
+        - {region_annee_id: 93-2026-MODIS, nb_mailles_feu: 1, nb_jours_avec_feu: 1, premier_jour_feu: '2026-07-06', date_debut_saison: '2026-07-06', date_fin_saison: '2026-07-06', date_pic: '2026-07-06', jour_debut_saison: 187, nb_jours_couverts: 61, nb_jours_saison: 153, est_saison_complete: false}
 
   - name: test_episodes_de_feu
     description: >

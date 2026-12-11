@@ -4,13 +4,9 @@ models:
   - name: stg_firms__detections
     description: >
       Détections FIRMS typées et harmonisées entre MODIS et VIIRS. Une ligne par ligne brute,
-      aucune suppression. Les valeurs illisibles deviennent NULL.
-    data_tests:
-      # Même satellite, même instant, même pixel : un doublon, même s'il vient de deux
-      # produits différents (par exemple NRT puis archive standard).
-      - combinaison_unique:
-          arguments:
-            columns: [plateforme, acquis_le_utc, latitude, longitude]
+      aucune suppression. Les valeurs illisibles deviennent NULL. La même détection peut
+      y figurer deux fois, en NRT et dans l'archive SP : le choix se fait dans
+      int_detections_retenues.
     columns:
       - name: detection_id
         description: Identifiant stable (empreinte md5 de la clé brute).
@@ -150,6 +146,8 @@ models:
         description: Vrai pour la métropole et la Corse, faux pour l'outre-mer.
       - name: geometrie
         description: Contour (type GEOMETRY de l'extension spatiale, coordonnées lon/lat).
+      - name: longitude_min
+        description: Rectangle englobant du contour (avec longitude_max, latitude_min, latitude_max), pour filtrer vite avant le test spatial.
       - name: superficie_km2
         description: Surface en km², calculée en Lambert-93 (métropole uniquement).
       - name: source_url
@@ -185,18 +183,42 @@ models:
           et ~0,75 km en longitude en France). Format « ligne_colonne ».
         data_tests: [not_null]
 
+  - name: int_detections_retenues
+    description: >
+      Une seule version de chaque détection : pour un satellite et un jour dont l'archive SP
+      est chargée, les détections NRT sont écartées au profit de l'archive. Vue, donc à jour
+      même quand l'archive arrive après le NRT.
+    data_tests:
+      # Même satellite, même instant, même pixel : un doublon.
+      - combinaison_unique:
+          arguments:
+            columns: [plateforme, acquis_le_utc, latitude, longitude]
+    columns:
+      - name: detection_id
+        description: Identifiant de la détection.
+        data_tests: [unique, not_null]
+      - name: produit_firms
+        description: Produit retenu (NRT, ou archive SP quand elle couvre ce jour).
+
   - name: int_sites_persistants
     description: >
-      Une ligne par maille déjà vue chaude, avec le verdict « source de chaleur persistante »
-      (site industriel probable). Recalculée en entier à chaque exécution.
+      Une ligne par maille et par année où elle a été vue chaude, avec le verdict « source de
+      chaleur persistante » (site industriel probable) pour cette année-là. Recalculée en
+      entier à chaque exécution.
     columns:
+      - name: maille_annee_id
+        description: Clé « maille-année ».
+        data_tests: [unique, not_null]
       - name: maille_id
         description: Identifiant de maille.
-        data_tests: [unique, not_null]
+        data_tests: [not_null]
+      - name: annee
+        description: Année civile du verdict.
+        data_tests: [not_null]
       - name: nb_detections
-        description: Nombre total de détections dans la maille.
+        description: Nombre de détections dans la maille cette année-là.
       - name: nb_jours_distincts
-        description: Nombre de jours différents où la maille a été vue chaude.
+        description: Nombre de jours différents où la maille a été vue chaude cette année-là.
       - name: premiere_detection
         description: Date de la première détection.
       - name: derniere_detection
@@ -214,7 +236,7 @@ models:
       - name: distance_site_industriel_km
         description: Distance approchée (km) entre le centre de la maille et cet établissement.
       - name: nb_jours_site_industriel
-        description: Jours différents où les environs (2 km) de cet établissement ont été vus chauds.
+        description: Jours différents de l'année où les environs (2 km) de cet établissement ont été vus chauds.
       - name: est_persistant_statistique
         description: Vrai si la maille dépasse les deux seuils (jours distincts et étendue).
       - name: est_site_industriel
@@ -246,10 +268,11 @@ unit_tests:
   - name: test_site_persistant
     description: >
       Une maille chaude 4 jours sur plus d'un mois est une source persistante ; un feu qui
-      dure 5 jours d'affilée n'en est pas une, ni une maille vue 2 fois à 3 mois d'écart.
+      dure 5 jours d'affilée n'en est pas une, ni une maille vue 2 fois à 3 mois d'écart,
+      ni une parcelle écobuée une fois par an pendant quatre ans.
     model: int_sites_persistants
     given:
-      - input: ref('int_detections_localisees')
+      - input: ref('int_detections_retenues')
         rows:
           # Usine : vue 4 jours, étalés sur 45 jours.
           - {maille_id: usine, date_acquisition: '2026-01-01', latitude: 51.0, longitude: 2.3, code_departement: '59'}
@@ -276,6 +299,12 @@ unit_tests:
           - {maille_id: port, date_acquisition: '2026-12-07', latitude: 51.04, longitude: 2.30, code_departement: '59'}
           # Feu isolé (un seul jour) près d'un entrepôt sans autre activité : reste un feu.
           - {maille_id: broussaille, date_acquisition: '2026-12-02', latitude: 45.0, longitude: 1.0, code_departement: '87'}
+          # Parcelle écobuée chaque fin d'hiver, quatre années de suite : 4 jours sur plus d'un
+          # mois au total, mais un seul par an. Ce n'est pas une source persistante.
+          - {maille_id: ecobuage, date_acquisition: '2023-02-20', latitude: 43.0, longitude: 0.5, code_departement: '65'}
+          - {maille_id: ecobuage, date_acquisition: '2024-02-18', latitude: 43.0, longitude: 0.5, code_departement: '65'}
+          - {maille_id: ecobuage, date_acquisition: '2025-03-02', latitude: 43.0, longitude: 0.5, code_departement: '65'}
+          - {maille_id: ecobuage, date_acquisition: '2026-02-25', latitude: 43.0, longitude: 0.5, code_departement: '65'}
       - input: ref('stg_ref__sites_industriels')
         rows:
           - {site_id: '1', nom: Aciérie, latitude: 43.449, longitude: 4.885}
@@ -291,3 +320,34 @@ unit_tests:
         - {maille_id: acierie_b, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: true, est_site_persistant: true}
         - {maille_id: port, nb_jours_distincts: 2, etendue_jours: 3, est_site_industriel: true, est_site_persistant: true}
         - {maille_id: broussaille, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: ecobuage, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: ecobuage, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: ecobuage, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
+        - {maille_id: ecobuage, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
+
+  - name: test_archive_remplace_le_nrt
+    description: >
+      Un jour dont l'archive SP du satellite est chargée garde l'archive et écarte le NRT,
+      même quand l'archive ne contient aucune détection ce jour-là. Un jour sans archive
+      garde le NRT. Le choix se fait par satellite : l'archive de NOAA-20 ne touche pas au
+      NRT de NOAA-21 ni de MODIS.
+    model: int_detections_retenues
+    given:
+      - input: ref('int_detections_localisees')
+        rows:
+          - {detection_id: sp_1, produit_firms: VIIRS_NOAA20_SP, date_acquisition: '2026-06-10'}
+          - {detection_id: nrt_doublon, produit_firms: VIIRS_NOAA20_NRT, date_acquisition: '2026-06-10'}
+          - {detection_id: nrt_jour_sans_feu_archive, produit_firms: VIIRS_NOAA20_NRT, date_acquisition: '2026-06-11'}
+          - {detection_id: nrt_apres_archive, produit_firms: VIIRS_NOAA20_NRT, date_acquisition: '2026-06-21'}
+          - {detection_id: noaa21, produit_firms: VIIRS_NOAA21_NRT, date_acquisition: '2026-06-10'}
+          - {detection_id: modis_nrt, produit_firms: MODIS_NRT, date_acquisition: '2026-06-10'}
+      - input: source('meta', 'ingestion_windows')
+        rows:
+          - {source: VIIRS_NOAA20_SP, window_start: '2026-06-01', window_end: '2026-06-20', status: success}
+          - {source: MODIS_SP, window_start: '2026-06-10', window_end: '2026-06-10', status: failed}
+    expect:
+      rows:
+        - {detection_id: sp_1}
+        - {detection_id: nrt_apres_archive}
+        - {detection_id: noaa21}
+        - {detection_id: modis_nrt}

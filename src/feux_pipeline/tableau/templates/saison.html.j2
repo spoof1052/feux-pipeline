@@ -10,6 +10,18 @@
 
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
+  {% if profil %}
+  <p class="aide">Profil saisonnier : mailles-jours en feu par région et par mois de l'année, en moyenne sur les années où ce mois a été entièrement collecté (nombre d'années dans le tableau ci-dessous).</p>
+  <figure class="graphique">{{ profil.html | safe }}</figure>
+  <details>
+    <summary>Années collectées par mois</summary>
+    <table>
+      <thead><tr><th scope="col">Mois</th><th scope="col" class="nombre">Années</th></tr></thead>
+      <tbody>{% for m in profil.annees_par_mois %}<tr><td>{{ m.mois }}</td><td class="nombre">{{ m.annees }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+  <h4>Les {{ mois_chronologie }} derniers mois</h4>
+  {% endif %}
   {% if chaleur %}
   <p class="aide">Mailles-jours en feu par région et par mois. Un astérisque (*) signale un mois que la collecte ne couvre pas en entier ; une case vide, un mois sans aucune collecte (ce n'est pas un mois sans feu).</p>
   <figure class="graphique">{{ chaleur | safe }}</figure>
@@ -29,8 +41,25 @@
   <h3 id="titre-estivale">Le début de la saison estivale, année après année</h3>
   <p class="aide">
     Le début de saison d'une région est le jour où elle atteint 10 % de ses mailles en feu
-    de juin à octobre (VIIRS uniquement). Le premier feu serait trop sensible à un événement isolé.
+    de juin à octobre. Le premier feu serait trop sensible à un événement isolé. Deux séries,
+    chacune d'un seul instrument : MODIS (pixels de 1 km, la plus longue, depuis 2001) et
+    VIIRS (375 m, depuis 2012). Si elles disent la même chose, le constat ne tient pas à
+    l'instrument.
   </p>
+  {% if pentes %}
+  <p class="aide">
+    Pente : tendance de la droite des moindres carrés, en jours par décennie, pour les séries
+    d'au moins {{ min_annees_pente }} saisons. Négative, la saison commence plus tôt. C'est une
+    description, pas un test statistique : d'une année à l'autre, le début de saison varie
+    beaucoup plus que cette pente.
+  </p>
+  <table>
+    <thead><tr><th scope="col">Région</th><th scope="col">Instrument</th><th scope="col">Saisons</th><th scope="col" class="nombre">Jours par décennie</th></tr></thead>
+    <tbody>
+      {% for p in pentes %}<tr><td>{{ p.region }}</td><td>{{ p.instrument }}</td><td>{{ p.nb_saisons }} ({{ p.premiere }}-{{ p.derniere }})</td><td class="nombre">{{ "%+.1f" | format(p.pente) | replace(".", ",") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
   {% if figures %}
   <div class="deux-colonnes">
     {% for f in figures %}
@@ -48,17 +77,17 @@
     {% else %}
     Aucune saison estivale (juin à octobre) n'est encore entièrement couverte par la collecte.
     {% endif %}
-    Les graphiques apparaîtront ici d'eux-mêmes. Pour répondre sans attendre, il faudra charger
-    l'archive FIRMS des années passées.
+    Les graphiques apparaîtront ici d'eux-mêmes, ou dès que l'archive FIRMS des années passées
+    sera chargée (commande feux-historique).
   </aside>
   {% endif %}
   {% if lignes %}
   <details>
     <summary>Voir les saisons estivales par région</summary>
     <table>
-      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
+      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col">Instrument</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
       <tbody>
-        {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }} / {{ r.nb_jours_saison }}</td></tr>{% endfor %}
+        {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td>{{ r.instrument }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }} / {{ r.nb_jours_saison }}</td></tr>{% endfor %}
       </tbody>
     </table>
   </details>

@@ -24,6 +24,7 @@ feux-transform = "feux_pipeline.transform:main"
 feux-publish = "feux_pipeline.publish:main"
 feux-site = "feux_pipeline.tableau.build:main"
 feux-rapport = "feux_pipeline.observabilite:main"
+feux-historique = "feux_pipeline.historique:main"
 
 [dependency-groups]
 dev = [

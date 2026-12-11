@@ -8,6 +8,15 @@ on:
     # l'heure pile, où GitHub retarde souvent les tâches planifiées.
     - cron: "17 5 * * *"
   workflow_dispatch: # lancement manuel depuis l'onglet Actions
+    inputs:
+      # Étape 9 : rattrapage de l'historique, à lancer une fois (puis seulement pour reprendre
+      # un rattrapage interrompu : les fenêtres déjà chargées ne sont pas redemandées).
+      historique_depuis:
+        description: >-
+          Rattrapage de l'historique FIRMS avant le pipeline : première date (AAAA-MM-JJ),
+          ou « max » pour remonter au plus loin. Laisser vide pour une exécution normale.
+        required: false
+        default: ""
 
 # Moindre privilège : rien par défaut, chaque job déclare ce dont il a besoin.
 permissions: {}
@@ -28,7 +37,8 @@ env:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 30 min chaque jour ; jusqu'à 5 h 30 pour un rattrapage (quota FIRMS, ~2 000 requêtes).
+    timeout-minutes: ${{ inputs.historique_depuis != '' && 330 || 30 }}
     permissions:
       contents: write # nécessaire pour mettre à jour la release « donnees »
       issues: write # alerte : ouvrir ou fermer l'issue « alerte-pipeline »
@@ -61,6 +71,21 @@ jobs:
           else
             echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
           fi
+
+      # Lancement manuel avec une date seulement. La valeur passe par une variable
+      # d'environnement, jamais directement dans le script (pas d'injection de commande).
+      - name: Rattrapage de l'historique (feux-historique)
+        if: inputs.historique_depuis != ''
+        env:
+          FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+          DEPUIS: ${{ inputs.historique_depuis }}
+        run: |
+          if [ "$DEPUIS" = "max" ]; then
+            uv run feux-historique
+          else
+            uv run feux-historique --depuis "$DEPUIS"
+          fi
+          echo "Base après rattrapage : $(du -h data/feux.duckdb | cut -f1)"
 
       - name: Pipeline (Dagster) - ingestion, dbt, contrôles, publication
         id: pipeline
