@@ -80,12 +80,13 @@ def test_periode_demandee_bornee():
     assert planifier(DISPO, ["VIIRS_NOAA21"], date(2020, 1, 1), date(2023, 1, 1)) == []
 
 
-def test_fenetres_de_dix_jours_sans_trou():
-    s = Segment("MODIS", "MODIS_SP", date(2024, 1, 1), date(2024, 1, 25))
+def test_fenetres_de_cinq_jours_sans_trou():
+    # L'API refuse plus de 5 jours (« Invalid day range. Expects [1..5]. »).
+    s = Segment("MODIS", "MODIS_SP", date(2024, 1, 1), date(2024, 1, 12))
     assert s.fenetres() == [
-        Window(date(2024, 1, 1), 10),
-        Window(date(2024, 1, 11), 10),
-        Window(date(2024, 1, 21), 5),
+        Window(date(2024, 1, 1), 5),
+        Window(date(2024, 1, 6), 5),
+        Window(date(2024, 1, 11), 2),
     ]
 
 
@@ -190,8 +191,34 @@ def test_rattrapage_charge_reprend_et_continue_apres_un_echec(settings, monkeypa
         quota=Quota(100),
     )
     assert rapport2.status == "success"
-    assert client2.calls == [("VIIRS_NOAA20_SP", date(2024, 7, 11), 10)]
+    assert client2.calls == [("VIIRS_NOAA20_SP", date(2024, 7, 11), 5)]
     assert q(settings, "select count(*) from raw.firms_detections") == [(5,)]
+
+
+class ToujoursRefuse(FakeHistorique):
+    def fetch_csv(self, source, bbox, start, day_range):
+        self.calls.append((source, start, day_range))
+        self.requests_made += 1
+        raise FirmsError("HTTP 400 : Invalid day range. Expects [1..5].")
+
+
+def test_refus_systematique_arrete_le_rattrapage(settings, monkeypatch):
+    monkeypatch.setattr(historique.time, "sleep", lambda s: None)
+    dispo = {"MODIS_SP": (date(2020, 1, 1), date(2024, 12, 31))}
+    client = ToujoursRefuse({}, dispo)
+    rapport = historique.run(
+        settings,
+        depuis=None,
+        jusqu_a=date(2024, 12, 31),
+        plateformes=["MODIS"],
+        client=client,
+        quota=Quota(100),
+    )
+    # 366 fenêtres prévues : on s'arrête au 10e refus d'affilée.
+    assert len(client.calls) == historique.MAX_ECHECS_CONSECUTIFS
+    assert rapport.status == "failed"
+    assert "d'affilée" in rapport.errors[-1] and "Expects [1..5]" in rapport.errors[-1]
+    assert q(settings, "select status from meta.ingestion_runs") == [("failed",)]
 
 
 def test_simulation_ne_telecharge_rien(settings, monkeypatch, capsys):

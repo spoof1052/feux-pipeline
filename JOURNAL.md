@@ -426,3 +426,13 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
   Résolution : le run_id du rattrapage contient `-historique-`. La macro `est_ingestion_quotidienne()` l'exclut de la fraîcheur, du test « capteur muet », de « dernière ingestion réussie » et des capteurs actifs de la page Santé.
 
 **Dependabot et dbt Core 1.12 (2026-12-11)** : la PR Dependabot #13 remontait dbt-core à 1.12.8, et ramenait donc `dbt-core-experimental-parser`, publié seulement en sources (problème du 2026-12-10). Sa CI était verte, parce que le téléchargement réussit sous Linux. Mais il échappe toujours au verrou. Correction : `.github/dependabot.yml` ignore maintenant dbt-core 1.12 et plus, et #13 est à fermer. Dependabot reproposera Plotly 7 et mypy 2 sans dbt.
+
+**Étape 9 : premier rattrapage en échec (2026-12-11)**
+- Symptôme : le run 48691574211 a échoué après 44 minutes. 1 917 fenêtres sur 1 919 ont été refusées, toutes avec `HTTP 400 : Invalid day range. Expects [1..5].` L'issue d'alerte #17 a été ouverte automatiquement.
+- Cause : la documentation de l'API area annonce 1 à 10 jours par requête, mais l'API n'en accepte que 5. L'ingestion quotidienne n'était pas touchée, car elle demande 5 jours par défaut. Le rattrapage demandait 10 jours, la limite documentée.
+- Résolution :
+  - `MAX_DAY_RANGE = 5` ;
+  - arrêt du rattrapage après 10 refus d'affilée. Sinon, une erreur systématique dépense le quota et des heures pour rien.
+
+  Fenêtres de 5 jours : environ 3 840 requêtes au lieu de 1 920, pour le même nombre de jours.
+- Leçon : je m'étais fié à la documentation pour une limite que je ne pouvais pas tester (l'API est bloquée dans mon environnement). Un premier essai sur une petite période (`--depuis ... --jusqu-a ...`) l'aurait révélée en une minute. Il faut le faire avant tout lancement long.

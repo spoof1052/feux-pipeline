@@ -9,12 +9,14 @@ la complète une fois pour toutes par le passé :
 - pour chaque satellite, on demande donc l'archive SP sur toute sa période, puis le NRT
   après la dernière date de l'archive. Les dates viennent de l'API `data_availability` au
   moment du lancement : rien n'est codé en dur ;
-- par fenêtres de 10 jours (le maximum de l'API), avec un budget de transactions par
+- par fenêtres de 5 jours (le maximum que l'API accepte), avec un budget de transactions par
   10 minutes sous le quota du MAP_KEY (5000) ;
 - reprise : une fenêtre déjà chargée avec succès n'est jamais redemandée. Si le rattrapage
   est interrompu, on le relance tel quel ;
 - une fenêtre en échec n'arrête pas le rattrapage (il n'y a pas d'état à protéger ici) :
-  elle est notée, et la relance la redemande.
+  elle est notée, et la relance la redemande. Mais si FIRMS refuse `MAX_ECHECS_CONSECUTIFS`
+  fenêtres de suite, le problème est systématique (format de requête, clé) : on arrête au
+  lieu de dépenser le quota et des heures pour rien.
 
 Les doublons entre SP et NRT (même détection, deux produits) sont retirés dans dbt
 (modèle int_detections_retenues), pas ici : la couche brute garde tout ce qui a été reçu.
@@ -60,6 +62,10 @@ PERIODE_QUOTA_S = 600.0
 # Prefixe du run_id : les contrôles « dernière ingestion » ne regardent que l'ingestion
 # quotidienne, pas un rattrapage lancé à côté.
 MARQUEUR_RUN = "historique"
+# Le client réessaie déjà chaque fenêtre (erreurs passagères) : autant d'échecs d'affilée
+# signalent un refus systématique. Premier lancement réel : 1 917 fenêtres refusées en
+# 44 minutes pour un seul paramètre devenu invalide.
+MAX_ECHECS_CONSECUTIFS = 10
 
 
 class SourceHistorique(Protocol):
@@ -68,6 +74,10 @@ class SourceHistorique(Protocol):
     def availability(self) -> dict[str, tuple[date, date]]: ...
 
     def fetch_csv(self, source: str, bbox: str, start: date, day_range: int) -> str: ...
+
+
+class RattrapageArreteError(RuntimeError):
+    """FIRMS refuse toutes les requêtes : inutile de continuer."""
 
 
 @dataclass(frozen=True)
@@ -155,7 +165,8 @@ class Quota:
         self._purger(maintenant)
         while sum(c for _, c in self.depenses) + cout > self.budget:
             attente = self.depenses[0][0] + self.periode_s - maintenant
-            log.info("Quota FIRMS : pause de %.0f s", attente)
+            if attente >= 1:
+                log.info("Quota FIRMS : pause de %.0f s", attente)
             self.dormir(attente)
             self.attente_totale_s += attente
             maintenant = self.horloge()
@@ -236,7 +247,7 @@ def run(
             ",".join(s.source for s in segments),
         ],
     )
-    deja = 0
+    deja = echecs_consecutifs = 0
     try:
         for segment in segments:
             for fenetre in segment.fenetres():
@@ -244,8 +255,19 @@ def run(
                     deja += 1
                     continue
                 quota.consommer(fenetre.days)
-                _ingest_window(con, client, settings, segment.source, fenetre, report)
+                if _ingest_window(con, client, settings, segment.source, fenetre, report):
+                    echecs_consecutifs = 0
+                else:
+                    echecs_consecutifs += 1
+                    if echecs_consecutifs >= MAX_ECHECS_CONSECUTIFS:
+                        raise RattrapageArreteError(
+                            f"{echecs_consecutifs} fenêtres refusées d'affilée, arrêt du "
+                            f"rattrapage. Dernière erreur : {report.errors[-1]}"
+                        )
                 time.sleep(pause_s)
+    except RattrapageArreteError as exc:
+        log.error("%s", exc)
+        report.errors.append(str(exc))
     finally:
         duree = time.monotonic() - t0
         con.execute(

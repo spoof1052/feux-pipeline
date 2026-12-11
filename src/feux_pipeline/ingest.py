@@ -3,7 +3,7 @@
 Principe :
 - pour chaque capteur, on lit la dernière date chargée (meta.ingestion_state) ;
 - on redemande depuis cette date moins `overlap_days` (les données NRT d'une journée
-  continuent d'arriver après coup), jusqu'à aujourd'hui (UTC), par fenêtres de 1 à 10 jours ;
+  continuent d'arriver après coup), jusqu'à aujourd'hui (UTC), par fenêtres de 1 à 5 jours ;
 - chaque fenêtre est d'abord écrite telle quelle sur disque (zone de dépôt), puis chargée
   dans DuckDB avec dédoublonnage par clé ; l'état n'avance qu'après un chargement réussi ;
 - si une fenêtre échoue, on arrête ce capteur (pour ne pas créer de trou), on passe au
