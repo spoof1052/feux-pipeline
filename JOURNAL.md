@@ -448,3 +448,10 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
   - le rattrapage attend alors 10 minutes avant de réessayer, jusqu'à 4 fois.
 
   Les fenêtres déjà chargées sont gardées.
+
+**Étape 9 : troisième rattrapage réussi, et premiers résultats sur 26 ans (2026-12-11)**
+- Résultat : le run 48783613704 a chargé 3 343 fenêtres sans aucun échec, soit 794 772 lignes nouvelles, et sauté les 495 fenêtres déjà présentes. Il a duré 1 h 22, dont environ 40 minutes de pauses imposées par le quota. Le pipeline a ensuite tourné en 76 s (dbt : 123 contrôles passés), et la base pèse 185 Mo (103 Mo compressée).
+- Volume : 829 177 détections du 1er novembre 2000 au 11 décembre 2026, dont 412 406 en France. 147 454 sont des feux probables, soit 89 196 mailles-jours en 52 153 épisodes.
+- Décision sur le filtre industriel : pendant les feux de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) sont écartées près d'un site IREP. J'ai simulé une règle plus stricte (au moins 3 jours chauds sur au moins 30 jours, dans l'année ou la précédente). Elle n'en récupère qu'une centaine (489 → 393) et ne change presque rien ailleurs (248 201 → 242 706 détections écartées). Je garde la règle actuelle et je note la limite dans le README.
+- Décision sur la saison : les pentes de début de saison sont calculées par instrument, sur les saisons complètes (MODIS 2001-2026, VIIRS 2012-2026). Les deux séries ont le même signe dans 11 régions sur 13. Je les présente comme une description, sans test statistique.
+- Leçon : la simulation (`--simulation`) et l'arrêt après 10 échecs ont rendu les deux premiers échecs peu coûteux. La reprise a fait le reste : le troisième run n'a pas redemandé les fenêtres déjà chargées.
