@@ -424,3 +424,5 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
   - un rattrapage récent masquait une ingestion quotidienne arrêtée.
 
   Résolution : le run_id du rattrapage contient `-historique-`. La macro `est_ingestion_quotidienne()` l'exclut de la fraîcheur, du test « capteur muet », de « dernière ingestion réussie » et des capteurs actifs de la page Santé.
+
+**Dependabot et dbt Core 1.12 (2026-12-11)** : la PR Dependabot #13 remontait dbt-core à 1.12.8, et ramenait donc `dbt-core-experimental-parser`, publié seulement en sources (problème du 2026-12-10). Sa CI était verte, parce que le téléchargement réussit sous Linux. Mais il échappe toujours au verrou. Correction : `.github/dependabot.yml` ignore maintenant dbt-core 1.12 et plus, et #13 est à fermer. Dependabot reproposera Plotly 7 et mypy 2 sans dbt.
