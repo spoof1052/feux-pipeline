@@ -6,6 +6,7 @@ import csv
 import io
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -130,6 +131,14 @@ create table if not exists meta.ingestion_windows (
 """
 
 
+def scalaire(con: duckdb.DuckDBPyConnection, sql: str, params: list | None = None) -> Any:
+    """Première colonne de la première ligne d'une requête (ex. un `count(*)`)."""
+    ligne = con.execute(sql, params or []).fetchone()
+    if ligne is None:
+        raise LookupError(f"Aucune ligne renvoyée par : {sql}")
+    return ligne[0]
+
+
 def connect(path: Path) -> duckdb.DuckDBPyConnection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
@@ -174,7 +183,7 @@ def load_window(
 
     con.execute("begin transaction")
     try:
-        before = con.execute("select count(*) from raw.firms_detections").fetchone()[0]
+        before = scalaire(con, "select count(*) from raw.firms_detections")
         if has_rows:
             select_cols = ", ".join(cols)
             con.execute(
@@ -187,7 +196,7 @@ def load_window(
                 """,
                 [source, str(csv_path), run_id, now, str(csv_path)],
             )
-        after = con.execute("select count(*) from raw.firms_detections").fetchone()[0]
+        after = scalaire(con, "select count(*) from raw.firms_detections")
         con.execute(
             """
             insert into meta.ingestion_state (source, bbox, last_end_date, updated_at)

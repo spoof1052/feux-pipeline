@@ -1,6 +1,12 @@
 import pytest
 
-from feux_pipeline.config import ConfigError, load_settings, parse_bbox, parse_sources
+from feux_pipeline.config import (
+    ConfigError,
+    load_settings,
+    masquer_secrets,
+    parse_bbox,
+    parse_sources,
+)
 
 
 def test_parse_bbox_ok():
@@ -39,3 +45,16 @@ def test_defaults_and_bounds(monkeypatch, tmp_path):
     monkeypatch.setenv("FIRMS_CHUNK_DAYS", "11")
     with pytest.raises(ConfigError, match="FIRMS_CHUNK_DAYS"):
         load_settings()
+
+
+def test_masquer_secrets_lit_l_environnement(monkeypatch):
+    monkeypatch.setenv("FIRMS_MAP_KEY", "0123456789abcdef")
+    url = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/0123456789abcdef/MODIS_NRT/..."
+    assert masquer_secrets(f"Échec : {url}") == (
+        "Échec : https://firms.modaps.eosdis.nasa.gov/api/area/csv/***/MODIS_NRT/..."
+    )
+
+
+def test_masquer_secrets_valeur_explicite_et_valeurs_trop_courtes(monkeypatch):
+    monkeypatch.setenv("FIRMS_MAP_KEY", "ab")  # trop court : le masquer abîmerait le texte
+    assert masquer_secrets("clé CLEF-SECRETE, table ab", ("CLEF-SECRETE",)) == "clé ***, table ab"

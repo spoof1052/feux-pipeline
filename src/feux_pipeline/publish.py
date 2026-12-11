@@ -27,11 +27,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 
-from feux_pipeline import observabilite, transform
+from feux_pipeline import observabilite, storage, transform
 from feux_pipeline.config import ConfigError, Settings, load_settings
+
+if TYPE_CHECKING:
+    from dbt.cli.main import dbtRunnerResult
 
 log = logging.getLogger("feux_pipeline.publish")
 
@@ -70,7 +74,7 @@ class StepReport:
     failures: list[str] = field(default_factory=list)
 
 
-def summarize(name: str, result) -> StepReport:
+def summarize(name: str, result: dbtRunnerResult) -> StepReport:
     """Résume un dbtRunnerResult : nombre de résultats par statut, noms des échecs."""
     report = StepReport(name, bool(result.success) and result.exception is None)
     for res in getattr(result.result, "results", None) or []:
@@ -94,7 +98,7 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
             for schema, table in tables_publiees():
                 path = (tmp / f"{table}.parquet").as_posix()
                 con.execute(f"copy (select * from {schema}.{table}) to '{path}' (format parquet)")
-                rows[table] = con.execute(f"select count(*) from {schema}.{table}").fetchone()[0]
+                rows[table] = storage.scalaire(con, f"select count(*) from {schema}.{table}")
         finally:
             con.close()
         manifest = {**manifest, "lignes": rows}
@@ -145,7 +149,7 @@ def publier(
     return rows
 
 
-def run_results(result) -> dict:
+def run_results(result: dbtRunnerResult) -> dict[str, Any]:
     """Résultat d'un appel dbt en mémoire, au format du fichier run_results.json."""
     return {
         "results": [

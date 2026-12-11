@@ -29,6 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import duckdb
 import httpx
 
 from feux_pipeline import storage
@@ -256,7 +257,9 @@ def telecharger(
             client.close()
 
 
-def charger(con, sites: list[Site], *, source_url: str, now: datetime) -> int:
+def charger(
+    con: duckdb.DuckDBPyConnection, sites: list[Site], *, source_url: str, now: datetime
+) -> int:
     """Remplace tout le référentiel en une transaction (tout ou rien)."""
     con.execute("begin transaction")
     try:
@@ -288,7 +291,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     """Charge le registre s'il est absent (ou si `force`). Renvoie le nombre de sites."""
     con = storage.connect(settings.duckdb_path)
     try:
-        current = con.execute("select count(*) from raw.ref_sites_industriels").fetchone()[0]
+        current = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
         if current and not force:
             log.info("Sites industriels déjà chargés (%d), rien à faire", current)
             return current

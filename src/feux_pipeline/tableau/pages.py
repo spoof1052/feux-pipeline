@@ -442,7 +442,9 @@ def sante(pub: Publication) -> dict[str, Any]:
         valeurs = {(r["jour"], r["produit_firms"]): r["nb_detections"] for r in par_capteur}
         noms = sorted({r["produit_firms"] for r in par_capteur})
         # Un jour non interrogé pour un capteur reste vide (None), il n'est pas compté à zéro.
-        series = {n: [valeurs.get((j, n)) for j in jours] for n in noms}
+        series: dict[str, list[float | None]] = {
+            n: [valeurs.get((j, n)) for j in jours] for n in noms
+        }
         figure_capteurs = graphiques.html(
             graphiques.series_capteurs(jours, series, "Détections reçues"), "capteurs-jour"
         )

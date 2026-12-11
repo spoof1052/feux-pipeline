@@ -158,3 +158,15 @@ def test_snpp_not_in_default_sources(monkeypatch, tmp_path):
     monkeypatch.setenv("FIRMS_MAP_KEY", "abc")
     monkeypatch.delenv("FIRMS_SOURCES", raising=False)
     assert "VIIRS_SNPP_NRT" not in load_settings().sources
+
+
+def test_erreur_enregistree_sans_la_cle(settings):
+    # meta.ingestion_windows est sauvegardée dans la release publique : la clé (TESTKEY) que
+    # contiendrait un message d'erreur, par exemple une URL, doit y être masquée.
+    client = FakeClient(
+        {("VIIRS_NOAA20_NRT", date(2026, 7, 7)): FirmsRetryableError("GET /csv/TESTKEY/x : 503")}
+    )
+    report = ingest.run(settings, client=client, today=TODAY, pause_s=0)
+    assert report.errors and all("TESTKEY" not in e for e in report.errors)
+    [(erreur,)] = q(settings, "select error from meta.ingestion_windows where status = 'failed'")
+    assert "/csv/***/x" in erreur and "TESTKEY" not in erreur

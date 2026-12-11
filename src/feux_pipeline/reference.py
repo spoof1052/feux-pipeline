@@ -16,10 +16,12 @@ import json
 import logging
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+import duckdb
 import httpx
 
 from feux_pipeline import storage
@@ -95,7 +97,13 @@ def parse_departements(text: str) -> list[tuple[str, str, str | None, str]]:
     return list(rows.values())
 
 
-def load_departements(con, rows, *, source_url: str, now: datetime) -> int:
+def load_departements(
+    con: duckdb.DuckDBPyConnection,
+    rows: Sequence[tuple[Any, ...]],
+    *,
+    source_url: str,
+    now: datetime,
+) -> int:
     """Remplace tout le référentiel en une transaction (tout ou rien)."""
     con.execute("begin transaction")
     try:
@@ -115,7 +123,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     """Charge le référentiel s'il est absent (ou si `force`). Renvoie le nombre de lignes."""
     con = storage.connect(settings.duckdb_path)
     try:
-        current = con.execute("select count(*) from raw.ref_departements").fetchone()[0]
+        current = storage.scalaire(con, "select count(*) from raw.ref_departements")
         if current and not force:
             log.info("Référentiel déjà chargé (%d départements), rien à faire", current)
             return current

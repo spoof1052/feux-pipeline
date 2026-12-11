@@ -21,9 +21,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import duckdb
+
 from feux_pipeline import storage
-from feux_pipeline.config import ConfigError, Settings, load_settings
-from feux_pipeline.firms_client import FirmsClient, FirmsError, FirmsRetryableError
+from feux_pipeline.config import ConfigError, Settings, load_settings, masquer_secrets
+from feux_pipeline.firms_client import FirmsClient, FirmsError, FirmsRetryableError, SourceFirms
 
 log = logging.getLogger("feux_pipeline.ingest")
 
@@ -83,7 +85,7 @@ def landing_path(landing_dir: Path, source: str, window: Window) -> Path:
 def run(
     settings: Settings,
     *,
-    client: FirmsClient | None = None,
+    client: SourceFirms | None = None,
     today: date | None = None,
     pause_s: float = 1.0,
 ) -> RunReport:
@@ -164,7 +166,14 @@ def run(
     return report
 
 
-def _ingest_window(con, client, settings, source, window, report) -> bool:
+def _ingest_window(
+    con: duckdb.DuckDBPyConnection,
+    client: SourceFirms,
+    settings: Settings,
+    source: str,
+    window: Window,
+    report: RunReport,
+) -> bool:
     t0 = time.monotonic()
     fetched = inserted = 0
     error = None
@@ -184,7 +193,10 @@ def _ingest_window(con, client, settings, source, window, report) -> bool:
             now=datetime.now(UTC).replace(tzinfo=None),
         )
     except (FirmsError, FirmsRetryableError, OSError, storage.duckdb.Error) as exc:
-        error = f"{source} {window.start}..{window.end} : {exc}"
+        # Le message part dans la base (publiée) : jamais la clé, même dans une URL.
+        error = masquer_secrets(
+            f"{source} {window.start}..{window.end} : {exc}", (settings.map_key,)
+        )
         log.error("Fenêtre en échec : %s", error)
     status = "failed" if error else "success"
     con.execute(
