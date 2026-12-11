@@ -45,6 +45,16 @@ def test_etape_en_erreur_est_enregistree_puis_relancee(db: Path):
     assert "réseau coupé" in details
 
 
+def test_etape_en_erreur_ne_publie_jamais_la_cle(db: Path, monkeypatch):
+    # Le détail des étapes part dans la release publique et sur la page Santé du site.
+    monkeypatch.setenv("FIRMS_MAP_KEY", "CLE-FIRMS-SECRETE")
+    with pytest.raises(RuntimeError), observabilite.etape(db, "r1", "ingestion"):
+        raise RuntimeError("GET https://firms/api/area/csv/CLE-FIRMS-SECRETE/MODIS_NRT : 500")
+    [(_, _, _, details)] = etapes(db)
+    assert "CLE-FIRMS-SECRETE" not in details
+    assert "/csv/***/MODIS_NRT" in details
+
+
 def test_blocage_garde_son_statut(db: Path):
     with pytest.raises(ValueError), observabilite.etape(db, "r1", "build") as suivi:
         suivi.statut = observabilite.BLOQUE

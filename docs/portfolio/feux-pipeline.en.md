@@ -45,8 +45,9 @@ So the challenge was twofold: build a chain that runs on its own every day, with
 
 ## What it changed
 
-- **The region ranking flipped.** Without the industrial filter, Provence-Alpes-Côte d'Azur came first with 63 cell-days, almost all from the Fos industrial area. Once the 143 industrial detections are excluded (64 % of detections in France), it drops to 7, behind Occitanie (30) and Hauts-de-France (8).
-- Over the first ten days of December 2026, **77 probable fires** remain, i.e. 56 cell-days in 35 episodes, across 18 departments.
+- **The region ranking flipped.** Without the industrial filter, Provence-Alpes-Côte d'Azur came first with 63 cell-days, almost all from the Fos industrial area. Once the 143 industrial detections are excluded (64 % of detections in France), it drops to 7, behind Occitanie (30).
+- **An audit found a steelworks at the top of the "fires".** The map's first episode was the Dunkirk blast-furnace area, seen hot on only 2 days, under the industrial rule's 3-day threshold. I lowered it to 2 days after checking on the database that nothing else was excluded: 11 more detections excluded, Hauts-de-France drops from 8 to 1 cell-day.
+- Over the first ten days of December 2026, **66 probable fires** remain, i.e. 49 cell-days in 32 episodes, across 18 departments.
 - The pipeline runs on its own every morning. The public site states when it was last updated, and what it cannot tell yet: a season trend needs several summers of data.
 
 ## What I took away

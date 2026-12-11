@@ -21,10 +21,19 @@
   <p>
     Une détection est un pixel anormalement chaud, pas un incendie confirmé. Sont écartées des mesures
     (mais conservées dans les données) les détections de faible confiance, celles des <em>sites industriels</em>
-    (maille à moins de 2 km d'un établissement du Registre des émissions polluantes, vue chaude au moins
-    3 jours) et celles des autres <em>sites persistants</em> (maille d'environ 1 km² chaude au moins 4 jours
-    différents étalés sur 30 jours ou plus).
+    (maille à moins de 2 km d'un établissement du Registre des émissions polluantes, dont les environs
+    ont été vus chauds au moins 2 jours différents) et celles des autres <em>sites persistants</em>
+    (maille d'environ 1 km² chaude au moins 4 jours différents étalés sur 30 jours ou plus).
   </p>
+  <aside class="limite">
+    <strong>Ces deux règles ont besoin de recul.</strong> Elles reconnaissent une source de chaleur
+    fixe à ce qu'elle revient plusieurs jours. Au début de la collecte, elles sont donc incomplètes :
+    {% if periode.nb_jours < 30 %}avec {{ periode.nb_jours }} jours de données, la règle des sites
+    persistants ne peut encore rien écarter (il faut 30 jours), et{% else %}de même,{% endif %}
+    un site industriel vu chaud un seul jour reste compté comme feu probable. À l'inverse, les jours
+    sont comptés sur tout l'historique : un établissement souvent entouré de feux agricoles finira
+    par écarter aussi ces feux. Le registre utilisé date de 2019 (dernière année publiée).
+  </aside>
   <table>
     <thead><tr><th scope="col">Statut</th><th scope="col" class="nombre">Détections</th></tr></thead>
     <tbody>{% for e in exclusions %}<tr><td>{{ e.motif }}</td><td class="nombre">{{ e.nb | nombre }}</td></tr>{% endfor %}</tbody>

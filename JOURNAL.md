@@ -378,3 +378,21 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
 **Schéma d'architecture redessiné (2026-12-11)** : à la demande de Titouan, le schéma Mermaid reprend la direction artistique « nuit » du site. Il a un fond bleu nuit, une couleur par rôle (sources, transformations, stockage, publication, alerte), des icônes et une porte de qualité en hexagone orange. Il a été rendu avec Mermaid 11 sur fond clair et sur fond sombre, car GitHub affiche le README dans les deux thèmes. Deux problèmes corrigés au rendu :
 - les libellés des flèches étaient illisibles, écrits en sombre sur un fond sombre : la couleur du texte est maintenant fixée lien par lien ;
 - sur le thème clair de GitHub, une partie du schéma apparaissait sur fond blanc : tout le schéma est maintenant placé dans un cadre sombre.
+
+## Audit complet et corrections (2026-12-11)
+
+Audit de tout le projet (sécurité, normes de code, justesse de ce qu'affiche le site), avec une grille de 100 points fixée avant de noter. Rapport, grille et notes : [`docs/audit/audit.md`](docs/audit/audit.md). Note initiale : **66 / 100**.
+
+| Problème trouvé | Correction | Pourquoi |
+|---|---|---|
+| Le 1er « épisode de feu » de la carte était la zone des hauts-fourneaux de Dunkerque (6 détections de nuit, à 1,4 km de sites IREP), vue chaude 2 jours sur 10 : sous le seuil de 3 jours de la règle industrielle | `site_industriel_min_jours` passe de 3 à 2 | Simulé d'abord sur la base de production : seules les 11 détections de Dunkerque basculent, aucun autre feu. Les Hauts-de-France passent de 8 à 1 maille-jour. |
+| « 18 départements touchés sur 101 » : le dénominateur comptait l'outre-mer, hors de la zone interrogée | Dénominateur limité à la métropole (96) | |
+| La carte annonçait « les 30 derniers jours » avec 10 jours de données ; la carte de chaleur affichait 0 pour un mois non collecté | Jours réellement montrés ; case vide si aucune collecte | « Pas de données » n'est pas « pas de feu ». |
+| La page Méthode présentait comme actives des règles qui ont besoin de recul (30 jours pour les sites persistants) | Encadré « Ces deux règles ont besoin de recul » | Limite dite honnêtement. |
+| Un message d'erreur était publié tel quel (page Santé, release publique, issue) : une URL de l'API y aurait exposé la clé FIRMS | `masquer_secrets()` avant tout enregistrement | Défense en profondeur. |
+| Jeton GitHub en écriture visible de toutes les étapes, actions épinglées par étiquette, pas de CSP | `GH_TOKEN` par étape, `persist-credentials: false`, actions épinglées par SHA, Dependabot, CSP par empreinte de script | Moindre privilège ; une étiquette peut être déplacée par son auteur ; un script injecté ne s'exécuterait pas. |
+| Porte de qualité écrite deux fois, celle de Dagster non testée ; types non vérifiés | Une seule implémentation (`verifier_fraicheur`, `publier`), testée via Dagster ; `mypy` en CI ; pre-commit | L'exigence « un échec bloque la publication » est maintenant testée là où elle tourne. |
+
+**Problèmes rencontrés**
+- *L'extension spatiale de DuckDB ne se télécharge pas dans l'environnement de l'audit* : les modèles dbt n'ont pas pu être reconstruits localement. Résolution : effets du nouveau seuil simulés en SQL sur la base de production, et tests dbt de bout en bout laissés à la CI (`FEUX_EXIGER_DBT=1`).
+- *La CSP doit laisser passer la carte* (MapLibre crée un worker en mémoire) : `worker-src blob:` ; vérifié dans Chromium, aucune violation sur les six pages et un script injecté bloqué.

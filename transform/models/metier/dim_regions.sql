@@ -1,5 +1,5 @@
 -- Couche métier : une région par ligne, avec sa surface (somme de ses départements)
--- pour comparer des régions de tailles différentes (détections par 1 000 km²).
+-- pour comparer des régions de tailles différentes (mailles-jours pour 10 000 km² sur le site).
 
 select
     r.code_region,

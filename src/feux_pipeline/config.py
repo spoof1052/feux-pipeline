@@ -46,6 +46,25 @@ class ConfigError(ValueError):
     """Configuration absente ou invalide."""
 
 
+# Variables d'environnement secrètes : leur valeur ne doit jamais sortir du runner (journaux,
+# base sauvegardée dans la release publique, page Santé du site, issue d'alerte).
+SECRETS = ("FIRMS_MAP_KEY",)
+MASQUE = "***"
+
+
+def masquer_secrets(texte: str, secrets: tuple[str, ...] = ()) -> str:
+    """Remplace toute valeur secrète connue par `***` dans un texte destiné à être publié.
+
+    Les secrets viennent de l'environnement (SECRETS) et de `secrets` (valeur déjà lue,
+    par exemple la clé d'un client). Une valeur de moins de 4 caractères est ignorée :
+    la masquer abîmerait le texte sans rien protéger.
+    """
+    valeurs = {os.environ.get(nom, "").strip() for nom in SECRETS} | set(secrets)
+    for valeur in sorted((v for v in valeurs if len(v) >= 4), key=len, reverse=True):
+        texte = texte.replace(valeur, MASQUE)
+    return texte
+
+
 @dataclass(frozen=True)
 class Settings:
     map_key: str

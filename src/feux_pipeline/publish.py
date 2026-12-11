@@ -27,11 +27,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 
-from feux_pipeline import observabilite, transform
+from feux_pipeline import observabilite, storage, transform
 from feux_pipeline.config import ConfigError, Settings, load_settings
+
+if TYPE_CHECKING:
+    from dbt.cli.main import dbtRunnerResult
 
 log = logging.getLogger("feux_pipeline.publish")
 
@@ -70,7 +74,7 @@ class StepReport:
     failures: list[str] = field(default_factory=list)
 
 
-def summarize(name: str, result) -> StepReport:
+def summarize(name: str, result: dbtRunnerResult) -> StepReport:
     """Résume un dbtRunnerResult : nombre de résultats par statut, noms des échecs."""
     report = StepReport(name, bool(result.success) and result.exception is None)
     for res in getattr(result.result, "results", None) or []:
@@ -94,7 +98,7 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
             for schema, table in tables_publiees():
                 path = (tmp / f"{table}.parquet").as_posix()
                 con.execute(f"copy (select * from {schema}.{table}) to '{path}' (format parquet)")
-                rows[table] = con.execute(f"select count(*) from {schema}.{table}").fetchone()[0]
+                rows[table] = storage.scalaire(con, f"select count(*) from {schema}.{table}")
         finally:
             con.close()
         manifest = {**manifest, "lignes": rows}
@@ -115,10 +119,14 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
     return rows
 
 
-def controler(name: str, args: list[str], invoke: Callable = transform.invoke) -> StepReport:
-    """Lance une commande dbt et résume son résultat."""
+class PublicationBloqueeError(RuntimeError):
+    """Un contrôle bloquant a échoué : la publication précédente reste en place."""
+
+
+def controler(name: str, args: list[str], invoke: Callable | None = None) -> StepReport:
+    """Lance une commande dbt (par défaut `transform.invoke`) et résume son résultat."""
     log.info("Contrôle %s : dbt %s", name, " ".join(args))
-    step = summarize(name, invoke(args))
+    step = summarize(name, (invoke or transform.invoke)(args))
     log.info("%s : %s", name, dict(step.statuses))
     if not step.success:
         log.error(
@@ -130,22 +138,44 @@ def controler(name: str, args: list[str], invoke: Callable = transform.invoke) -
     return step
 
 
+# La porte de qualité tient en deux fonctions, partagées par `feux-publish` (ci-dessous) et
+# par l'asset Dagster `publication` : une seule règle, quel que soit le lanceur.
+
+
+def verifier_fraicheur(
+    settings: Settings, run_id: str, invoke: Callable | None = None
+) -> StepReport:
+    """`dbt source freshness`, enregistré comme étape ; lève PublicationBloqueeError si en échec."""
+    with observabilite.etape(settings.duckdb_path, run_id, "fraicheur") as suivi:
+        fraicheur = controler("fraicheur", ["source", "freshness"], invoke)
+        suivi.details = dict(fraicheur.statuses)
+        if not fraicheur.success:
+            suivi.statut = observabilite.BLOQUE
+            raise PublicationBloqueeError("Fraîcheur en échec : publication bloquée.")
+    return fraicheur
+
+
 def publier(
     settings: Settings, steps: list[StepReport], started: datetime, run_id: str | None = None
 ) -> dict[str, int]:
-    """Exporte les tables métier ; à n'appeler que si tous les contrôles ont réussi."""
+    """Exporte les tables métier, seulement si toutes les étapes de contrôle ont réussi."""
+    echecs = [s.name for s in steps if not s.success]
+    if echecs:
+        raise PublicationBloqueeError(f"Contrôles en échec : {', '.join(echecs)}.")
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
         "run_id": run_id,
         "controles": {s.name: dict(s.statuses) for s in steps},
         "alertes": sum(s.statuses.get("warn", 0) for s in steps),
     }
-    rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
+    with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
+        rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
+        suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
     log.info("Publication mise à jour dans %s : %s", settings.publication_dir, rows)
     return rows
 
 
-def run_results(result) -> dict:
+def run_results(result: dbtRunnerResult) -> dict[str, Any]:
     """Résultat d'un appel dbt en mémoire, au format du fichier run_results.json."""
     return {
         "results": [
@@ -168,29 +198,26 @@ def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
     started = datetime.now(UTC)
     run_id = "cli-" + started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     db = settings.duckdb_path
-    steps: list[StepReport] = []
-    for name, args in (("fraicheur", ["source", "freshness"]), ("build", ["build"])):
-        with observabilite.etape(db, run_id, name) as suivi:
-            result = invoke(args)
-            step = summarize(name, result)
-            log.info("%s : %s", name, dict(step.statuses))
-            suivi.details = dict(step.statuses)
-            if not step.success:
-                suivi.statut = observabilite.BLOQUE
-                log.error(
-                    "Publication BLOQUÉE : échec de l'étape %s (%s). La publication précédente "
-                    "reste en place.",
-                    name,
-                    ", ".join(step.failures) or "voir la sortie de dbt",
-                )
-        if name == "build":
-            observabilite.enregistrer_resultats_dbt(db, run_id, run_results(result))
-        steps.append(step)
-        if not step.success:
-            return 1
-    with observabilite.etape(db, run_id, "publication") as suivi:
-        rows = publier(settings, steps, started, run_id)
-        suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
+    try:
+        fraicheur = verifier_fraicheur(settings, run_id, invoke)
+    except PublicationBloqueeError:
+        return 1
+    with observabilite.etape(db, run_id, "build") as suivi:
+        result = invoke(["build"])
+        build = summarize("build", result)
+        log.info("build : %s", dict(build.statuses))
+        suivi.details = dict(build.statuses)
+        if not build.success:
+            suivi.statut = observabilite.BLOQUE
+            log.error(
+                "Publication BLOQUÉE : échec du build (%s). La publication précédente "
+                "reste en place.",
+                ", ".join(build.failures) or "voir la sortie de dbt",
+            )
+    observabilite.enregistrer_resultats_dbt(db, run_id, run_results(result))
+    if not build.success:
+        return 1
+    publier(settings, [fraicheur, build], started, run_id)
     return 0
 
 

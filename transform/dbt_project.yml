@@ -28,8 +28,11 @@ vars:
   # Site industriel : une maille dont le centre est à moins de N km d'un établissement du
   # registre IREP, et vue chaude au moins M jours différents (un feu isolé près d'une usine
   # reste compté). 2 km couvrent l'étendue d'une grande usine et l'imprécision du pixel.
+  # M = 2 (audit de décembre 2026) : avec 3, la zone des hauts-fourneaux de Dunkerque, vue
+  # chaude 2 jours sur les 10 premiers, devenait le premier « épisode de feu » de France.
+  # Vérifié sur la base de production : le passage à 2 n'écarte aucun autre feu.
   site_industriel_distance_km: 2
-  site_industriel_min_jours: 3
+  site_industriel_min_jours: 2
   # Saison estivale des feux, la seule où « commence-t-elle plus tôt ? » a un sens : en France,
   # les feux ont lieu toute l'année (écobuage de fin d'hiver, incendies d'été). On mesure
   # donc le début de saison à l'intérieur de cette fenêtre (mois inclus).

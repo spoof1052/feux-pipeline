@@ -29,7 +29,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 from feux_pipeline import storage
-from feux_pipeline.config import ConfigError, load_settings
+from feux_pipeline.config import ConfigError, load_settings, masquer_secrets
 
 log = logging.getLogger("feux_pipeline.observabilite")
 
@@ -77,7 +77,10 @@ def enregistrer_etape(
                 debut,
                 fin,
                 statut,
-                json.dumps(details, ensure_ascii=False, default=str) if details else None,
+                # Les détails sont publiés (page Santé, release) : aucun secret ne doit y passer.
+                masquer_secrets(json.dumps(details, ensure_ascii=False, default=str))
+                if details
+                else None,
             ],
         )
     finally:
@@ -146,7 +149,7 @@ def enregistrer_resultats_dbt(db_path: Path, run_id: str, run_results: dict) -> 
             str(r.get("status")).lower(),
             r.get("failures"),
             r.get("execution_time"),
-            (r.get("message") or "")[:500] or None,
+            masquer_secrets(r.get("message") or "")[:500] or None,
         ]
     con = storage.connect(db_path)
     try:
@@ -218,12 +221,13 @@ def rapport(db_path: Path, run_id: str | None = None) -> str:
             """,
             [run_id],
         ).fetchall()
-        donnees = con.execute(
+        donnees = storage.scalaire(
+            con,
             """
             select max(strptime(acq_date || lpad(acq_time, 4, '0'), '%Y-%m-%d%H%M'))
             from raw.firms_detections
-            """
-        ).fetchone()[0]
+            """,
+        )
     finally:
         con.close()
 
@@ -277,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
         texte = "## Pipeline quotidien\n\nAucune base : le pipeline n'a pas démarré.\n"
     else:
         texte = rapport(settings.duckdb_path, args.run_id)
+    texte = masquer_secrets(texte)  # le rapport est affiché sur GitHub et dans l'issue
     if args.sortie:
         args.sortie.write_text(texte, encoding="utf-8")
     else:

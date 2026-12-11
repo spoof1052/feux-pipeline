@@ -45,8 +45,9 @@ Le défi était donc double : construire une chaîne qui tourne seule chaque jou
 
 ## Ce que ça a changé
 
-- **Le classement des régions s'est inversé.** Sans le filtre industriel, Provence-Alpes-Côte d'Azur arrivait en tête avec 63 mailles-jours, presque toutes dues à la zone industrielle de Fos. Une fois les 143 détections industrielles écartées (64 % des détections en France), elle tombe à 7, derrière l'Occitanie (30) et les Hauts-de-France (8).
-- Sur les dix premiers jours de décembre 2026, il reste **77 feux probables**, soit 56 mailles-jours en 35 épisodes, dans 18 départements.
+- **Le classement des régions s'est inversé.** Sans le filtre industriel, Provence-Alpes-Côte d'Azur arrivait en tête avec 63 mailles-jours, presque toutes dues à la zone industrielle de Fos. Une fois les 143 détections industrielles écartées (64 % des détections en France), elle tombe à 7, derrière l'Occitanie (30).
+- **Un audit a trouvé une aciérie en tête des « feux ».** Le premier épisode de la carte était la zone des hauts-fourneaux de Dunkerque, vue chaude 2 jours seulement, sous le seuil de 3 jours de la règle industrielle. Seuil passé à 2 jours après avoir vérifié sur la base que rien d'autre n'était écarté : 11 détections de plus écartées, les Hauts-de-France passent de 8 à 1 maille-jour.
+- Sur les dix premiers jours de décembre 2026, il reste **66 feux probables**, soit 49 mailles-jours en 32 épisodes, dans 18 départements.
 - Le pipeline tourne seul chaque matin. Le site public dit lui-même quand il a été mis à jour, et ce qu'il ne sait pas encore : la tendance de la saison demande plusieurs étés de données.
 
 ## Ce que j'en retiens

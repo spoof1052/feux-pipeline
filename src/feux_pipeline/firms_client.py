@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Protocol
 
 import httpx
 
@@ -68,6 +69,14 @@ def check_body(text: str) -> str:
     if "invalid" in first_line or "map_key" in first_line:
         raise FirmsError(f"Réponse FIRMS refusée : {first_line[:200]}")
     raise FirmsRetryableError(f"Réponse inattendue : {first_line[:200]!r}")
+
+
+class SourceFirms(Protocol):
+    """Ce dont l'ingestion a besoin : un vrai client FIRMS, ou un faux dans les tests."""
+
+    requests_made: int
+
+    def fetch_csv(self, source: str, bbox: str, start: date, day_range: int) -> str: ...
 
 
 class FirmsClient:

@@ -125,7 +125,7 @@ uv run feux-rapport          # résumé de la dernière exécution
 
 Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeline.orchestration`, puis ouvrir http://127.0.0.1:3000.
 
-Tests et lint : `uv run pytest` et `uv run ruff check .`. Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
+Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
 
 Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages.
 
@@ -137,10 +137,11 @@ Ces chiffres sont mesurés sur les 10 premiers jours de données (du 1er au 10 d
 |---|---|
 | Détections reçues dans l'emprise | 335 |
 | Détections situées en France | 222 |
-| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 143, soit 64 % |
+| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 154, soit 69 % (143 autour de Fos et de l'étang de Berre, 11 dans la zone portuaire de Dunkerque) |
 | Écartées pour confiance faible | 2 |
-| Feux probables | 77, soit 56 mailles-jours en 35 épisodes, dans 18 départements |
-| Classement des régions (mailles-jours) | Occitanie 30, Hauts-de-France 8, Provence-Alpes-Côte d'Azur 7, Corse 5 |
+| Feux probables | 66, soit 49 mailles-jours en 32 épisodes, dans 18 départements |
+| Classement des régions (mailles-jours) | Occitanie 30, Provence-Alpes-Côte d'Azur 7, Corse 5, Nouvelle-Aquitaine 3 |
+| Effet de l'audit (règle industrielle à 2 jours au lieu de 3) | Dunkerque n'est plus le 1er « épisode de feu » ; les Hauts-de-France passent de 8 à 1 maille-jour ([rapport d'audit](docs/audit/audit.md)) |
 | Effet du filtre industriel sur Provence-Alpes-Côte d'Azur | de 63 à 7 mailles-jours (zone de Fos-sur-Mer et de l'étang de Berre) |
 | 1er lancement de l'ingestion, puis 2e (incrémental) | 8 requêtes, 335 lignes, 12,2 s, puis 3 requêtes, 39 lignes dont 0 nouvelle, 5,1 s |
 | Durée du job quotidien sur GitHub Actions | 31 à 55 s, plus 12 à 18 s de mise en ligne |
@@ -215,7 +216,7 @@ uv run feux-rapport          # summary of the last run
 
 Or run everything from the Dagster UI: `uv run dagster dev -m feux_pipeline.orchestration`, then open http://127.0.0.1:3000.
 
-Tests and lint: `uv run pytest` and `uv run ruff check .`. dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
+Tests, lint and types: `uv run pytest`, `uv run ruff check .` and `uv run mypy` (or run `uv run pre-commit install` once to check before every commit). dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
 
 To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source.
 
@@ -227,10 +228,11 @@ These figures are measured on the first 10 days of data (1–10 December 2026), 
 |---|---|
 | Detections received in the bounding box | 335 |
 | Detections located in France | 222 |
-| Excluded as industrial sites (IREP register, 9,526 facilities) | 143, i.e. 64 % |
+| Excluded as industrial sites (IREP register, 9,526 facilities) | 154, i.e. 69 % (143 around Fos / Étang de Berre, 11 in the Dunkirk port area) |
 | Excluded for low confidence | 2 |
-| Probable fires | 77, i.e. 56 cell-days in 35 episodes, in 18 departments |
-| Region ranking (cell-days) | Occitanie 30, Hauts-de-France 8, Provence-Alpes-Côte d'Azur 7, Corsica 5 |
+| Probable fires | 66, i.e. 49 cell-days in 32 episodes, in 18 departments |
+| Region ranking (cell-days) | Occitanie 30, Provence-Alpes-Côte d'Azur 7, Corsica 5, Nouvelle-Aquitaine 3 |
+| Effect of the audit (industrial rule at 2 days instead of 3) | Dunkirk is no longer the #1 "fire episode"; Hauts-de-France drops from 8 to 1 cell-day ([audit report, FR](docs/audit/audit.md)) |
 | Effect of the industrial filter on Provence-Alpes-Côte d'Azur | from 63 to 7 cell-days (Fos-sur-Mer / Étang de Berre industrial area) |
 | First ingestion run, then second (incremental) | 8 requests, 335 rows, 12.2 s, then 3 requests, 39 rows with 0 new, 5.1 s |
 | Daily GitHub Actions job | 31 to 55 s, plus 12 to 18 s to deploy |

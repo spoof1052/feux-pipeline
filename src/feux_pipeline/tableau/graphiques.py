@@ -161,9 +161,12 @@ def debut_saison(annees: list[int], jours: list[int], region: str) -> go.Figure:
 
 
 def carte_chaleur(
-    colonnes: list[str], lignes: list[str], z: list[list[float]], libelle: str
+    colonnes: list[str], lignes: list[str], z: list[list[float | None]], libelle: str
 ) -> go.Figure:
-    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois."""
+    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois.
+
+    Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
+    """
     fig = go.Figure(
         go.Heatmap(
             x=colonnes,
@@ -205,7 +208,9 @@ PEINTURE_NUIT = {
 }
 
 
-def style_ign(couche: str, format_image: str, peinture: dict[str, Any] | None = None):
+def style_ign(
+    couche: str, format_image: str, peinture: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Style MapLibre minimal : un fond bleu nuit et une couche de tuiles raster IGN."""
     return {
         "version": 8,
@@ -445,7 +450,9 @@ def carte_points(
     return fig
 
 
-def series_capteurs(jours: list[date], series: dict[str, list[float]], libelle: str) -> go.Figure:
+def series_capteurs(
+    jours: list[date], series: dict[str, list[float | None]], libelle: str
+) -> go.Figure:
     """Une ligne par capteur, nommée au bout de la ligne et dans la légende.
 
     3 capteurs au plus : les 3 premières couleurs des épisodes, vérifiées pour les

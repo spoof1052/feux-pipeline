@@ -1,0 +1,19 @@
+# Mises à jour proposées chaque semaine en pull request : la CI les teste avant fusion.
+# Les actions sont épinglées par empreinte (SHA) ; Dependabot met à jour l'empreinte et le
+# commentaire de version ensemble.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dependances:
+        patterns: ["*"]

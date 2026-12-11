@@ -11,8 +11,12 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
+
+if TYPE_CHECKING:
+    from dbt.cli.main import dbtRunnerResult
 
 # Chemin relatif à la racine du dépôt, comme DUCKDB_PATH : on lance tout depuis la racine.
 DEFAULT_PROJECT_DIR = "transform"
@@ -32,7 +36,7 @@ def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
     return args
 
 
-def invoke(argv: list[str]):
+def invoke(argv: list[str]) -> dbtRunnerResult:
     """Lance une commande dbt dans ce processus et renvoie son résultat (dbtRunnerResult)."""
     load_dotenv(override=False)
     # Pas de statistiques d'usage envoyées à dbt Labs.

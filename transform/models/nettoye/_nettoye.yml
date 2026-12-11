@@ -218,7 +218,7 @@ models:
       - name: est_persistant_statistique
         description: Vrai si la maille dépasse les deux seuils (jours distincts et étendue).
       - name: est_site_industriel
-        description: Vrai si la maille est proche d'un établissement IREP dont les environs ont été vus chauds au moins 3 jours.
+        description: Vrai si la maille est proche d'un établissement IREP dont les environs ont été vus chauds au moins 2 jours (variable site_industriel_min_jours).
       - name: est_site_persistant
         description: Vrai si l'une des deux règles (statistique ou registre) s'applique.
         data_tests: [not_null]
@@ -270,6 +270,10 @@ unit_tests:
           - {maille_id: acierie_a, date_acquisition: '2026-12-01', latitude: 43.44, longitude: 4.88, code_departement: '13'}
           - {maille_id: acierie_a, date_acquisition: '2026-12-02', latitude: 43.44, longitude: 4.88, code_departement: '13'}
           - {maille_id: acierie_b, date_acquisition: '2026-12-03', latitude: 43.45, longitude: 4.89, code_departement: '13'}
+          # Zone portuaire (cas de Dunkerque) : chaude 2 jours, à 3 jours d'écart, près d'un
+          # haut-fourneau. Deux jours suffisent à reconnaître le site.
+          - {maille_id: port, date_acquisition: '2026-12-04', latitude: 51.04, longitude: 2.30, code_departement: '59'}
+          - {maille_id: port, date_acquisition: '2026-12-07', latitude: 51.04, longitude: 2.30, code_departement: '59'}
           # Feu isolé (un seul jour) près d'un entrepôt sans autre activité : reste un feu.
           - {maille_id: broussaille, date_acquisition: '2026-12-02', latitude: 45.0, longitude: 1.0, code_departement: '87'}
       - input: ref('stg_ref__sites_industriels')
@@ -277,6 +281,7 @@ unit_tests:
           - {site_id: '1', nom: Aciérie, latitude: 43.449, longitude: 4.885}
           - {site_id: '2', nom: Lointaine, latitude: 48.0, longitude: 2.0}
           - {site_id: '3', nom: Entrepôt, latitude: 45.005, longitude: 1.005}
+          - {site_id: '4', nom: Haut-fourneau, latitude: 51.03, longitude: 2.31}
     expect:
       rows:
         - {maille_id: usine, nb_jours_distincts: 4, etendue_jours: 45, est_site_industriel: false, est_site_persistant: true}
@@ -284,4 +289,5 @@ unit_tests:
         - {maille_id: champ, nb_jours_distincts: 2, etendue_jours: 92, est_site_industriel: false, est_site_persistant: false}
         - {maille_id: acierie_a, nb_jours_distincts: 2, etendue_jours: 1, est_site_industriel: true, est_site_persistant: true}
         - {maille_id: acierie_b, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: true, est_site_persistant: true}
+        - {maille_id: port, nb_jours_distincts: 2, etendue_jours: 3, est_site_industriel: true, est_site_persistant: true}
         - {maille_id: broussaille, nb_jours_distincts: 1, etendue_jours: 0, est_site_industriel: false, est_site_persistant: false}
