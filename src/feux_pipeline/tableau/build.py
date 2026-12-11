@@ -8,9 +8,12 @@ externe, aucun traceur, aucun cookie).
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from datetime import date, datetime
@@ -64,6 +67,54 @@ def date_fr(valeur: date | datetime | str | None) -> str:
     return f"{jour} {MOIS[valeur.month - 1]} {valeur.year}"
 
 
+# --- Politique de sécurité du contenu (CSP) -----------------------------------------------
+# GitHub Pages ne permet pas d'envoyer d'en-têtes HTTP : la politique est posée dans une
+# balise <meta>. Chaque script écrit dans la page (figures Plotly, étiquettes de la carte)
+# est autorisé par son empreinte SHA-256, calculée après génération : un script injecté,
+# dont l'empreinte n'est pas dans la liste, ne s'exécuterait pas.
+HOTE_TUILES = "https://data.geopf.fr"  # fonds de carte de l'IGN, seule ressource externe
+SCRIPT_EN_LIGNE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL)
+BALISE_CSP = "<!-- csp -->"
+
+
+def empreintes_scripts(html: str) -> list[str]:
+    """Empreintes CSP (« 'sha256-...' ») des scripts écrits dans la page, sans doublon."""
+    vues: dict[str, None] = {}
+    for contenu in SCRIPT_EN_LIGNE.findall(html):
+        brut = hashlib.sha256(contenu.encode("utf-8")).digest()
+        vues[f"'sha256-{base64.b64encode(brut).decode()}'"] = None
+    return list(vues)
+
+
+def politique_csp(html: str) -> str:
+    """Politique de la page : tout est interdit, sauf ce dont le site a besoin."""
+    directives = {
+        "default-src": ["'none'"],
+        "script-src": ["'self'", *empreintes_scripts(html)],
+        # Plotly pose des styles calculés sur ses éléments (attributs style) : impossible
+        # de les lister par empreinte. Un style ne peut pas exécuter de code.
+        "style-src": ["'self'", "'unsafe-inline'"],
+        "img-src": ["'self'", "data:", "blob:", HOTE_TUILES],
+        "connect-src": ["'self'", HOTE_TUILES],
+        "font-src": ["'self'", "data:"],
+        # MapLibre (la carte des feux) découpe son travail dans un « worker » créé en mémoire.
+        "worker-src": ["blob:"],
+        "child-src": ["blob:"],
+        "base-uri": ["'none'"],
+        "form-action": ["'none'"],
+        "object-src": ["'none'"],
+    }
+    return "; ".join(f"{nom} {' '.join(valeurs)}" for nom, valeurs in directives.items())
+
+
+def securiser(html: str) -> str:
+    """Remplace le repère du gabarit par la balise CSP propre à cette page."""
+    if html.count(BALISE_CSP) != 1:
+        raise ValueError("Le gabarit doit contenir le repère CSP une seule fois.")
+    balise = f'<meta http-equiv="Content-Security-Policy" content="{politique_csp(html)}">'
+    return html.replace(BALISE_CSP, balise)
+
+
 def environnement() -> Environment:
     env = Environment(
         loader=PackageLoader("feux_pipeline.tableau", "templates"),
@@ -103,7 +154,9 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         ecrites = []
         for page in PAGES:
             contexte = page.contexte(pub)
-            html = env.get_template(page.gabarit).render({**commun, **contexte, "page": page})
+            html = securiser(
+                env.get_template(page.gabarit).render({**commun, **contexte, "page": page})
+            )
             (tmp / page.fichier).write_text(html, encoding="utf-8")
             ecrites.append(sortie / page.fichier)
             log.info("Page %s générée (%d Ko)", page.fichier, len(html.encode()) // 1024)
