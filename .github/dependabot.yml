@@ -14,6 +14,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # dbt Core 1.12 dépend de dbt-core-experimental-parser, publié seulement en sources :
+      # il télécharge un binaire pendant sa construction, hors du verrou uv.lock (empreinte
+      # non vérifiée), et a échoué sous Windows. Voir JOURNAL.md (2026-12-10). À revoir
+      # quand ce paquet publiera des wheels.
+      - dependency-name: dbt-core
+        versions: [">=1.12"]
     groups:
       dependances:
         patterns: ["*"]
