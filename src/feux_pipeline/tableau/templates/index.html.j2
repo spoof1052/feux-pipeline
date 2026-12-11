@@ -5,28 +5,36 @@
   <div class="tuiles">
     <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
     <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">mailles-jours en feu <small>(mailles de ~1 km² touchées, cumulées sur les jours)</small></span></div>
-    <div class="tuile"><span class="valeur">{{ nb_departements_touches }}</span><span class="libelle">départements touchés sur {{ nb_departements }}</span></div>
+    <div class="tuile"><span class="valeur">{{ nb_departements_recents }}</span><span class="libelle">départements sur {{ nb_departements }} avec un feu probable ces {{ jours_recents }} derniers jours</span></div>
     <div class="tuile"><span class="valeur">{{ periode.nb_jours | nombre }}</span><span class="libelle">jours observés</span></div>
   </div>
 </section>
 
 <section aria-labelledby="titre-carte">
   <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
-  <p class="aide">Mailles-jours en feu par département de métropole, sur toute la période. Les outre-mer sont hors de la zone interrogée.</p>
+  <p class="aide">Mailles-jours en feu par département de métropole, sur toute la période. Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase plus la carte. Les outre-mer sont hors de la zone interrogée.</p>
   <figure class="graphique">{{ carte | safe }}</figure>
+  {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
+  <p class="aide">
+    <strong>{{ premier_departement.nom_departement }}, en tête, brûle surtout en hiver :</strong>
+    {{ premier_departement.part_hors_ete }} % de ses mailles-jours en feu tombent hors de la saison
+    estivale (juin à octobre). Ce sont surtout des écobuages, brûlages pastoraux autorisés, et non
+    des incendies de forêt. Les satellites voient tous les feux, sans distinguer leur cause.
+  </p>
+  {% endif %}
 </section>
 
 <section aria-labelledby="titre-serie">
-  {% if mois_serie %}
-  <h2 id="titre-serie">Mois après mois</h2>
-  <p class="aide">Mailles-jours en feu en France chaque mois, une ligne par instrument : MODIS (pixels de 1 km, depuis 2000) et VIIRS (375 m, depuis 2012). VIIRS voit des feux plus petits ; additionner les deux ferait croire à une hausse en 2012.</p>
+  {% if annees_serie %}
+  <h2 id="titre-serie">Année après année</h2>
+  <p class="aide">Mailles-jours en feu en France chaque année, une ligne par instrument : MODIS (pixels de 1 km, depuis 2000) et VIIRS (375 m, depuis 2012). VIIRS voit des feux plus petits ; additionner les deux ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes (voir les dates en haut de page).</p>
   <figure class="graphique">{{ serie | safe }}</figure>
   <details>
     <summary>Voir les données</summary>
     <table>
-      <thead><tr><th scope="col">Mois</th>{% for i in mois_serie[0].keys() if i != "mois" %}<th scope="col" class="nombre">{{ i }}</th>{% endfor %}</tr></thead>
+      <thead><tr><th scope="col">Année</th>{% for i in annees_serie[0].keys() if i != "annee" %}<th scope="col" class="nombre">{{ i }}</th>{% endfor %}</tr></thead>
       <tbody>
-        {% for m in mois_serie %}<tr><td>{{ m.mois | date_fr }}</td>{% for i, v in m.items() if i != "mois" %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}
+        {% for a in annees_serie %}<tr><td>{{ a.annee }}</td>{% for i, v in a.items() if i != "annee" %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}
       </tbody>
     </table>
   </details>
@@ -51,7 +59,8 @@
   <ul class="questions">
     <li><a href="regions.html">Quelles régions brûlent le plus ?</a> Classement en volume et rapporté à la surface.</li>
     <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Début de la saison estivale, année après année, depuis 2001.</li>
-    <li><a href="methode.html">Quelle part des feux déclarés est détectée ?</a> Demande le croisement avec la base BDIFF, prévu dans une étape suivante.</li>
+    <li><a href="detection.html">Les satellites voient-ils les feux de forêt déclarés ?</a>{% if bdiff %} {{ bdiff.taux | nombre(1) }} % des feux déclarés aux pompiers depuis {{ bdiff.premiere_annee }}, mais {{ bdiff.part_surface | nombre(1) }} % de la surface brûlée : les petits feux leur échappent, pas les grands.{% else %} Croisement avec la base BDIFF des feux déclarés aux pompiers.{% endif %}</li>
+    <li><a href="carte.html">Où brûle-t-il en ce moment ?</a> Chaque détection des 30 derniers jours, à la précision du satellite.</li>
   </ul>
 </section>
 {% endblock %}

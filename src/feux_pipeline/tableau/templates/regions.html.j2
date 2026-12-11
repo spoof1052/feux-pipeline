@@ -2,7 +2,7 @@
 {% block contenu %}
 <h2>Quelles régions brûlent le plus ?</h2>
 <p class="aide">
-  Sur {{ periode.nb_jours }} jours de données. Deux classements, car ils ne racontent pas la même chose :
+  Sur {{ periode.nb_jours | nombre }} jours de données, du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}. Deux classements, car ils ne racontent pas la même chose :
   le volume favorise les grandes régions, la densité (rapportée à 10 000 km²) les compare à surface égale.
 </p>
 
@@ -22,7 +22,7 @@
   <table>
     <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th></tr></thead>
     <tbody>
-      {% for r in regions %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.mailles | nombre }}</td><td class="nombre">{{ r.detections | nombre }}</td><td class="nombre">{{ r.densite | nombre(2) }}</td></tr>{% endfor %}
+      {% for r in regions %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.mailles | nombre }}</td><td class="nombre">{{ r.detections | nombre }}</td><td class="nombre">{{ r.densite | nombre }}</td></tr>{% endfor %}
     </tbody>
   </table>
 </details>
@@ -30,9 +30,9 @@
 <section aria-labelledby="titre-departements">
   <h3 id="titre-departements">Les 15 départements les plus touchés</h3>
   <table>
-    <thead><tr><th scope="col">Département</th><th scope="col">Région</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th><th scope="col" class="nombre">Puissance max. (MW)</th></tr></thead>
+    <thead><tr><th scope="col">Département</th><th scope="col">Région</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th><th scope="col" class="nombre">Part en été (juin-oct.)</th><th scope="col" class="nombre">Puissance max. (MW)</th></tr></thead>
     <tbody>
-      {% for d in top_departements %}<tr><td>{{ d.nom_departement }} ({{ d.code_departement }})</td><td>{{ d.nom_region }}</td><td class="nombre">{{ d.mailles | nombre }}</td><td class="nombre">{{ d.detections | nombre }}</td><td class="nombre">{{ d.densite | nombre(2) }}</td><td class="nombre">{{ d.frp_max_mw | nombre(1) }}</td></tr>{% endfor %}
+      {% for d in top_departements %}<tr><td>{{ d.nom_departement }} ({{ d.code_departement }})</td><td>{{ d.nom_region }}</td><td class="nombre">{{ d.mailles | nombre }}</td><td class="nombre">{{ d.detections | nombre }}</td><td class="nombre">{{ d.densite | nombre }}</td><td class="nombre">{{ d.part_ete | nombre }} %</td><td class="nombre">{{ d.frp_max_mw | nombre(1) }}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
@@ -40,7 +40,9 @@
 <aside class="limite">
   <strong>À lire avec prudence.</strong> Les mailles-jours comptent tous les feux vus, pas seulement les
   incendies de forêt : brûlages agricoles et écobuage pèsent beaucoup dans le sud-ouest et dans les
-  régions de grandes cultures. Les détections proches d'un site industriel sont écartées, ce qui peut
+  régions de grandes cultures. La colonne « Part en été » aide à les distinguer : un département qui
+  brûle surtout hors de juin à octobre, comme les Pyrénées-Atlantiques, le doit surtout aux écobuages
+  d'hiver. Pour les seuls incendies de forêt, voir <a href="detection.html">les feux déclarés</a>. Les détections proches d'un site industriel sont écartées, ce qui peut
   aussi retirer quelques vrais feux.
 </aside>
 {% endblock %}

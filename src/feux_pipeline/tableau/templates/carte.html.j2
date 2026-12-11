@@ -24,7 +24,7 @@
   (function () {
     var etiquettes = {{ etiquettes | tojson }};
     var graphique = document.getElementById("carte-points");
-    if (!graphique || !etiquettes.length) return;
+    if (!graphique) return;
     var calque = document.createElement("div");
     calque.className = "etiquettes-carte";
     calque.setAttribute("aria-hidden", "true"); // le tableau sous la carte donne les mêmes noms
@@ -43,18 +43,26 @@
       if (calque.parentNode !== cadre) cadre.appendChild(calque);
       // Du plus grand au plus petit épisode : un nom qui en chevaucherait un autre déjà posé
       // descend d'une ligne, jusqu'à trouver une place libre.
-      var poses = [];
+      // Du plus grand au plus petit épisode : chaque nom essaie quatre places autour de son
+      // point (à droite puis à gauche, au-dessus puis en dessous) et prend la première libre,
+      // sans sortir du cadre. Faute de place, il descend d'une ligne à la fois.
+      var poses = [], largeur = cadre.clientWidth;
+      function libre(x, y, l, h) {
+        return !poses.some(function (r) {
+          return x < r.x + r.l && r.x < x + l && y < r.y + r.h && r.y < y + h;
+        });
+      }
       etiquettes.forEach(function (e, i) {
         var p = carte.project([e.lon, e.lat]);
         var l = divs[i].offsetWidth, h = divs[i].offsetHeight;
-        var x = p.x + 10, y = p.y - 28;
-        for (var essai = 0; essai < 8; essai++) {
-          var gene = poses.some(function (r) {
-            return x < r.x + r.l && r.x < x + l && y < r.y + r.h && r.y < y + h;
-          });
-          if (!gene) break;
-          y += h + 2;
-        }
+        var places = [
+          [p.x + 10, p.y - h - 6], [p.x - 10 - l, p.y - h - 6],
+          [p.x + 10, p.y + 6], [p.x - 10 - l, p.y + 6]
+        ].filter(function (c) { return c[0] >= 4 && c[0] + l <= largeur - 4; });
+        if (!places.length) places = [[Math.max(4, Math.min(p.x - l / 2, largeur - l - 4)), p.y - h - 6]];
+        var choix = places.find(function (c) { return libre(c[0], c[1], l, h); });
+        var x = (choix || places[0])[0], y = (choix || places[0])[1];
+        for (var essai = 0; !choix && essai < 8 && !libre(x, y, l, h); essai++) y += h + 2;
         poses.push({ x: x, y: y, l: l, h: h });
         divs[i].style.transform = "translate(" + x + "px," + y + "px)";
       });
@@ -63,6 +71,13 @@
         carte.on("resize", placer);
         carte._etiquettesBranchees = true;
       }
+    }
+    // Sur un écran étroit, la légende passe sous la carte au lieu de la recouvrir.
+    if (window.matchMedia("(max-width: 600px)").matches) {
+      Plotly.relayout(graphique, {
+        "legend.orientation": "h", "legend.x": 0, "legend.xanchor": "left",
+        "legend.y": 0, "legend.yanchor": "top", "margin.b": 110, "height": 620
+      });
     }
     graphique.on("plotly_afterplot", placer);
     window.addEventListener("load", placer);

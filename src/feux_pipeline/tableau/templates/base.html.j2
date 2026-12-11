@@ -43,8 +43,8 @@
         Une détection satellite n'est pas un incendie confirmé : voir <a href="methode.html">Méthode et limites</a>.
       </p>
       <p>
-        Données publiées téléchargeables : <a href="donnees/manifest.json">manifeste</a>
-        {% for t in manifeste.lignes %} · <a href="donnees/{{ t }}.parquet">{{ t }}</a>{% endfor %}
+        Données publiées téléchargeables (format Parquet, détail dans le <a href="donnees/manifest.json">manifeste</a>) :
+        {% for t in manifeste.lignes %}{% if not loop.first %} · {% endif %}<a href="donnees/{{ t }}.parquet" title="{{ t }}">{{ libelles_tables.get(t, t) }}</a>{% endfor %}
         {% if depot %} · <a href="{{ depot }}">code source</a>{% endif %}
       </p>
       <p>Nous remercions le système FIRMS (Fire Information for Resource Management System) de la NASA, qui fait partie de l'ESDIS, pour l'usage de ses données.</p>
@@ -57,6 +57,11 @@
     window.addEventListener("load", function () {
       document.querySelectorAll(".js-plotly-plot").forEach(function (g) { Plotly.Plots.resize(g); });
     });
+    // Sur mobile, le menu défile à l'horizontale : on y amène la page courante.
+    var courante = document.querySelector("nav [aria-current]");
+    if (courante && courante.parentNode.parentNode.scrollWidth > courante.parentNode.parentNode.clientWidth) {
+      courante.parentNode.parentNode.scrollLeft = courante.offsetLeft - 16;
+    }
   </script>
 </body>
 </html>

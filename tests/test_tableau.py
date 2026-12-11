@@ -404,6 +404,8 @@ def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
     assert ctx["saisons_completes"] == [2023, 2024, 2025]
     assert [f["region"] for f in ctx["figures"]] == ["Provence-Alpes-Côte d'Azur"]
     assert ctx["pentes"] == []  # 3 saisons : trop peu pour une pente
+    assert ctx["points_pentes"] is None
+    assert "Tendance" not in ctx["figures"][0]["html"]
 
 
 def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
@@ -423,6 +425,8 @@ def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
             "pente": 0.0,
         }
     ]
+    assert "pentes-regions" in ctx["points_pentes"]
+    assert "Tendance VIIRS" in ctx["figures"][0]["html"]
 
 
 def test_pente_par_decennie():
@@ -480,8 +484,39 @@ def test_accueil_longue_periode_une_ligne_par_instrument(tmp_path: Path, monkeyp
     pub.fermer()
     assert ctx["jours"] == []
     # décembre 2026 : VIIRS voit 1 maille-jour (a et b, même maille, même jour), MODIS 1
-    assert ctx["mois_serie"] == [{"mois": date(2026, 12, 1), "MODIS": 1, "VIIRS": 1}]
-    assert "serie-mensuelle" in ctx["serie"]
+    assert ctx["annees_serie"] == [{"annee": 2026, "MODIS": 1, "VIIRS": 1}]
+    assert "serie-annuelle" in ctx["serie"]
+
+
+def test_accueil_chiffres_parlants(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.vue_ensemble(pub)
+    pub.fermer()
+    # départements touchés sur la fenêtre récente, pas sur tout l'historique
+    assert ctx["nb_departements_recents"] == 2
+    assert ctx["jours_recents"] == 4
+    # le département en tête et sa part hors saison estivale (feux de décembre : 100 %)
+    assert ctx["premier_departement"]["part_hors_ete"] == 100
+    # la réponse BDIFF est donnée sur l'accueil
+    assert ctx["bdiff"]["taux"] == round(100 * 23 / 55, 1)
+
+
+def test_bornes_classes_par_quantiles():
+    # un département très au-dessus des autres ne fait pas une classe à lui seul
+    valeurs = [0, 12, 230, 320, 540, 950, 1900, 13711, 400, 700]
+    bornes = graphiques.bornes_classes(valeurs)
+    assert bornes == sorted(bornes) and len(bornes) == 4
+    assert bornes[-1] < 13711
+    assert graphiques.bornes_classes([0, 0]) == []
+    assert graphiques._arrondi_lisible(1234) == 1200
+
+
+def test_graduations_en_dates_lisibles():
+    positions, textes = graphiques.graduations_jours(150, 250)
+    assert textes[0] == "1er juin" and positions[0] == 152
+    # plage courte : le 15 du mois aussi
+    _, textes = graphiques.graduations_jours(170, 200)
+    assert "15 juil." in textes
 
 
 def test_detection_des_feux_declares(publication: Path):
@@ -495,6 +530,21 @@ def test_detection_des_feux_declares(publication: Path):
     assert ctx["annees"][0]["taux_grands"] == 80.0
     assert ctx["grands_feux"][0]["surface_ha"] == 150.0
     assert ctx["barres_classes"]
+    assert ctx["courbe_annees"]
+
+
+def test_plus_grands_feux_sans_outre_mer(publication: Path):
+    # Un grand feu de La Réunion, hors de la zone interrogée, serait affiché « non vu ».
+    _remplacer(
+        publication,
+        "fct_incendies_declares",
+        "insert into t select * replace ('2025-974-1' as incendie_id, '974' as code_departement,"
+        " 999.0 as surface_ha, false as est_metropole, false as est_vu)"
+        " from t where numero = 40",
+    )
+    ctx = pages.detection(ouvrir(publication))
+    assert ctx["grands_feux"][0]["surface_ha"] == 150.0
+    assert all(f["code_departement"] != "974" for f in ctx["grands_feux"])
 
 
 def test_detection_sans_bdiff(publication: Path):

@@ -62,4 +62,31 @@ summary { cursor: pointer; color: var(--accent); }
 .carte-nuit .updatemenu-item-rect { fill: #161d33 !important; }
 .carte-nuit .updatemenu-button:hover .updatemenu-item-rect { fill: #2a3350 !important; }
 h2 { font-weight: 800; letter-spacing: -0.01em; }
-@media (max-width: 600px) { .deux-colonnes { grid-template-columns: 1fr; } .entete h1 { font-size: 1.3rem; } }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+h5 { font-size: 0.95rem; margin: 0.5rem 0 0.3rem; color: var(--texte-secondaire); font-weight: 600; }
+caption { caption-side: top; text-align: left; color: var(--texte-secondaire); font-size: 0.85rem; padding: 0.3rem 0; }
+/* Petits graphiques d'une même série (une région chacun) : trois par ligne sur grand écran. */
+.petits-multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.petits-multiples > * { min-width: 0; }
+@media (max-width: 600px) {
+  .deux-colonnes { grid-template-columns: 1fr; }
+  .entete h1 { font-size: 1.3rem; }
+  .surtitre { font-size: 0.75rem; }
+  /* Menu sur une seule ligne, qui défile au doigt, au lieu de quatre lignes empilées. */
+  nav ul { flex-wrap: nowrap; overflow-x: auto; gap: 1rem; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  nav ul::-webkit-scrollbar { display: none; }
+  nav li { flex: 0 0 auto; }
+  /* Tuiles en grille de 2 × 2. */
+  .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .tuile { padding: 0.7rem 0.8rem; }
+  .tuile .valeur { font-size: 1.5rem; }
+  .tuile .libelle { font-size: 0.85rem; line-height: 1.35; }
+  /* Un tableau trop large défile dans son cadre, la page ne déborde plus. */
+  table { display: block; overflow-x: auto; white-space: nowrap; font-size: 0.85rem; }
+  caption { white-space: normal; }
+  /* Barre d'outils Plotly inutile au doigt. */
+  .modebar-container { display: none !important; }
+  main { padding: 0.75rem 0.9rem 2rem; }
+  .conteneur { padding: 0 0.9rem; }
+  .etiquette-episode { font-size: 0.8rem; }
+}

@@ -487,3 +487,45 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 - Sensibilité, pour les feux de 10 ha et plus : 50,4 % vus à 0 km, 55,5 % à 2 km, 58,0 % à 5 km. Fenêtre de dates : 52,9 % (0 / +1 jour), 55,5 % (−1 / +3), 56,8 % (−2 / +7). Le résultat ne dépend pas d'un réglage fin.
 - Taux de hasard : avec les dates décalées d'un an (même commune, même fenêtre), 1,8 % des feux seraient « vus » (3 % des feux de 10 ha et plus). Le 9,1 % mesuré n'est donc pas une coïncidence.
 - La base sauvegardée passe de 103 à 135 Mo compressée, à cause des contours des communes.
+
+## Corrections du site après l'audit (2026-12-11)
+
+**Contexte.** Avant l'étape suivante, j'ai audité le site sur ordinateur (1 366 px) et sur iPhone 13 (390 px), à partir de la base de production. J'ai corrigé tout ce qui ne demandait pas de nouvelle fonctionnalité. Les options plus lourdes (filtres de période, recherche par commune, alertes) attendent une décision.
+
+**Problème : la page débordait sur mobile.**
+- Symptôme : 4 pages sur 7 défilaient de côté (jusqu'à 656 px de large pour un écran de 390 px).
+- Cause : ce n'étaient pas les graphiques, mais les tableaux larges. Je l'ai trouvé en listant avec Playwright les éléments qui dépassent l'écran.
+- Résolution : sur petit écran, un tableau défile dans son cadre. Le menu tient sur une ligne qui défile au doigt, les tuiles passent en 2 × 2 et la barre d'outils Plotly est masquée. Plus aucune page ne déborde.
+
+**Décision : des classes de quantiles pour la carte d'accueil.**
+- Les Pyrénées-Atlantiques (13 711 mailles-jours, contre 537 pour le département médian) écrasaient l'échelle linéaire, et presque toute la France avait la même teinte.
+- J'ai d'abord essayé une échelle logarithmique. Elle ne suffisait pas, car la plupart des départements tiennent entre 200 et 2 000 et restaient dans la même teinte.
+- J'ai retenu 5 classes de quantiles, chacune avec à peu près autant de départements, et des bornes arrondies (moins de 300, 300 à 449, etc.). L'info-bulle donne toujours la valeur exacte.
+
+**Décision : dire pourquoi les Pyrénées-Atlantiques sont en tête.**
+- 98 % de leurs mailles-jours en feu tombent hors de juin à octobre : ce sont des écobuages d'hiver, pas des incendies de forêt.
+- L'accueil le dit sous la carte, en calculant la part à partir des données. La page régions ajoute une colonne « Part en été » aux 15 départements les plus touchés.
+
+**Autres corrections.**
+- Les chiffres :
+  - la tuile « 96 départements touchés sur 96 » est remplacée par les départements touchés ces 30 derniers jours ;
+  - l'accueil donne la réponse BDIFF (9,1 % des feux, 71 % de la surface brûlée) au lieu de « prévu dans une étape suivante ».
+- Les graphiques :
+  - la courbe mensuelle de l'accueil (300 points sur 26 ans) devient une courbe annuelle ;
+  - le taux de détection par année devient un graphique, dont la taille des points suit le nombre de feux. Un taux calculé sur peu de feux se voit tout de suite.
+- La page Saison passe de 6 100 à 4 400 px de haut sur ordinateur :
+  - les 13 petits graphiques partagent la même échelle et la même période ;
+  - l'axe affiche des dates (« 1er juil. ») au lieu de numéros de jour ;
+  - une droite de tendance en tirets est tracée à partir de 10 saisons ;
+  - le tableau des pentes devient un graphique à points, avec MODIS et VIIRS sur la même ligne pour chaque région.
+- Les feux d'outre-mer sont retirés du tableau des 15 plus grands feux déclarés. Le correctif précédent n'avait filtré que les taux.
+- Les textes de la page Méthode :
+  - elle décrit les 5 satellites et l'archive depuis 2000 ;
+  - elle ne parle plus du « début de la collecte » ;
+  - elle précise que son tableau compte les détections avant tri.
+- Divers :
+  - le pied de page affiche des noms lisibles au lieu des noms de tables ;
+  - sur la carte, les noms d'épisodes restent dans le cadre et la légende passe sous la carte sur mobile ;
+  - la page Santé dit ce que mesure la durée et depuis quand l'historique existe.
+
+**Faux positif de l'audit.** La ligne « ⏳ Incomplète » de la page Santé venait de ma reconstruction locale, qui n'avait pas le bon identifiant d'exécution. En production, l'exécution courante est bien reconnue.

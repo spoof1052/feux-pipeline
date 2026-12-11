@@ -49,22 +49,29 @@
   {% if pentes %}
   <p class="aide">
     Pente : tendance de la droite des moindres carrés, en jours par décennie, pour les séries
-    d'au moins {{ min_annees_pente }} saisons. Négative, la saison commence plus tôt. C'est une
+    d'au moins {{ min_annees_pente }} saisons. À gauche du zéro, la saison commence plus tôt. Quand
+    les deux points d'une région sont proches, MODIS et VIIRS disent la même chose. C'est une
     description, pas un test statistique : d'une année à l'autre, le début de saison varie
     beaucoup plus que cette pente.
   </p>
-  <table>
-    <thead><tr><th scope="col">Région</th><th scope="col">Instrument</th><th scope="col">Saisons</th><th scope="col" class="nombre">Jours par décennie</th></tr></thead>
-    <tbody>
-      {% for p in pentes %}<tr><td>{{ p.region }}</td><td>{{ p.instrument }}</td><td>{{ p.nb_saisons }} ({{ p.premiere }}-{{ p.derniere }})</td><td class="nombre">{{ "%+.1f" | format(p.pente) | replace(".", ",") }}</td></tr>{% endfor %}
-    </tbody>
-  </table>
+  <figure class="graphique">{{ points_pentes | safe }}</figure>
+  <details>
+    <summary>Voir les pentes en tableau</summary>
+    <table>
+      <thead><tr><th scope="col">Région</th><th scope="col">Instrument</th><th scope="col">Saisons</th><th scope="col" class="nombre">Jours par décennie</th></tr></thead>
+      <tbody>
+        {% for p in pentes %}<tr><td>{{ p.region }}</td><td>{{ p.instrument }}</td><td>{{ p.nb_saisons }} ({{ p.premiere }}-{{ p.derniere }})</td><td class="nombre">{{ "%+.1f" | format(p.pente) | replace(".", ",") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
   {% endif %}
   {% if figures %}
-  <div class="deux-colonnes">
+  <h4>Région par région</h4>
+  <p class="aide">Même échelle pour toutes les régions. Les tirets donnent la tendance de chaque instrument.</p>
+  <div class="petits-multiples">
     {% for f in figures %}
     <section>
-      <h4>{{ f.region }}</h4>
+      <h5>{{ f.region }}</h5>
       <figure class="graphique">{{ f.html | safe }}</figure>
     </section>
     {% endfor %}
