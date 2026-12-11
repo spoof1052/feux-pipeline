@@ -25,7 +25,7 @@ a { color: var(--accent); }
 .entete h1 { margin: 0.2rem 0 0.8rem; font-size: 2rem; font-weight: 800; letter-spacing: -0.01em; }
 .entete h1 a { color: var(--texte); text-decoration: none; }
 .surtitre { margin: 0; color: var(--texte-secondaire); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; font-size: 0.95rem; }
 nav a { display: inline-block; padding: 0.5rem 0; color: var(--texte-secondaire); text-decoration: none; border-bottom: 3px solid transparent; }
 nav a:hover { color: var(--texte); }
 nav a[aria-current="page"] { color: var(--texte); border-bottom-color: var(--orange); font-weight: 600; }

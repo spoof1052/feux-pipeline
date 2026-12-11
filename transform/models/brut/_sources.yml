@@ -134,7 +134,9 @@ sources:
             description: Horodatage (UTC) du chargement.
 
   - name: meta
-    description: Historique des exécutions d'ingestion, écrit par `feux-ingest`.
+    description: >
+      Historique des exécutions, écrit par le code Python : ingestion (`feux-ingest`), étapes
+      du pipeline et résultats des contrôles dbt (observabilité, étape 7).
     schema: meta
     tables:
       - name: ingestion_runs
@@ -160,3 +162,12 @@ sources:
         description: >
           Une ligne par fenêtre de dates demandée à l'API, par capteur, avec son statut.
           Sert à savoir quelles journées sont réellement couvertes par les données.
+      - name: pipeline_etapes
+        description: >
+          Une ligne par étape de chaque exécution (ingestion, référentiels, build, fraîcheur,
+          publication) : début, fin, statut (en cours, succes, avertissement, bloque, echec)
+          et détails en JSON. Écrite au début puis à la fin de chaque étape.
+      - name: resultats_dbt
+        description: >
+          Une ligne par nœud dbt (modèle, test, test unitaire) et par exécution, copiée de
+          run_results.json après chaque `dbt build`.

@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write # nécessaire pour mettre à jour la release « donnees »
+  issues: write # alerte : ouvrir ou fermer l'issue « alerte-pipeline »
 
 # Jamais deux exécutions en même temps : elles écraseraient la même sauvegarde.
 concurrency:
@@ -50,6 +51,7 @@ jobs:
           fi
 
       - name: Pipeline (Dagster) - ingestion, dbt, contrôles, publication
+        id: pipeline
         env:
           FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
         run: uv run dagster job execute -m feux_pipeline.orchestration -j pipeline_quotidien
@@ -91,19 +93,43 @@ jobs:
           path: data/publication/
           retention-days: 30
 
-      - name: Résumé de l'exécution
+      # Observabilité (étape 7) : le rapport de l'exécution, lu dans la base (étapes, durées,
+      # contrôles en alerte ou en échec), s'affiche sur la page du run dans GitHub Actions.
+      - name: Rapport de l'exécution
         if: always()
         run: |
-          {
-            echo "## Pipeline quotidien"
-            if [ -f data/publication/manifest.json ]; then
-              echo '```json'
-              cat data/publication/manifest.json
-              echo '```'
-            else
-              echo "Aucune publication (contrôle bloquant en échec ou étape précédente en erreur)."
+          if ! uv run feux-rapport --sortie rapport.md; then
+            printf '## Pipeline quotidien\n\nRapport indisponible : voir les journaux ci-dessus.\n' > rapport.md
+          fi
+          cat rapport.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Alerte : une issue « alerte-pipeline » est ouverte au premier échec (GitHub prévient
+      # par e-mail le propriétaire du dépôt), complétée à chaque nouvel échec, et fermée
+      # automatiquement dès qu'une exécution réussit. Aucun service tiers.
+      - name: Alerte (issue GitHub)
+        if: always()
+        env:
+          STATUT: ${{ job.status }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          LABEL=alerte-pipeline
+          gh label create "$LABEL" --color B60205 \
+            --description "Ouverte automatiquement quand le pipeline quotidien échoue" 2>/dev/null || true
+          OUVERTE=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ "$STATUT" = "success" ]; then
+            if [ -n "$OUVERTE" ]; then
+              gh issue close "$OUVERTE" --comment "Rétabli : l'exécution $LIEN a réussi et le site est à jour."
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # La mention déclenche une notification au propriétaire, même s'il ne suit pas les issues.
+          { echo "@$PROPRIETAIRE, l'exécution $LIEN a échoué. Le site de la veille reste en ligne."; echo; cat rapport.md; } > alerte.md
+          if [ -n "$OUVERTE" ]; then
+            gh issue comment "$OUVERTE" --body-file alerte.md
+          else
+            gh issue create --label "$LABEL" --title "Pipeline quotidien en échec" --body-file alerte.md
+          fi
 
   # Mise en ligne du tableau de bord, dans un job séparé : c'est le seul qui reçoit le droit
   # d'écrire sur GitHub Pages, et il ne démarre que si le pipeline a entièrement réussi.

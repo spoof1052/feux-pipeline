@@ -1,0 +1,129 @@
+version: 2
+
+models:
+  - name: obs_executions
+    description: >
+      Une ligne par exécution du pipeline : durée, statut déduit de ses étapes, nouvelles
+      détections, contrôles réussis / en alerte / en échec, âge des données.
+    columns:
+      - name: run_id
+        description: Identifiant de l'exécution (celui de Dagster, ou « cli-... »).
+        data_tests: [unique, not_null]
+      - name: debut
+        description: Début de la première étape (UTC).
+      - name: fin
+        description: Fin de la dernière étape terminée (UTC).
+      - name: duree_s
+        description: Durée totale en secondes.
+      - name: statut
+        description: publiee, bloquee (un contrôle a arrêté la publication), echec, incomplete.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [publiee, bloquee, echec, incomplete]
+      - name: avec_avertissement
+        description: Vrai si une étape s'est terminée avec un avertissement (ingestion partielle...).
+      - name: etapes_en_echec
+        description: Étapes en échec ou bloquées, dans l'ordre.
+      - name: erreur
+        description: Message d'erreur de l'étape en échec.
+      - name: nb_etapes
+        description: Nombre d'étapes enregistrées.
+      - name: nouvelles_detections
+        description: Détections réellement nouvelles chargées par l'ingestion.
+      - name: controles_reussis
+        description: Tests dbt réussis.
+      - name: controles_en_alerte
+        description: Tests dbt en alerte (non bloquants).
+      - name: controles_en_echec
+        description: Tests dbt en échec (bloquants).
+      - name: derniere_detection_utc
+        description: Heure d'acquisition de la détection la plus récente connue à la fin de l'ingestion.
+      - name: age_donnees_h
+        description: Âge de cette détection à la fin de l'ingestion, en heures.
+
+  - name: obs_capteurs_jour
+    description: Détections reçues par jour et par capteur, sur les jours interrogés.
+    data_tests:
+      - combinaison_unique:
+          arguments:
+            columns: [jour, produit_firms]
+    columns:
+      - name: jour
+        description: Jour d'acquisition (UTC).
+      - name: produit_firms
+        description: Produit FIRMS (capteur et satellite).
+      - name: nb_detections
+        description: Détections dans l'emprise, toutes confiances.
+      - name: nb_detections_fiables
+        description: Détections de confiance nominale ou haute.
+      - name: est_capteur_actif
+        description: Vrai si le capteur a été demandé lors de la dernière ingestion.
+
+  - name: obs_controles
+    description: >
+      Historique de chaque contrôle dbt : nombre d'exécutions, de réussites, d'alertes et
+      d'échecs, dernier statut.
+    columns:
+      - name: unique_id
+        description: Identifiant dbt du contrôle.
+        data_tests: [unique, not_null]
+      - name: nom
+        description: Nom court du contrôle.
+      - name: type_noeud
+        description: test (test de données) ou unit_test.
+      - name: nb_executions
+        description: Nombre d'exécutions enregistrées.
+      - name: nb_reussites
+        description: Exécutions réussies.
+      - name: nb_alertes
+        description: Exécutions en alerte.
+      - name: nb_echecs
+        description: Exécutions en échec ou en erreur.
+      - name: dernier_statut
+        description: Statut à la dernière exécution enregistrée.
+      - name: derniere_execution
+        description: Date de cette exécution.
+      - name: dernier_probleme_le
+        description: Dernière alerte ou dernier échec.
+      - name: duree_moyenne_s
+        description: Durée moyenne d'exécution en secondes.
+
+unit_tests:
+  - name: test_statut_des_executions
+    description: >
+      Le statut d'une exécution se déduit de ses étapes : une erreur l'emporte sur un
+      blocage, un blocage sur une publication ; sans publication ni erreur, l'exécution est
+      incomplète. L'âge des données se mesure à la fin de l'ingestion : quand elle échoue,
+      les données de la veille vieillissent (27,3 h ici).
+    model: obs_executions
+    given:
+      - input: source('meta', 'pipeline_etapes')
+        rows:
+          # Exécution normale.
+          - {run_id: ok, etape: ingestion, debut: '2026-12-10 05:17:00', fin: '2026-12-10 05:17:10', statut: succes, details: '{"lignes_nouvelles": 39}'}
+          - {run_id: ok, etape: build, debut: '2026-12-10 05:17:10', fin: '2026-12-10 05:17:40', statut: succes, details: null}
+          - {run_id: ok, etape: publication, debut: '2026-12-10 05:17:41', fin: '2026-12-10 05:17:43', statut: succes, details: null}
+          # Un test bloquant arrête la publication.
+          - {run_id: bloquee, etape: ingestion, debut: '2026-12-11 05:17:00', fin: '2026-12-11 05:17:10', statut: avertissement, details: '{"lignes_nouvelles": 0}'}
+          - {run_id: bloquee, etape: build, debut: '2026-12-11 05:17:10', fin: '2026-12-11 05:17:40', statut: bloque, details: '{"erreur": "Contrôles dbt en échec"}'}
+          # Erreur réseau.
+          - {run_id: panne, etape: ingestion, debut: '2026-12-12 05:17:00', fin: '2026-12-12 05:17:05', statut: echec, details: '{"erreur": "timeout"}'}
+          # Arrêtée net : l'étape est restée « en cours ».
+          - {run_id: coupee, etape: build, debut: '2026-12-13 05:17:00', fin: null, statut: en cours, details: null}
+      - input: source('meta', 'resultats_dbt')
+        rows:
+          - {run_id: ok, type_noeud: test, statut: pass}
+          - {run_id: ok, type_noeud: test, statut: warn}
+          - {run_id: ok, type_noeud: model, statut: success}
+          - {run_id: bloquee, type_noeud: test, statut: fail}
+      - input: ref('stg_firms__detections')
+        rows:
+          - {acquis_le_utc: '2026-12-10 01:00:00', ingere_le: '2026-12-10 05:17:05'}
+          - {acquis_le_utc: '2026-12-11 02:00:00', ingere_le: '2026-12-11 05:17:05'}
+    expect:
+      rows:
+        - {run_id: ok, statut: publiee, duree_s: 43.0, etapes_en_echec: null, erreur: null, nouvelles_detections: 39, controles_reussis: 1, controles_en_alerte: 1, controles_en_echec: 0, avec_avertissement: false, age_donnees_h: 4.3}
+        - {run_id: bloquee, statut: bloquee, duree_s: 40.0, etapes_en_echec: build, erreur: Contrôles dbt en échec, nouvelles_detections: 0, controles_reussis: 0, controles_en_alerte: 0, controles_en_echec: 1, avec_avertissement: true, age_donnees_h: 3.3}
+        - {run_id: panne, statut: echec, duree_s: 5.0, etapes_en_echec: ingestion, erreur: timeout, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: 27.3}
+        - {run_id: coupee, statut: incomplete, duree_s: null, etapes_en_echec: null, erreur: null, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: null}

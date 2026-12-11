@@ -9,7 +9,7 @@ from typing import Any
 
 import duckdb
 
-from feux_pipeline.publish import TABLES
+from feux_pipeline.publish import TABLES, TABLES_OBSERVABILITE
 
 
 class PublicationError(RuntimeError):
@@ -42,11 +42,12 @@ def ouvrir(dossier: Path) -> Publication:
     if not manifeste_path.exists():
         raise PublicationError(f"Pas de manifeste dans {dossier} : rien n'a été publié.")
     manifeste = json.loads(manifeste_path.read_text(encoding="utf-8"))
-    manquantes = [t for t in TABLES if not (dossier / f"{t}.parquet").exists()]
+    toutes = (*TABLES, *TABLES_OBSERVABILITE)
+    manquantes = [t for t in toutes if not (dossier / f"{t}.parquet").exists()]
     if manquantes:
         raise PublicationError(f"Tables absentes de la publication : {', '.join(manquantes)}")
     con = duckdb.connect()
-    for table in TABLES:
+    for table in toutes:
         chemin = (dossier / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"create view {table} as select * from read_parquet('{chemin}')")
     return Publication(dossier, manifeste, con)
