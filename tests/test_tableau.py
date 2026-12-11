@@ -183,6 +183,7 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             'Commune ' || i as nom_commune, date '2025-07-01' + cast(i as integer) as date_alerte,
             case when i <= 30 then 0.5 else 150.0 end as surface_ha,
             i <> 56 as commune_trouvee,
+            true as est_metropole,
             (i <= 3) or (i > 30 and i <= 50) as est_vu,
             case when (i <= 3) or (i > 30 and i <= 50) then 2 else 0 end as nb_detections,
             case when (i <= 3) or (i > 30 and i <= 50) then i % 3 - 1 end

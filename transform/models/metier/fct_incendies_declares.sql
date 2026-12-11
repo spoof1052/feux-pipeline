@@ -11,6 +11,9 @@ with incendies as (
     select
         i.*,
         c.code_commune is not null as commune_trouvee,
+        -- La zone interrogée chez FIRMS est la métropole (Corse comprise) : un feu d'outre-mer
+        -- ne peut pas être vu, il ne doit pas compter comme « manqué ».
+        length(i.code_departement) = 2 as est_metropole,
         c.geometrie_l93,
         c.longitude_min, c.longitude_max, c.latitude_min, c.latitude_max
     from {{ ref('stg_bdiff__incendies') }} as i
@@ -36,6 +39,7 @@ appariements as (
     from incendies as i
     join detections as d
         on i.commune_trouvee
+        and i.est_metropole
         and d.date_acquisition between i.date_alerte - {{ var('bdiff_jours_avant') }}
             and i.date_alerte + {{ var('bdiff_jours_apres') }}
         -- Préfiltre en degrés (0,03° > 2 km dans les deux sens en France), distance exacte ensuite.
@@ -81,6 +85,7 @@ select
     i.precision_surfaces,
     i.nature,
     i.commune_trouvee,
+    i.est_metropole,
     -- VIIRS n'existe que depuis le 20 janvier 2012 (archive Suomi NPP).
     i.date_alerte >= date '2012-01-20' as viirs_disponible,
     coalesce(p.nb_detections, 0) as nb_detections,

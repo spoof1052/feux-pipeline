@@ -1,6 +1,6 @@
 ---
 title: "Satellite-detected fires in France"
-summary: "An automated, free data pipeline on 26 years of NASA fire detections: incremental ingestion, DuckDB and dbt, a blocking quality gate, Dagster, a daily GitHub Actions run and a public dashboard."
+summary: "An automated, free data pipeline on 26 years of NASA fire detections: incremental ingestion, DuckDB and dbt, a blocking quality gate, Dagster, a daily GitHub Actions run, a comparison with fires declared to firefighters and a public dashboard."
 period: "December 2026"
 context: "Personal project"
 stack: ["Python", "DuckDB", "dbt", "Dagster", "GitHub Actions", "GitHub Pages", "Plotly", "pytest", "ruff"]
@@ -29,19 +29,21 @@ So the challenge was twofold: build a chain that runs on its own every day, with
 - **Incremental ingestion** in Python from the FIRMS API. It only requests missing days, plus the last day again for late data. Transient errors are retried, each window is loaded atomically, and duplicates are ignored thanks to a primary key.
 - **Storage and transformation** with DuckDB and dbt, in three layers (raw, cleaned, business). Each detection is matched to its department with spatial SQL. Doubtful detections are **flagged rather than deleted**: low confidence, persistent heat source, or industrial site found by cross-referencing the public IREP register (9,526 facilities).
 - **A robust measure**: cell-days, i.e. ~1 km grid cells on fire each day, instead of detection counts. Neighbouring cells in space and time are grouped into **fire episodes** with a recursive SQL query.
-- **A blocking quality gate**: 99 dbt data tests and 6 dbt unit tests. Tables are only exported after every check, and if a single one fails, yesterday's publication stays in place.
+- **A blocking quality gate**: 118 dbt data tests and 6 dbt unit tests. Tables are only exported after every check, and if a single one fails, yesterday's publication stays in place.
 - **Orchestration** with Dagster, where every dbt model becomes an asset and every test an asset check. The same job runs every morning on GitHub Actions, and the database is kept between runs as a GitHub release asset.
 - **A static dashboard** generated in Python (Jinja2, Plotly) and published on GitHub Pages. It includes a map of every detection at satellite-pixel precision and a "night" theme inspired by Nicolas Bouchaid's maps.
 - **A backfill of the whole archive**, from November 2000 to today, in 5-day windows, with a request budget that respects the API quota and resumes where the previous run stopped. NASA's validated archive then replaces the near-real-time data for the same days, and MODIS and VIIRS stay two separate series.
+- **Cross-checking with declared fires**: 52,811 forest fires declared to firefighters from 2006 to 2025 (BDIFF database), which only give the municipality. A declared fire counts as seen if a probable satellite fire falls in its municipality, or within 2 km of it, from the day before the alert to 3 days after. The distance is computed in spatial SQL, in Lambert-93.
 - **Observability**: every step of every run is recorded and shown on a "pipeline health" page. A summary is shown on each run, and a GitHub issue opens on the first failure and closes once things are back to normal.
 - Every decision and problem is written down in a project journal.
 
 ## How I evaluated it
 
-- **158 pytest tests** (mocked API, retries, quota, idempotence, quality gate, site generation) and **105 dbt checks**. CI runs them on every change, including the spatial tests and the full Dagster job.
+- **175 pytest tests** (mocked API, retries, quota, idempotence, quality gate, site generation) and **124 dbt checks**. CI runs them on every change, including the spatial tests and the full Dagster job.
 - **Incremental loading checked on real data**: the first run makes 8 requests and loads 335 detections in 12.2 s. The second makes 3 requests, receives 39 rows and inserts none: there are no duplicates.
 - **The industrial filter checked by hand**: over the first ten days, the 143 excluded detections out of 222 all fall around four facilities in the Fos-sur-Mer / Étang de Berre area. I checked each facility by name (lime, chemicals, oil refining).
-- **In production**: the backfill loaded 3,343 windows with no failure, i.e. 794,772 rows, in 1 h 22 min including 40 min of quota pauses. The full pipeline then runs in 76 s over the 26 years, and the compressed database weighs 103 MB. It costs €0.
+- **In production**: the backfill loaded 3,343 windows with no failure, i.e. 794,772 rows, in 1 h 22 min including 40 min of quota pauses. The full pipeline then runs in under 2 minutes over the 26 years, and the compressed database weighs 135 MB. It costs €0.
+- **The matching with declared fires stress-tested**: at 0 or 5 km instead of 2, the share of fires of 10 ha or more that are seen goes from 55.5 % to 50.4 % or 58.0 %. With dates shifted by one year, only 1.8 % of fires would be "seen" by chance. I also tried a radius that grows with the fire's area: it only recovers 4 large fires out of 282, so I did not keep it.
 - **The industrial filter tested against a real wildfire**: during the Gironde fires of July 2022, it excludes about 490 of 5,670 detections (9 %). A stricter rule only recovered about a hundred, so I kept it and documented the limit.
 - **The quality gate tested by a real incident**: the first GitHub Actions run failed (dbt was given a relative path on a fresh machine). Nothing was published.
 
@@ -51,6 +53,7 @@ So the challenge was twofold: build a chain that runs on its own every day, with
 - **An audit found a steelworks at the top of the "fires".** The map's first episode was the Dunkirk blast-furnace area, seen hot on only 2 days, under the industrial rule's 3-day threshold. I lowered it to 2 days after checking on the database that nothing else was excluded: 11 more detections excluded, Hauts-de-France drops from 8 to 1 cell-day.
 - **147,454 probable fires** remain, i.e. 89,196 cell-days in 52,153 episodes, in all 96 departments. The largest are Gironde in July 2026 (1,064 cell-days over 11 days) and July 2022 (542), and Pyrénées-Atlantiques in February 2026 (744).
 - **The season starts earlier in the agricultural north, not in the south.** The season-start slope is −17.5 days per decade with MODIS and −20.2 with VIIRS in Centre-Val de Loire, and −17.2 and −15.6 in Hauts-de-France. It is almost flat in Provence-Alpes-Côte d'Azur (−0.7 and −5.0) and Nouvelle-Aquitaine (+1.1 and +1.8). Both satellites agree in sign in 11 of 13 regions. This is a description, not a statistical test.
+- **Satellites see the large fires, not the small ones.** Of 50,946 declared fires in mainland France, only 9.1 % are seen, but they account for 71 % of the burned area. 82.3 % of fires of 100 ha or more are seen, against 4.4 % of fires under 1 ha. VIIRS, from 2012, raises the share of fires of 10 ha or more that are seen from 40 % to 61 %.
 - The pipeline runs on its own every morning, and the public site states when it was last updated.
 
 ## What I took away
@@ -59,5 +62,6 @@ So the challenge was twofold: build a chain that runs on its own every day, with
 - **A source can stop without an error.** FIRMS stopped processing the Suomi NPP satellite, but the API simply returned zero rows. Hence the "silent sensor" check, which compares each sensor with the others.
 - **Don't take an API's documentation at its word.** It advertised 10-day windows, the API only accepts 5, and the quota shows up as an HTTP 400, not a 429. Stopping after 10 consecutive failures and a dry run before the real one saved me from burning the quota for nothing.
 - **Raw data lies by default.** Over 26 years, 60 % of the hotspots in France were factories. Cross-referencing a public register helped more than any threshold tuning.
+- **Measure chance before concluding.** Matching by municipality and date always finds something. Shifting the dates by one year gives the coincidence rate (1.8 %), and that is what makes the 9.1 % credible.
 - **Measure what doesn't depend on the instrument.** Counting cell-days rather than detections keeps comparisons valid when the satellite fleet changes.
 - **Say what you don't know.** Before the history, the page said "no answer possible yet" rather than show a trend computed on ten days. Now it shows two separate series and says so.

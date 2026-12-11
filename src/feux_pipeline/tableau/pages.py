@@ -639,11 +639,13 @@ def detection(pub: Publication) -> dict[str, Any]:
         """
         select
             count(*) as nb_feux,
-            count(*) filter (where commune_trouvee) as nb_localises,
+            count(*) filter (where commune_trouvee and est_metropole) as nb_localises,
+            count(*) filter (where not est_metropole) as nb_outre_mer,
             count(*) filter (where est_vu) as nb_vus,
             min(annee) as premiere_annee,
             max(annee) as derniere_annee,
-            coalesce(sum(surface_ha) filter (where commune_trouvee), 0) as surface_ha,
+            coalesce(sum(surface_ha) filter (where commune_trouvee and est_metropole), 0)
+                as surface_ha,
             coalesce(sum(surface_ha) filter (where est_vu), 0) as surface_vue_ha
         from fct_incendies_declares
         """

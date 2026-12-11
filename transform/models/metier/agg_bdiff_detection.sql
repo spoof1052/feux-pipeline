@@ -1,5 +1,6 @@
 -- Taux de détection des feux déclarés, par année et classe de surface.
--- Seuls les feux dont la commune a été localisée comptent (les autres ne peuvent pas être vus).
+-- Seuls les feux de métropole dont la commune a été localisée comptent : les autres ne
+-- peuvent pas être vus (hors de la zone interrogée, ou sans position).
 
 select
     annee || '-' || ordre_classe_surface as annee_classe_id,
@@ -14,5 +15,5 @@ select
     round(sum(surface_ha), 2) as surface_ha,
     round(sum(surface_ha) filter (where est_vu), 2) as surface_vue_ha
 from {{ ref('fct_incendies_declares') }}
-where commune_trouvee
+where commune_trouvee and est_metropole
 group by all

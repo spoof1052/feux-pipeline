@@ -340,6 +340,9 @@ models:
                 min_ratio: 0.9
               config:
                 severity: warn
+      - name: est_metropole
+        description: Feu en métropole (Corse comprise), la zone interrogée chez FIRMS. Les feux d'outre-mer ne peuvent pas être vus.
+        data_tests: [not_null]
       - name: est_vu
         description: Au moins un feu probable satellite apparié.
         data_tests: [not_null]
@@ -350,8 +353,8 @@ models:
 
   - name: agg_bdiff_detection
     description: >
-      Taux de détection des feux déclarés, par année et classe de surface, sur les feux dont
-      la commune est localisée.
+      Taux de détection des feux déclarés, par année et classe de surface, sur les feux de
+      métropole dont la commune est localisée.
     columns:
       - name: annee_classe_id
         description: Identifiant « année-classe ».
