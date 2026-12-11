@@ -25,45 +25,71 @@ La source est [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) : des points c
 ### L'architecture
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 28, "rankSpacing": 46, "padding": 14}, "themeVariables": {"fontFamily": "-apple-system, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "15px", "lineColor": "#ee6a1c", "clusterBkg": "#0b1020", "clusterBorder": "#232b45", "titleColor": "#9aa3b5", "edgeLabelBackground": "#161d33", "textColor": "#e8e6e3"}}}%%
 flowchart LR
-    subgraph sources["Sources ouvertes"]
-        FIRMS["NASA FIRMS<br/>API, VIIRS et MODIS"]
-        DEP["data.gouv.fr<br/>contours des départements"]
-        IREP["Registre IREP<br/>sites industriels"]
+  subgraph CARD[" "]
+    direction LR
+    subgraph SRC["🌍  SOURCES OUVERTES"]
+        direction TB
+        FIRMS["🛰️ <b>NASA FIRMS</b><br/><small>VIIRS NOAA-20 / 21 · MODIS</small>"]
+        DEP["🗺️ <b>data.gouv.fr</b><br/><small>contours des départements</small>"]
+        IREP["🏭 <b>Registre IREP</b><br/><small>9 526 sites industriels</small>"]
     end
 
-    subgraph actions["GitHub Actions, chaque jour à 05:17 UTC, job Dagster"]
-        ING["Ingestion incrémentale<br/>Python"]
-        subgraph duck["DuckDB"]
-            RAW[("raw + meta")]
-            NET[("nettoye")]
-            MET[("metier")]
-            OBS[("observabilite")]
+    subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
+        direction LR
+        ING["📥 <b>Ingestion</b><br/><small>incrémentale · reprise sur erreur</small>"]
+        subgraph DUCK["🦆  DUCKDB"]
+            direction LR
+            RAW[("<b>raw</b><br/><small>tel que reçu</small>")]
+            NET[("<b>nettoye</b><br/><small>typé · localisé</small>")]
+            MET[("<b>metier</b><br/><small>feux · épisodes</small>")]
+            OBS[("<b>observabilite</b><br/><small>runs · contrôles</small>")]
         end
-        DBT["dbt build<br/>16 modèles, 99 contrôles"]
-        GATE{"Porte de qualité"}
-        PUB["Publication<br/>Parquet + manifeste"]
-        SITE["Site statique<br/>Jinja2 + Plotly"]
-        RAP["Rapport d'exécution"]
+        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>99 contrôles dbt</small>"}}
     end
 
-    REL[("Release GitHub<br/>base DuckDB sauvegardée")]
-    PAGES["GitHub Pages<br/>tableau de bord"]
-    ISSUE["Issue d'alerte"]
+    REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 4,4 Mo</small>")]
+    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 6 pages</small>"]
+    ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
+
+  end
 
     FIRMS --> ING
     DEP --> ING
     IREP --> ING
     ING --> RAW
-    REL <-. "restaurée au début,<br/>sauvegardée à la fin" .-> RAW
-    RAW --> DBT
-    DBT --> NET --> MET
-    DBT --> OBS
+    RAW -- "dbt" --> NET
+    NET -- "dbt" --> MET
+    RAW -. "dbt" .-> OBS
     MET --> GATE
     OBS --> GATE
-    GATE -- "tout est vert" --> PUB --> SITE --> PAGES
-    GATE -- "contrôle bloquant en échec" --> RAP
-    RAP --> ISSUE
+    GATE == "✅ tout est vert" ==> SITE
+    GATE == "❌ contrôle bloquant" ==> ALERT
+    REL <-. "restaurée · sauvegardée" .-> DUCK
+
+    classDef source fill:#11182b,stroke:#18a9bb,stroke-width:1.5px,color:#e8e6e3
+    classDef step fill:#1a1f33,stroke:#ee6a1c,stroke-width:1.5px,color:#e8e6e3
+    classDef store fill:#21150f,stroke:#ffd08a,stroke-width:1.5px,color:#ffd08a
+    classDef gate fill:#ee6a1c,stroke:#ffd08a,stroke-width:2px,color:#0b1020
+    classDef ok fill:#0d2a2f,stroke:#18a9bb,stroke-width:2px,color:#e8e6e3
+    classDef alert fill:#2a1020,stroke:#d9468a,stroke-width:2px,color:#e8e6e3
+    class FIRMS,DEP,IREP source
+    class ING step
+    class RAW,NET,MET,OBS,REL store
+    class GATE gate
+    class SITE ok
+    class ALERT alert
+    style CARD fill:#070a15,stroke:#232b45
+    style SRC fill:#0b1020,stroke:#232b45,color:#9aa3b5
+    style RUN fill:#0b1020,stroke:#3a4466,color:#9aa3b5
+    style DUCK fill:#120f14,stroke:#4a2316,color:#ffd08a
+
+    linkStyle 0,1,2,3 stroke:#18a9bb,stroke-width:1.6px
+    linkStyle 4,5,6,7,8 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
+    linkStyle 9 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 10 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 11 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
 ```
 
 | Couche | Rôle | Outils |
@@ -75,6 +101,8 @@ flowchart LR
 | Orchestration | Un job Dagster : chaque modèle dbt est un asset, chaque test un contrôle. Il tourne en local ou sur GitHub Actions | Dagster, GitHub Actions |
 | Restitution | Six pages statiques, aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
+
+Couleurs : bleu pour les sources, orange pour les transformations, crème pour le stockage, vert-bleu pour la publication, rose pour l'alerte.
 
 Deux choix de fond :
 
@@ -154,7 +182,7 @@ The source is [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/): hotspots seen
 
 ### Architecture
 
-The diagram above applies. It shows the sources, the daily GitHub Actions run (a Dagster job), DuckDB with its four schemas, dbt, the quality gate, the publication, GitHub Pages and the alert issue.
+The diagram above applies (labels in French). It shows the sources (blue), the daily GitHub Actions run as a Dagster job, DuckDB with its four schemas (cream), the dbt transformations (orange), the quality gate, then either the published dashboard (teal) or the alert issue (pink).
 
 | Layer | Role | Tools |
 |---|---|---|

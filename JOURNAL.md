@@ -374,3 +374,7 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
   | 48681360855 | 55 s | 12 s |
 
   La base compressée fait 4 398 970 octets.
+
+**Schéma d'architecture redessiné (2026-12-11)** : à la demande de Titouan, le schéma Mermaid reprend la direction artistique « nuit » du site. Il a un fond bleu nuit, une couleur par rôle (sources, transformations, stockage, publication, alerte), des icônes et une porte de qualité en hexagone orange. Il a été rendu avec Mermaid 11 sur fond clair et sur fond sombre, car GitHub affiche le README dans les deux thèmes. Deux problèmes corrigés au rendu :
+- les libellés des flèches étaient illisibles, écrits en sombre sur un fond sombre : la couleur du texte est maintenant fixée lien par lien ;
+- sur le thème clair de GitHub, une partie du schéma apparaissait sur fond blanc : tout le schéma est maintenant placé dans un cadre sombre.
