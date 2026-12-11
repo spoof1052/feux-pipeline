@@ -173,6 +173,33 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         ) as t(jour, produit_firms, nb_detections, nb_detections_fiables, est_capteur_actif)
         """,
     )
+    # Feux déclarés (BDIFF) : 30 petits feux dont 3 vus, 25 grands feux dont 20 vus, 1 feu
+    # d'une commune disparue (non localisé).
+    table(
+        "fct_incendies_declares",
+        """
+        select
+            '2025-83-' || i as incendie_id, 2025 as annee, i as numero, '83' as code_departement,
+            'Commune ' || i as nom_commune, date '2025-07-01' + cast(i as integer) as date_alerte,
+            case when i <= 30 then 0.5 else 150.0 end as surface_ha,
+            i <> 56 as commune_trouvee,
+            (i <= 3) or (i > 30 and i <= 50) as est_vu,
+            case when (i <= 3) or (i > 30 and i <= 50) then 2 else 0 end as nb_detections,
+            case when (i <= 3) or (i > 30 and i <= 50) then i % 3 - 1 end
+                as delai_detection_jours
+        from range(1, 57) as t(i)
+        """,
+    )
+    table(
+        "agg_bdiff_detection",
+        """
+        select * from (values
+            ('2025-1', 2025, 'moins de 1 ha', 1, 30, 3, 1, 3, 30, 15.0, 1.5),
+            ('2025-4', 2025, '100 ha et plus', 4, 25, 20, 18, 20, 25, 3750.0, 3000.0)
+        ) as t(annee_classe_id, annee, classe_surface, ordre_classe_surface, nb_feux, nb_vus,
+               nb_vus_modis, nb_vus_viirs, nb_feux_periode_viirs, surface_ha, surface_vue_ha)
+        """,
+    )
     table(
         "obs_controles",
         """
@@ -201,6 +228,8 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "agg_feux_mois_region": 2,
             "fct_mailles_jours": 2,
             "agg_episodes": 2,
+            "fct_incendies_declares": 56,
+            "agg_bdiff_detection": 2,
             "obs_executions": 3,
             "obs_capteurs_jour": 5,
             "obs_controles": 2,
@@ -452,6 +481,25 @@ def test_accueil_longue_periode_une_ligne_par_instrument(tmp_path: Path, monkeyp
     # décembre 2026 : VIIRS voit 1 maille-jour (a et b, même maille, même jour), MODIS 1
     assert ctx["mois_serie"] == [{"mois": date(2026, 12, 1), "MODIS": 1, "VIIRS": 1}]
     assert "serie-mensuelle" in ctx["serie"]
+
+
+def test_detection_des_feux_declares(publication: Path):
+    ctx = pages.detection(ouvrir(publication))
+    assert ctx["total"]["nb_feux"] == 56 and ctx["total"]["nb_localises"] == 55
+    assert ctx["taux_global"] == round(100 * 23 / 55, 1)
+    assert [(c["classe_surface"], c["taux"]) for c in ctx["classes"]] == [
+        ("moins de 1 ha", 10.0),
+        ("100 ha et plus", 80.0),
+    ]
+    assert ctx["annees"][0]["taux_grands"] == 80.0
+    assert ctx["grands_feux"][0]["surface_ha"] == 150.0
+    assert ctx["barres_classes"]
+
+
+def test_detection_sans_bdiff(publication: Path):
+    _remplacer(publication, "fct_incendies_declares", "delete from t")
+    ctx = pages.detection(ouvrir(publication))
+    assert ctx["classes"] == [] and not ctx["total"]["nb_localises"]
 
 
 def test_carte_des_points(publication: Path):

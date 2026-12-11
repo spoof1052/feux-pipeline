@@ -1,0 +1,61 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Les satellites voient-ils les feux déclarés ?</h2>
+{% if not total.nb_localises %}
+<p class="aide">
+  Les feux de forêt déclarés (BDIFF) ne sont pas encore chargés : la question reste ouverte.
+</p>
+{% else %}
+<p class="aide">
+  {{ total.nb_feux | nombre }} feux de forêt déclarés aux pompiers de {{ total.premiere_annee }} à {{ total.derniere_annee }}
+  (base BDIFF), dont {{ total.nb_localises | nombre }} situés dans une commune connue. Un feu est compté comme
+  « vu » si au moins un feu probable satellite tombe dans sa commune, ou à moins de 2 km de sa limite,
+  entre la veille de l'alerte et trois jours après.
+</p>
+
+<div class="tuiles">
+  <div class="tuile"><span class="valeur">{{ taux_global | nombre(1) }} %</span><span class="libelle">des feux déclarés vus par au moins un satellite</span></div>
+  <div class="tuile"><span class="valeur">{{ part_surface_vue | nombre(1) }} %</span><span class="libelle">de la surface brûlée déclarée l'a été dans des feux vus</span></div>
+</div>
+
+<section aria-labelledby="titre-classes">
+  <h3 id="titre-classes">Selon la taille du feu</h3>
+  <p class="aide">Les petits feux échappent presque tous aux satellites : un pixel couvre 14 ha (VIIRS) à 100 ha (MODIS), et un feu vite éteint peut se dérouler entre deux passages.</p>
+  {% if barres_classes %}<figure class="graphique">{{ barres_classes | safe }}</figure>{% endif %}
+  <table>
+    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th></tr></thead>
+    <tbody>
+      {% for c in classes %}<tr><td>{{ c.classe_surface }}</td><td class="nombre">{{ c.nb_feux | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.fiable %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.fiable %}{{ c.taux_modis | nombre(1) }} %{% endif %}</td><td class="nombre">{% if c.fiable and c.taux_viirs is not none %}{{ c.taux_viirs | nombre(1) }} %{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="titre-annees">
+  <h3 id="titre-annees">Année par année</h3>
+  <table>
+    <thead><tr><th scope="col">Année</th><th scope="col" class="nombre">Feux localisés</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Taux, feux de 10 ha et plus</th><th scope="col" class="nombre">Surface brûlée (ha)</th><th scope="col" class="nombre">Part de la surface vue</th></tr></thead>
+    <tbody>
+      {% for a in annees %}<tr><td>{{ a.annee }}</td><td class="nombre">{{ a.nb_feux | nombre }}</td><td class="nombre">{{ a.nb_vus | nombre }}</td><td class="nombre">{{ a.taux | nombre(1) }} %</td><td class="nombre">{% if a.taux_grands is not none %}{{ a.taux_grands | nombre(1) }} %{% endif %}</td><td class="nombre">{{ a.surface_ha | nombre }}</td><td class="nombre">{% if a.part_surface_vue is not none %}{{ a.part_surface_vue | nombre(1) }} %{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="titre-grands">
+  <h3 id="titre-grands">Les 15 plus grands feux déclarés</h3>
+  <table>
+    <thead><tr><th scope="col">Commune</th><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu ?</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Première détection</th></tr></thead>
+    <tbody>
+      {% for f in grands_feux %}<tr><td>{{ f.nom_commune }} ({{ f.code_departement }})</td><td>{{ f.date_alerte | date_fr }}</td><td class="nombre">{{ f.surface_ha | nombre }}</td><td>{{ "oui" if f.est_vu else "non" }}</td><td class="nombre">{{ f.nb_detections | nombre }}</td><td class="nombre">{% if f.delai_detection_jours is not none %}{% if f.delai_detection_jours == 0 %}le jour même{% elif f.delai_detection_jours > 0 %}{{ f.delai_detection_jours }} j après{% else %}{{ -f.delai_detection_jours }} j avant{% endif %}{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<aside class="limite">
+  <strong>À lire avec prudence.</strong> La BDIFF ne donne que la commune du départ de feu, pas sa position :
+  un feu satellite voisin, sans rapport, peut être pris pour lui, surtout dans les grandes communes en été.
+  À l'inverse, un feu déclaré près d'une usine peut être manqué, car les détections proches des sites
+  industriels sont écartées. La BDIFF ne recense que les feux de forêt (et de maquis ou garrigue),
+  pas les feux agricoles, qui font une grande part des détections satellites.
+</aside>
+{% endif %}
+{% endblock %}

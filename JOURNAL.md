@@ -455,3 +455,23 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 - Décision sur le filtre industriel : pendant les feux de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) sont écartées près d'un site IREP. J'ai simulé une règle plus stricte (au moins 3 jours chauds sur au moins 30 jours, dans l'année ou la précédente). Elle n'en récupère qu'une centaine (489 → 393) et ne change presque rien ailleurs (248 201 → 242 706 détections écartées). Je garde la règle actuelle et je note la limite dans le README.
 - Décision sur la saison : les pentes de début de saison sont calculées par instrument, sur les saisons complètes (MODIS 2001-2026, VIIRS 2012-2026). Les deux séries ont le même signe dans 11 régions sur 13. Je les présente comme une description, sans test statistique.
 - Leçon : la simulation (`--simulation`) et l'arrêt après 10 échecs ont rendu les deux premiers échecs peu coûteux. La reprise a fait le reste : le troisième run n'a pas redemandé les fenêtres déjà chargées.
+
+## Étape 10 : feux déclarés (BDIFF) et question 3 (2026-12-11)
+
+**Décision : exports manuels versés tels quels dans le dépôt.**
+- Constat : la BDIFF n'a pas d'API. data.gouv.fr ne publie qu'un agrégat par commune (2006-2022), et le site n'est pas joignable depuis mon environnement de développement.
+- Décision : Titouan exporte le CSV depuis le site. L'export est limité à 30 000 lignes, il en a fait quatre (2006-2011, 2012-2017, 2018-2024, 2025), soit 52 811 feux et 246 449 ha. Le total correspond à celui que le site affiche.
+- Licence : les mentions légales autorisent la reproduction non commerciale, sans modification et en citant la source. Les fichiers sont donc versés sans aucune modification dans `data/bdiff/`, avec la source et la mention des droits. Titouan a validé ce choix.
+- Pas de scraper : la base n'est validée qu'une fois par an, donc un export par an suffit, et le robot serait plus fragile et plus discutable que la voie officielle.
+
+**Problème : un format d'export qui change.**
+- Symptôme : l'export de 2025 a 2 lignes d'information avant l'en-tête, ceux qui contiennent d'anciennes fiches en ont 3. DuckDB refuse aussi de deviner le format (fins de ligne CRLF et LF mélangées).
+- Résolution : lecture avec le module `csv` de Python, qui cherche la ligne d'en-tête au lieu de supposer sa position, et vérifie les colonnes utilisées.
+
+**Décision : la méthode d'appariement.**
+- La BDIFF ne donne que la commune. Un feu déclaré est « vu » si un feu probable tombe dans sa commune ou à moins de 2 km de sa limite, entre la veille de l'alerte et 3 jours après. Les trois paramètres sont des variables dbt.
+- Les contours des communes ne sont chargés que pour les 9 675 communes citées. Ils ne sont retéléchargés que si une commune jamais demandée apparaît. Sinon, les codes Insee disparus (communes fusionnées) déclencheraient un téléchargement chaque matin.
+
+**Problème : `date + bigint` refusé par DuckDB 2.0.**
+- Symptôme : une fixture de test qui ajoutait un `bigint` à une date échouait (« No function matches '+(DATE, BIGINT)' »).
+- Résolution : DuckDB accepte `date + integer` ; la fixture convertit en `integer`. Dans dbt, les variables sont rendues comme des entiers littéraux, donc le modèle n'est pas touché.

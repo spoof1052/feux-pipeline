@@ -625,11 +625,116 @@ def sante(pub: Publication) -> dict[str, Any]:
     }
 
 
+# En dessous de ce nombre de feux, un taux par classe de surface ne veut rien dire.
+MIN_FEUX_PAR_CLASSE = 20
+
+
+def _taux(vus: int, total: int) -> float | None:
+    return round(100 * vus / total, 1) if total else None
+
+
+def detection(pub: Publication) -> dict[str, Any]:
+    """Question 3 : quelle part des feux déclarés (BDIFF) les satellites détectent-ils ?"""
+    total = pub.lignes(
+        """
+        select
+            count(*) as nb_feux,
+            count(*) filter (where commune_trouvee) as nb_localises,
+            count(*) filter (where est_vu) as nb_vus,
+            min(annee) as premiere_annee,
+            max(annee) as derniere_annee,
+            coalesce(sum(surface_ha) filter (where commune_trouvee), 0) as surface_ha,
+            coalesce(sum(surface_ha) filter (where est_vu), 0) as surface_vue_ha
+        from fct_incendies_declares
+        """
+    )[0]
+    if not total["nb_localises"]:
+        return {"periode": periode(pub), "total": total, "classes": [], "annees": []}
+    classes = pub.lignes(
+        """
+        select
+            classe_surface,
+            sum(nb_feux) as nb_feux,
+            sum(nb_vus) as nb_vus,
+            sum(nb_vus_modis) as nb_vus_modis,
+            sum(nb_vus_viirs) as nb_vus_viirs,
+            sum(nb_feux_periode_viirs) as nb_feux_periode_viirs
+        from agg_bdiff_detection
+        where classe_surface <> 'inconnue'
+        group by classe_surface, ordre_classe_surface
+        order by ordre_classe_surface
+        """
+    )
+    for c in classes:
+        c["taux"] = _taux(c["nb_vus"], c["nb_feux"])
+        c["taux_modis"] = _taux(c["nb_vus_modis"], c["nb_feux"])
+        c["taux_viirs"] = _taux(c["nb_vus_viirs"], c["nb_feux_periode_viirs"])
+        c["fiable"] = c["nb_feux"] >= MIN_FEUX_PAR_CLASSE
+    annees = pub.lignes(
+        """
+        select
+            annee,
+            sum(nb_feux) as nb_feux,
+            sum(nb_vus) as nb_vus,
+            sum(nb_feux) filter (where ordre_classe_surface >= 3) as nb_grands,
+            sum(nb_vus) filter (where ordre_classe_surface >= 3) as nb_grands_vus,
+            sum(surface_ha) as surface_ha,
+            coalesce(sum(surface_vue_ha), 0) as surface_vue_ha
+        from agg_bdiff_detection
+        group by annee
+        order by annee
+        """
+    )
+    for a in annees:
+        a["taux"] = _taux(a["nb_vus"], a["nb_feux"])
+        a["taux_grands"] = _taux(a["nb_grands_vus"] or 0, a["nb_grands"] or 0)
+        a["part_surface_vue"] = _taux(a["surface_vue_ha"], a["surface_ha"] or 0)
+    grands_feux = pub.lignes(
+        """
+        select
+            i.nom_commune, i.code_departement, i.date_alerte, i.surface_ha, i.est_vu,
+            i.nb_detections, i.delai_detection_jours
+        from fct_incendies_declares as i
+        where i.surface_ha is not null
+        order by i.surface_ha desc
+        limit 15
+        """
+    )
+    fiables = [c for c in classes if c["fiable"]]
+    return {
+        "periode": periode(pub),
+        "total": total,
+        "taux_global": _taux(total["nb_vus"], total["nb_localises"]),
+        "part_surface_vue": _taux(total["surface_vue_ha"], total["surface_ha"]),
+        "classes": classes,
+        "annees": annees,
+        "grands_feux": grands_feux,
+        "barres_classes": graphiques.html(
+            graphiques.barres_horizontales(
+                [c["classe_surface"] for c in fiables],
+                [c["taux"] or 0 for c in fiables],
+                "Feux déclarés vus par satellite (%)",
+                ",.1f",
+            ),
+            "detection-classes",
+        )
+        if fiables
+        else None,
+    }
+
+
 PAGES: tuple[Page, ...] = (
     Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
     Page("carte.html", "Carte des feux", "carte.html.j2", carte),
     Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
     Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),
+    Page(
+        "detection.html",
+        "Les satellites voient-ils les feux déclarés ?",
+        "detection.html.j2",
+        detection,
+        menu="Feux déclarés",
+    ),
     Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, menu="Santé"),
     Page("methode.html", "Méthode et limites", "methode.html.j2", methode, menu="Méthode"),
 )

@@ -42,7 +42,16 @@ from dagster import (
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 from dotenv import load_dotenv
 
-from feux_pipeline import industriels, ingest, observabilite, publish, reference, storage, transform
+from feux_pipeline import (
+    bdiff,
+    industriels,
+    ingest,
+    observabilite,
+    publish,
+    reference,
+    storage,
+    transform,
+)
 from feux_pipeline.config import load_settings
 from feux_pipeline.reference import ReferentielError
 
@@ -157,6 +166,36 @@ def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult
     return MaterializeResult(metadata={"sites": nb})
 
 
+@multi_asset(
+    group_name="ingestion",
+    specs=[
+        AssetSpec(
+            "feux_declares_bdiff",
+            description=(
+                "Feux de forêt déclarés, exports BDIFF de data/bdiff/ (raw.bdiff_incendies). "
+                "Non bloquant : en cas d'échec, les données déjà chargées sont gardées."
+            ),
+        ),
+        AssetSpec(
+            "communes_bdiff",
+            description="Contours des communes citées par la BDIFF (raw.ref_communes).",
+        ),
+    ],
+)
+def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeResult]:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "bdiff") as suivi:
+        try:
+            suivi.details = dict(bdiff.run(settings))
+        except (bdiff.BdiffError, ReferentielError, OSError) as exc:
+            # Sans la BDIFF, seule la question 3 reste sans réponse : on prévient sans bloquer.
+            context.log.warning("Feux déclarés (BDIFF) non chargés : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    yield MaterializeResult(asset_key="feux_declares_bdiff", metadata=dict(suivi.details))
+    yield MaterializeResult(asset_key="communes_bdiff")
+
+
 # --- Transformation et qualité (dbt) ------------------------------------------------------
 
 
@@ -252,6 +291,7 @@ defs = Definitions(
         ingestion_firms,
         referentiel_departements,
         referentiel_industriels,
+        feux_declares_bdiff,
         modeles_dbt,
         publication,
     ],

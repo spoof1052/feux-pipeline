@@ -245,6 +245,46 @@ models:
         description: Vrai si l'une des deux règles (statistique ou registre) s'applique.
         data_tests: [not_null]
 
+  - name: stg_bdiff__incendies
+    description: >
+      Feux de forêt déclarés (BDIFF), typés, avec leur surface en hectares et une classe de
+      surface. Aucune suppression.
+    columns:
+      - name: incendie_id
+        description: Identifiant « année-département-numéro ».
+        data_tests: [unique, not_null]
+      - name: code_insee
+        description: Code Insee de la commune.
+        data_tests: [not_null]
+      - name: date_alerte
+        description: Date (locale) de la première alerte.
+        data_tests:
+          - not_null
+          - pas_dans_le_futur
+          # La BDIFF commence en 2006.
+          - valeur_entre:
+              arguments: {min_value: "date '2006-01-01'", max_value: "date '2100-01-01'"}
+      - name: surface_ha
+        description: Surface totale parcourue (hectares).
+        data_tests:
+          - valeur_entre:
+              arguments: {min_value: 0, max_value: 1000000}
+      - name: classe_surface
+        description: Classe de surface parcourue.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['moins de 1 ha', '1 à 10 ha', '10 à 100 ha', '100 ha et plus', 'inconnue']
+
+  - name: stg_ref__communes
+    description: >
+      Contours des communes citées par la BDIFF, en Lambert-93 (mètres), avec leur rectangle
+      englobant en degrés.
+    columns:
+      - name: code_commune
+        description: Code Insee de la commune.
+        data_tests: [unique, not_null]
+
 unit_tests:
   - name: test_harmonisation_modis_viirs
     description: >
@@ -351,3 +391,4 @@ unit_tests:
         - {detection_id: nrt_apres_archive}
         - {detection_id: noaa21}
         - {detection_id: modis_nrt}
+

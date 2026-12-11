@@ -57,6 +57,14 @@ vars:
   # Part minimale des détections de l'emprise qui tombent en France (garde-fou contre des
   # coordonnées inversées). À mettre à 0 si l'emprise devient le monde entier.
   part_min_en_france: 0.3
+  # Feux déclarés (BDIFF) : un feu est « vu » si un feu probable tombe dans sa commune ou à
+  # moins de N km de sa limite, entre A jour(s) avant la date d'alerte et B jours après.
+  # La BDIFF ne donne que la commune ; 2 km couvrent la taille d'un pixel MODIS. A = 1 couvre
+  # l'écart entre l'heure locale de l'alerte et la date UTC des satellites ; B = 3 laisse le
+  # temps à un feu déclaré tôt de grandir assez pour être vu.
+  bdiff_distance_km: 2
+  bdiff_jours_avant: 1
+  bdiff_jours_apres: 3
 
 models:
   feux:

@@ -43,6 +43,12 @@ DEFAULT_REF_DEPARTEMENTS_URL = (
     "https://contours-administratifs.s3.rbx.io.cloud.ovh.net/2026/geojson/departements-100m.geojson"
 )
 
+# Contours des communes (même source et millésime que les départements). Ne sert qu'à situer
+# les feux déclarés de la BDIFF, qui ne donnent que la commune.
+DEFAULT_REF_COMMUNES_URL = (
+    "https://contours-administratifs.s3.rbx.io.cloud.ovh.net/2026/geojson/communes-100m.geojson"
+)
+
 
 class ConfigError(ValueError):
     """Configuration absente ou invalide."""
@@ -81,6 +87,8 @@ class Settings:
     ref_departements_url: str = DEFAULT_REF_DEPARTEMENTS_URL
     ref_industriels_url: str = DEFAULT_REF_INDUSTRIELS_URL
     publication_dir: Path = Path("data/publication")
+    ref_communes_url: str = DEFAULT_REF_COMMUNES_URL
+    bdiff_dir: Path = Path("data/bdiff")
 
     @property
     def bbox_str(self) -> str:
@@ -138,4 +146,6 @@ def load_settings(*, require_key: bool = True) -> Settings:
         ref_industriels_url=os.environ.get("REF_INDUSTRIELS_URL", "").strip()
         or DEFAULT_REF_INDUSTRIELS_URL,
         publication_dir=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
+        ref_communes_url=os.environ.get("REF_COMMUNES_URL", "").strip() or DEFAULT_REF_COMMUNES_URL,
+        bdiff_dir=Path(os.environ.get("BDIFF_DIR", "data/bdiff")),
     )

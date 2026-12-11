@@ -11,3 +11,5 @@ data_tests:
     description: L'agrégat mensuel par région conserve les détections et mailles-jours de l'agrégat quotidien.
   - name: assert_sites_industriels_charges
     description: "Alerte si le registre des sites industriels (IREP) est vide (non bloquant)."
+  - name: assert_incendies_declares_conserves
+    description: Chaque feu déclaré de la BDIFF est présent exactement une fois dans la table de faits.
