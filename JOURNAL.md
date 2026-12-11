@@ -351,3 +351,30 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
 - *Le menu du site passait sur deux lignes* avec six pages. Résolution : un libellé de menu court (« Santé », « Méthode »), le titre complet restant celui de la page.
 
 **Vérifications** : la chaîne a été simulée sur une copie de la vraie base, avec trois exécutions de `feux-publish` (les modèles spatiaux sont exclus, car l'extension n'est pas disponible dans l'environnement de développement). Les trois étapes sont enregistrées, 89 contrôles réussis, et le rapport Markdown et la page « Santé du pipeline » sont générés. Tests et ruff au vert en local. Les tests spatiaux et le job Dagster complet tournent en CI.
+
+## Étape 8 : architecture, README et fiche portfolio (2026-12-11)
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Schéma | Mermaid dans le README : un nœud par décision d'architecture, et une seule bifurcation, la porte de qualité. Le graphe dbt complet est dans `docs/etape-8-architecture.md` | GitHub le dessine directement, et il se modifie dans le même commit que le code. |
+| README | Réorganisé en cinq questions (problème, architecture, lancement, résultats chiffrés, limites), en français puis en anglais | C'est l'ordre dans lequel un lecteur se les pose. |
+| Chiffres | Seulement des mesures : base de production (release `donnees` du 11/12), historique GitHub Actions, journal, `pytest --collect-only`, `dbt ls` | Règle du projet. La tendance de saison et le taux de détection BDIFF n'existent pas encore : ils n'apparaissent pas. |
+| Fiche portfolio | `docs/portfolio/feux-pipeline.fr.md` et `.en.md`, avec le frontmatter demandé ; `order: 1` à ajuster selon le portfolio | Mêmes chiffres que le README, chacun avec sa source dans la doc de l'étape. |
+
+**Vérifications**
+
+- Le schéma Mermaid a été rendu avec Mermaid 11 avant le commit. Une première version faisait se croiser les libellés « restaurée » et « sauvegardée » : je les ai réunis en un seul lien à double sens.
+- Les chiffres ont été recomptés sur la base de production téléchargée depuis la release. Résultat : 335 détections brutes, 222 en France, 143 écartées comme sites industriels, 2 pour confiance faible, 77 feux probables, 56 mailles-jours, 35 épisodes, 18 départements, et 9 526 établissements IREP.
+- Durées GitHub Actions :
+
+  | Run | Job du pipeline | Mise en ligne |
+  |---|---|---|
+  | 48670481151 | 31 s | |
+  | 48672648241 | 43 s | 18 s |
+  | 48681360855 | 55 s | 12 s |
+
+  La base compressée fait 4 398 970 octets.
+
+**Schéma d'architecture redessiné (2026-12-11)** : à la demande de Titouan, le schéma Mermaid reprend la direction artistique « nuit » du site. Il a un fond bleu nuit, une couleur par rôle (sources, transformations, stockage, publication, alerte), des icônes et une porte de qualité en hexagone orange. Il a été rendu avec Mermaid 11 sur fond clair et sur fond sombre, car GitHub affiche le README dans les deux thèmes. Deux problèmes corrigés au rendu :
+- les libellés des flèches étaient illisibles, écrits en sombre sur un fond sombre : la couleur du texte est maintenant fixée lien par lien ;
+- sur le thème clair de GitHub, une partie du schéma apparaissait sur fond blanc : tout le schéma est maintenant placé dans un cadre sombre.

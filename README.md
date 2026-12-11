@@ -1,122 +1,258 @@
 # Feux : pipeline de données NASA FIRMS
 
-🇫🇷 [Français](#français) · 🇬🇧 [English](#english)
+[![CI](https://github.com/spoof1052/feux-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/spoof1052/feux-pipeline/actions/workflows/ci.yml)
+[![Pipeline quotidien](https://github.com/spoof1052/feux-pipeline/actions/workflows/quotidien.yml/badge.svg)](https://github.com/spoof1052/feux-pipeline/actions/workflows/quotidien.yml)
 
-> Projet en construction, étape par étape. Décisions dans [JOURNAL.md](JOURNAL.md), explications détaillées dans [docs/](docs/).
+🇫🇷 [Français](#français) · 🇬🇧 [English](#english) · **Tableau de bord / Dashboard : [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/)**
 
 ## Français
 
-**Le problème.** Quelles régions françaises brûlent le plus, la saison des feux commence-t-elle plus tôt d'année en année, et quelle part des feux déclarés les satellites détectent-ils vraiment ?
+Un pipeline de données de bout en bout, automatisé et gratuit, sur les feux détectés par satellite en France. Chaque matin, il récupère les nouvelles détections de la NASA, les nettoie, les contrôle et publie un tableau de bord. Si un contrôle échoue, rien n'est publié et une alerte s'ouvre. Chaque décision et chaque problème sont notés dans [JOURNAL.md](JOURNAL.md), et chaque étape est expliquée dans [docs/](docs/).
 
-**Les données.** Détections de points chauds [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (capteurs MODIS et VIIRS), publiées quelques heures après le passage du satellite. La France d'abord, le monde ensuite en élargissant l'emprise. Plus tard : la [BDIFF](https://bdiff.agriculture.gouv.fr/) (feux de forêt déclarés en France) pour comparer.
+### Le problème
 
-**Avancement**
+Trois questions :
 
-| Étape | Contenu | État |
+1. **Quelles régions françaises brûlent le plus ?**
+2. **La saison des feux commence-t-elle plus tôt** d'année en année ?
+3. **Quelle part des feux déclarés** les satellites détectent-ils vraiment ?
+
+La source est [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) : des points chauds vus par les capteurs VIIRS (satellites NOAA-20 et NOAA-21, pixel de 375 m) et MODIS (1 km), publiés quelques heures après le passage du satellite. Deux difficultés :
+
+- **un point chaud n'est pas un feu** : aciéries, raffineries et torchères chauffent tous les jours au même endroit ;
+- **le nombre de détections dépend du nombre de satellites** en orbite, ce qui fausse les comparaisons d'une année à l'autre.
+
+### L'architecture
+
+```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 28, "rankSpacing": 46, "padding": 14}, "themeVariables": {"fontFamily": "-apple-system, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "15px", "lineColor": "#ee6a1c", "clusterBkg": "#0b1020", "clusterBorder": "#232b45", "titleColor": "#9aa3b5", "edgeLabelBackground": "#161d33", "textColor": "#e8e6e3"}}}%%
+flowchart LR
+  subgraph CARD[" "]
+    direction LR
+    subgraph SRC["🌍  SOURCES OUVERTES"]
+        direction TB
+        FIRMS["🛰️ <b>NASA FIRMS</b><br/><small>VIIRS NOAA-20 / 21 · MODIS</small>"]
+        DEP["🗺️ <b>data.gouv.fr</b><br/><small>contours des départements</small>"]
+        IREP["🏭 <b>Registre IREP</b><br/><small>9 526 sites industriels</small>"]
+    end
+
+    subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
+        direction LR
+        ING["📥 <b>Ingestion</b><br/><small>incrémentale · reprise sur erreur</small>"]
+        subgraph DUCK["🦆  DUCKDB"]
+            direction LR
+            RAW[("<b>raw</b><br/><small>tel que reçu</small>")]
+            NET[("<b>nettoye</b><br/><small>typé · localisé</small>")]
+            MET[("<b>metier</b><br/><small>feux · épisodes</small>")]
+            OBS[("<b>observabilite</b><br/><small>runs · contrôles</small>")]
+        end
+        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>99 contrôles dbt</small>"}}
+    end
+
+    REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 4,4 Mo</small>")]
+    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 6 pages</small>"]
+    ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
+
+  end
+
+    FIRMS --> ING
+    DEP --> ING
+    IREP --> ING
+    ING --> RAW
+    RAW -- "dbt" --> NET
+    NET -- "dbt" --> MET
+    RAW -. "dbt" .-> OBS
+    MET --> GATE
+    OBS --> GATE
+    GATE == "✅ tout est vert" ==> SITE
+    GATE == "❌ contrôle bloquant" ==> ALERT
+    REL <-. "restaurée · sauvegardée" .-> DUCK
+
+    classDef source fill:#11182b,stroke:#18a9bb,stroke-width:1.5px,color:#e8e6e3
+    classDef step fill:#1a1f33,stroke:#ee6a1c,stroke-width:1.5px,color:#e8e6e3
+    classDef store fill:#21150f,stroke:#ffd08a,stroke-width:1.5px,color:#ffd08a
+    classDef gate fill:#ee6a1c,stroke:#ffd08a,stroke-width:2px,color:#0b1020
+    classDef ok fill:#0d2a2f,stroke:#18a9bb,stroke-width:2px,color:#e8e6e3
+    classDef alert fill:#2a1020,stroke:#d9468a,stroke-width:2px,color:#e8e6e3
+    class FIRMS,DEP,IREP source
+    class ING step
+    class RAW,NET,MET,OBS,REL store
+    class GATE gate
+    class SITE ok
+    class ALERT alert
+    style CARD fill:#070a15,stroke:#232b45
+    style SRC fill:#0b1020,stroke:#232b45,color:#9aa3b5
+    style RUN fill:#0b1020,stroke:#3a4466,color:#9aa3b5
+    style DUCK fill:#120f14,stroke:#4a2316,color:#ffd08a
+
+    linkStyle 0,1,2,3 stroke:#18a9bb,stroke-width:1.6px
+    linkStyle 4,5,6,7,8 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
+    linkStyle 9 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 10 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 11 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
+```
+
+| Couche | Rôle | Outils |
 |---|---|---|
-| 1 | Choix de la source | ✅ |
-| 2 | Ingestion incrémentale, reprise sur erreur, journaux | ✅ |
-| 3 | DuckDB + dbt (brut / nettoyé / métier) | ✅ |
-| 4 | Tests de qualité bloquants | ✅ |
-| 5 | Orchestration locale + exécution quotidienne | ✅ |
-| 6 | Tableau de bord statique | ✅ |
-| 7 | Observabilité | à venir |
-| 8 | Architecture, README complet, fiche portfolio | à venir |
+| Ingestion | Ne redemande que les jours manquants, redemande toujours la veille (données tardives), reprise sur erreur, chargement atomique | Python, httpx |
+| Stockage | Une base en un seul fichier, sauvegardée chaque jour dans une release GitHub | DuckDB (+ extension spatiale) |
+| Transformation | `raw` (tel que reçu) → `nettoye` (typé, rattaché à un département) → `metier` (feux qualifiés, agrégats, épisodes) | dbt |
+| Qualité | 94 tests de données et 5 tests unitaires. Un échec bloquant empêche la publication, et le site de la veille reste en ligne | dbt, pytest |
+| Orchestration | Un job Dagster : chaque modèle dbt est un asset, chaque test un contrôle. Il tourne en local ou sur GitHub Actions | Dagster, GitHub Actions |
+| Restitution | Six pages statiques, aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
+| Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
-**Lancer le pipeline**
+Couleurs : bleu pour les sources, orange pour les transformations, crème pour le stockage, vert-bleu pour la publication, rose pour l'alerte.
+
+Deux choix de fond :
+
+- **Qualifier plutôt que supprimer.** Les détections douteuses restent dans les données, avec un motif : confiance faible, site industriel, source persistante. Seuls les agrégats les écartent.
+- **Compter des mailles-jours plutôt que des détections.** On compte les mailles d'environ 1 km en feu chaque jour, indépendamment du nombre de satellites qui les ont vues.
+
+### Comment lancer
+
+Prérequis : [uv](https://docs.astral.sh/uv/) et une [clé FIRMS gratuite](https://firms.modaps.eosdis.nasa.gov/api/map_key/).
 
 ```bash
 uv sync                      # installe Python 3.12 et les dépendances
-cp .env.example .env         # puis renseigner FIRMS_MAP_KEY (clé gratuite)
+cp .env.example .env         # puis renseigner FIRMS_MAP_KEY
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
 uv run feux-ref              # contours des départements et sites industriels (une fois)
-uv run feux-transform        # dbt build : modèles + tests
-uv run feux-publish          # contrôles de qualité, puis publication si tout est au vert
-uv run feux-site             # tableau de bord statique dans site/ (ouvrir site/index.html)
-uv run feux-rapport          # résumé de la dernière exécution (étapes, durées, contrôles)
-uv run pytest
-uv run ruff check .
+uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
+uv run feux-site             # tableau de bord dans site/ (ouvrir site/index.html)
+uv run feux-rapport          # résumé de la dernière exécution
 ```
 
-Les données brutes arrivent dans `data/feux.duckdb` (schémas `raw` et `meta`), les journaux dans `logs/ingest.log`. dbt construit ensuite les schémas `nettoye` et `metier`.
+Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeline.orchestration`, puis ouvrir http://127.0.0.1:3000.
 
-**Transformation (dbt)**
+Tests et lint : `uv run pytest` et `uv run ruff check .`. Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
 
-```mermaid
-flowchart LR
-    A[raw.firms_detections] --> B[stg_firms__detections]
-    R[raw.ref_departements] --> C[stg_ref__departements]
-    B --> D[int_detections_localisees]
-    C --> D
-    D --> E[int_sites_persistants]
-    D --> F[fct_detections]
-    E --> F
-    C --> G[dim_departements]
-    S[seed regions] --> G
-    S --> H[dim_regions]
-    F --> I[agg_feux_jour_departement]
-    F --> J[agg_saison_region_annee]
-    M[meta.ingestion_windows] --> J
-```
+Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages.
 
-- **Nettoyée** : typage, harmonisation MODIS / VIIRS, rattachement de chaque point à son département (SQL spatial), repérage des sources de chaleur persistantes (usines, torchères).
-- **Métier** : `fct_detections` (chaque détection en France, avec `est_feu_probable` et le motif d'exclusion), dimensions départements / régions, agrégats par jour et département, saison des feux par région et par année.
-- Documentation navigable : `uv run feux-transform docs generate` puis `uv run feux-transform docs serve`.
-- Détails et justifications : [docs/etape-3-transformation.md](docs/etape-3-transformation.md).
+### Les résultats chiffrés
 
-**Orchestration**
+Ces chiffres sont mesurés sur les 10 premiers jours de données (du 1er au 10 décembre 2026), dans la base de production.
 
-Tout le pipeline est un job Dagster (`src/feux_pipeline/orchestration.py`) : ingestion, référentiel, chaque modèle dbt comme asset et chaque test comme contrôle, puis publication. En local :
+| Mesure | Valeur |
+|---|---|
+| Détections reçues dans l'emprise | 335 |
+| Détections situées en France | 222 |
+| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 143, soit 64 % |
+| Écartées pour confiance faible | 2 |
+| Feux probables | 77, soit 56 mailles-jours en 35 épisodes, dans 18 départements |
+| Classement des régions (mailles-jours) | Occitanie 30, Hauts-de-France 8, Provence-Alpes-Côte d'Azur 7, Corse 5 |
+| Effet du filtre industriel sur Provence-Alpes-Côte d'Azur | de 63 à 7 mailles-jours (zone de Fos-sur-Mer et de l'étang de Berre) |
+| 1er lancement de l'ingestion, puis 2e (incrémental) | 8 requêtes, 335 lignes, 12,2 s, puis 3 requêtes, 39 lignes dont 0 nouvelle, 5,1 s |
+| Durée du job quotidien sur GitHub Actions | 31 à 55 s, plus 12 à 18 s de mise en ligne |
+| Base sauvegardée (compressée) | 4,4 Mo |
+| Tests | 127 tests pytest, plus 94 tests de données et 5 tests unitaires dbt |
+| Coût | 0 € : GitHub Actions, GitHub Pages et des données ouvertes |
 
-```bash
-uv run dagster dev -m feux_pipeline.orchestration    # interface sur http://127.0.0.1:3000
-```
+Le premier lancement sur GitHub Actions a échoué : sur une machine neuve, dbt recevait un chemin relatif. La porte de qualité a joué son rôle et rien n'a été publié. Le correctif et sa cause sont détaillés dans le [journal](JOURNAL.md).
 
-Chaque matin, GitHub Actions lance le même job (`.github/workflows/quotidien.yml`). La base DuckDB est conservée d'un jour à l'autre dans la release `donnees` du dépôt. Détails : [docs/etape-5-orchestration.md](docs/etape-5-orchestration.md).
+### Les limites
 
-**Qualité**
+- **La saison des feux ne peut pas encore être comparée.** Il faut plusieurs saisons d'été complètes. La page le dit au lieu d'afficher une tendance fausse. Il faudra charger l'archive FIRMS des années passées.
+- **La BDIFF (feux déclarés) n'est pas encore intégrée**, donc la question 3 reste ouverte.
+- **Le registre IREP publié ne contient que l'année 2019.** Un site fermé depuis peut encore écarter des détections à tort.
+- **Dix jours de décembre ne disent rien d'une année.** En hiver, ce sont surtout des brûlages agricoles.
+- **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
+- **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
-`feux-publish` vérifie la fraîcheur de l'ingestion, lance `dbt build` (une cinquantaine de contrôles : valeurs manquantes, doublons, bornes physiques, cohérence entre couches, capteur muet), et n'exporte les tables métier en Parquet dans `data/publication/` que si aucun contrôle bloquant n'échoue. Sinon, la publication précédente reste en place et la commande renvoie un code d'erreur. Détails : [docs/etape-4-qualite.md](docs/etape-4-qualite.md).
+### Pour aller plus loin
 
-**Tableau de bord** : [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/)
-
-Un site statique généré en Python (`feux-site` : gabarits Jinja2, graphiques Plotly) à partir de la seule publication, donc de données qui ont passé tous les contrôles. Six pages : vue d'ensemble (carte des départements, série quotidienne), « Carte des feux » (chaque détection des 30 derniers jours avec l'empreinte de son pixel satellite, sur un plan IGN « de nuit » ou les photos aériennes, les feux regroupés en épisodes, les quatre plus grands colorés et nommés sur la carte), « Quelles régions brûlent le plus ? » (en volume et rapporté à la surface), « La saison commence-t-elle plus tôt ? » (feux mois par mois et par région, puis début de la saison estivale, qui dit honnêtement quand l'historique ne suffit pas encore), « Santé du pipeline » et « Méthode et limites ». Direction artistique « nuit » inspirée des cartes de communautés de Nicolas Bouchaid : fond bleu nuit, feux en points lumineux, grands noms sur les plus gros épisodes. Il est régénéré et mis en ligne sur GitHub Pages après chaque exécution quotidienne réussie. Si un contrôle échoue, le site de la veille reste en ligne. Aucun cookie, aucun traceur ; seuls les fonds de la carte des feux viennent de l'IGN (Géoplateforme). Les tables publiées sont téléchargeables en Parquet. Détails : [docs/etape-6-tableau-de-bord.md](docs/etape-6-tableau-de-bord.md).
-
-**Observabilité**
-
-Chaque étape de chaque exécution (ingestion, référentiels, `dbt build`, fraîcheur, publication) s'enregistre dans la base : début, fin, statut (succès, avertissement, bloquée par un contrôle, échec), détails. Le résultat de chaque contrôle dbt est gardé lui aussi. Des modèles dbt (schéma `observabilite`) en tirent l'historique des exécutions, les détections reçues par capteur et par jour, et l'historique de chaque contrôle. Ils sont publiés et affichés sur la page « Santé du pipeline ». `uv run feux-rapport` résume la dernière exécution en Markdown : GitHub Actions l'affiche sur la page du run. En cas d'échec, une issue « alerte-pipeline » est ouverte automatiquement (GitHub prévient par e-mail), puis fermée dès que le pipeline repasse. Aucun service tiers. Détails : [docs/etape-7-observabilite.md](docs/etape-7-observabilite.md).
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Journal](JOURNAL.md)
 
 ## English
 
-**The problem.** Which French regions burn the most, is the fire season starting earlier each year, and what share of declared fires do satellites actually detect?
+An automated, free, end-to-end data pipeline on satellite-detected fires in France. Every morning it fetches NASA's new detections, cleans and checks them, and publishes a dashboard. If a check fails, nothing is published and an alert is opened. Every decision and problem is logged in [JOURNAL.md](JOURNAL.md) (in French), and each step is explained in [docs/](docs/).
 
-**Data.** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) active fire detections (MODIS and VIIRS), published a few hours after each satellite pass. France first, then the whole world by widening the bounding box. Later: [BDIFF](https://bdiff.agriculture.gouv.fr/) (declared forest fires in France) for comparison.
+### The problem
 
-**Run the pipeline**
+Three questions:
+
+1. **Which French regions burn the most?**
+2. **Is the fire season starting earlier** each year?
+3. **What share of declared fires** do satellites actually detect?
+
+The source is [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/): hotspots seen by VIIRS (NOAA-20 and NOAA-21 satellites, 375 m pixels) and MODIS (1 km), published a few hours after each pass. Two difficulties:
+
+- **a hotspot is not a fire**: steelworks, refineries and flares are hot every day in the same place;
+- **detection counts depend on how many satellites are flying**, which skews year-on-year comparisons.
+
+### Architecture
+
+The diagram above applies (labels in French). It shows the sources (blue), the daily GitHub Actions run as a Dagster job, DuckDB with its four schemas (cream), the dbt transformations (orange), the quality gate, then either the published dashboard (teal) or the alert issue (pink).
+
+| Layer | Role | Tools |
+|---|---|---|
+| Ingestion | Only requests missing days, always re-requests the last day (late data), retries, atomic loads | Python, httpx |
+| Storage | A single-file database, backed up daily as a GitHub release asset | DuckDB (+ spatial extension) |
+| Transformation | `raw` (as received) → `nettoye` (typed, matched to a department) → `metier` (qualified fires, aggregates, episodes) | dbt |
+| Quality | 94 data tests and 5 unit tests. A blocking failure stops publication, and yesterday's site stays online | dbt, pytest |
+| Orchestration | One Dagster job: every dbt model is an asset, every test an asset check. It runs locally or on GitHub Actions | Dagster, GitHub Actions |
+| Presentation | Six static pages, no server, no cookies | Jinja2, Plotly, GitHub Pages |
+| Observability | Every step recorded, a "pipeline health" page, a run summary, an alert issue | DuckDB, dbt, `gh` |
+
+Two design choices:
+
+- **Flag, don't delete.** Doubtful detections stay in the data with a reason: low confidence, industrial site, persistent source. Only the aggregates exclude them.
+- **Count cell-days, not detections.** Measures count ~1 km grid cells on fire each day, regardless of how many satellites saw them.
+
+### How to run
+
+Requirements: [uv](https://docs.astral.sh/uv/) and a [free FIRMS key](https://firms.modaps.eosdis.nasa.gov/api/map_key/).
 
 ```bash
-uv sync
-cp .env.example .env         # then set FIRMS_MAP_KEY (free key)
+uv sync                      # installs Python 3.12 and dependencies
+cp .env.example .env         # then set FIRMS_MAP_KEY
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # department boundaries and industrial sites (once)
-uv run feux-transform        # dbt build: models + tests
-uv run feux-publish          # quality gate, then publish if everything is green
-uv run feux-site             # static dashboard in site/ (open site/index.html)
-uv run feux-rapport          # summary of the last run (steps, durations, checks)
-uv run pytest
-uv run ruff check .
+uv run feux-publish          # dbt build + checks, then publish if everything is green
+uv run feux-site             # dashboard in site/ (open site/index.html)
+uv run feux-rapport          # summary of the last run
 ```
 
-Raw data lands in `data/feux.duckdb` (`raw` and `meta` schemas), logs in `logs/ingest.log`. dbt then builds the `nettoye` (cleaned) and `metier` (business) schemas: typed and harmonised MODIS / VIIRS detections, each point matched to its department with DuckDB spatial SQL, persistent heat sources (factories, flares) flagged rather than deleted, and daily / seasonal aggregates. Hotspot counts depend on how many satellites are flying, so year-on-year comparisons use the number of ~1 km² grid cells on fire per day instead. Browse the docs with `uv run feux-transform docs generate` then `uv run feux-transform docs serve`.
+Or run everything from the Dagster UI: `uv run dagster dev -m feux_pipeline.orchestration`, then open http://127.0.0.1:3000.
 
-**Orchestration.** The whole pipeline is a Dagster job (every dbt model is an asset, every dbt test an asset check). Run `uv run dagster dev -m feux_pipeline.orchestration` locally; GitHub Actions runs the same job every morning (`.github/workflows/quotidien.yml`) and keeps the DuckDB file between runs as an asset of the `donnees` release.
+Tests and lint: `uv run pytest` and `uv run ruff check .`. dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
 
-**Quality gate.** `feux-publish` checks ingestion freshness, runs `dbt build` (missing values, duplicates, physical bounds, cross-layer consistency, silent-sensor detection), and only then exports the business tables to Parquet in `data/publication/`, swapping the folder in one go. Any blocking failure leaves the previous publication untouched and exits non-zero; warnings are counted in the published `manifest.json`.
+To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source.
 
-**Dashboard**: [spoof1052.github.io/feux-pipeline](https://spoof1052.github.io/feux-pipeline/). It is a static site generated in Python (`feux-site`, with Jinja2 templates and Plotly charts) from the published Parquet tables only. It is rebuilt and deployed to GitHub Pages after every successful daily run; if a quality check fails, yesterday's site stays online. Pages: overview map and daily series, a fire map (every detection of the last 30 days drawn as its satellite pixel footprint on a "night" IGN map or aerial imagery, with fires grouped into episodes and the four largest coloured and named on the map), "Which regions burn the most?" (total and per area), "Is the season starting earlier?" (month-by-region heatmap, then the start of the summer season, stating plainly when there is not enough history yet), a pipeline health page, and method & limits. Night-mode art direction inspired by Nicolas Bouchaid's community maps: dark background, glowing fire points, large names on the biggest episodes. No cookies, no trackers; only the fire map's base tiles come from IGN (the French mapping agency).
+### Results
 
-**Observability.** Every step of every run (ingestion, reference data, `dbt build`, freshness, publication) records its start, end, status (success, warning, blocked by a check, failure) and details in the database, and every dbt check result is kept. dbt models in an `observabilite` schema turn this into run history, detections per sensor per day, and per-check history; they are published and shown on the "pipeline health" page. `uv run feux-rapport` prints a Markdown summary of the last run, which GitHub Actions shows on the run page. On failure, an `alerte-pipeline` issue is opened automatically (GitHub emails the owner) and closed as soon as a run succeeds again. No third-party service.
+These figures are measured on the first 10 days of data (1–10 December 2026), in the production database.
 
-*Data: NASA FIRMS. Department boundaries: data.gouv.fr "Contours administratifs" (ODbL). Industrial sites: French Pollutant Release Register (IREP, Géorisques / INERIS, Licence Ouverte). Base maps: IGN Géoplateforme (Licence Ouverte).*
+| Measure | Value |
+|---|---|
+| Detections received in the bounding box | 335 |
+| Detections located in France | 222 |
+| Excluded as industrial sites (IREP register, 9,526 facilities) | 143, i.e. 64 % |
+| Excluded for low confidence | 2 |
+| Probable fires | 77, i.e. 56 cell-days in 35 episodes, in 18 departments |
+| Region ranking (cell-days) | Occitanie 30, Hauts-de-France 8, Provence-Alpes-Côte d'Azur 7, Corsica 5 |
+| Effect of the industrial filter on Provence-Alpes-Côte d'Azur | from 63 to 7 cell-days (Fos-sur-Mer / Étang de Berre industrial area) |
+| First ingestion run, then second (incremental) | 8 requests, 335 rows, 12.2 s, then 3 requests, 39 rows with 0 new, 5.1 s |
+| Daily GitHub Actions job | 31 to 55 s, plus 12 to 18 s to deploy |
+| Backed-up database (compressed) | 4.4 MB |
+| Tests | 127 pytest tests, plus 94 dbt data tests and 5 dbt unit tests |
+| Cost | €0: GitHub Actions, GitHub Pages and open data |
 
-*Data: NASA FIRMS. "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS)."*
+The first GitHub Actions run failed: on a fresh machine, dbt was given a relative path. The quality gate did its job and nothing was published. The fix and its cause are in the [journal](JOURNAL.md).
+
+### Limits
+
+- **The fire season cannot be compared yet.** It needs several complete summer seasons, and the page says so instead of showing a fake trend. The FIRMS archive for past years still has to be loaded.
+- **BDIFF (declared fires) is not integrated yet**, so question 3 is still open.
+- **The published IREP register only covers 2019.** A site closed since then can still wrongly exclude detections.
+- **Ten days of December say nothing about a year.** In winter, detections are mostly agricultural burning.
+- **A detection is not a confirmed fire**, and a fire under clouds is not seen.
+- **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
+
+### Further reading (French)
+
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Journal](JOURNAL.md)
+
+---
+
+*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements / Department boundaries : data.gouv.fr (ODbL). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*
