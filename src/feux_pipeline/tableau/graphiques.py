@@ -6,7 +6,8 @@ sombre, nuages de couleur lumineux, grands libellés sur les plus gros groupes),
 mailles en feu voisines dans l'espace et dans le temps (calculés par dbt).
 
 Règles suivies (lisibilité et accessibilité) :
-- une seule série par graphique statistique, donc pas de légende, couleur unique (braise) ;
+- une seule série par graphique statistique (couleur unique, braise, sans légende), sauf
+  quand deux instruments sont comparés : deux couleurs et une légende ;
 - intensité : une seule rampe, du bleu nuit (rien) à l'orange clair (beaucoup) : sur fond
   sombre, « plus » se lit « plus lumineux » ;
 - carte des feux : 4 couleurs d'épisodes au plus, vérifiées pour les daltoniens
@@ -143,21 +144,80 @@ def serie_quotidienne(jours: list[date], valeurs: list[float], libelle: str) -> 
     return _mise_en_page(fig, 300)
 
 
-def debut_saison(annees: list[int], jours: list[int], region: str) -> go.Figure:
-    """Jour de l'année où la saison démarre, par année : la question « plus tôt ? »."""
-    fig = go.Figure(
-        go.Scatter(
-            x=annees,
-            y=jours,
-            mode="lines+markers",
-            line={"color": ORANGE, "width": 2},
-            marker={"size": 9, "color": ORANGE, "line": {"color": SURFACE, "width": 2}},
-            hovertemplate="%{x}<br>Début de saison : jour %{y}<extra>" + region + "</extra>",
-        )
+# Deux instruments, deux séries (page saison, série longue de l'accueil). Couleurs reprises
+# de la palette des épisodes (validées pour les daltoniens sur ce fond), toujours avec une
+# légende : jamais la couleur seule.
+COULEURS_INSTRUMENTS = {"VIIRS": ORANGE, "MODIS": "#18a9bb"}
+
+
+def _legende_en_haut(fig: go.Figure) -> None:
+    fig.update_layout(
+        showlegend=True,
+        legend={
+            "orientation": "h",
+            "x": 0,
+            "y": 1.02,
+            "yanchor": "bottom",
+            "font": {"color": TEXTE},
+            "bgcolor": "rgba(0,0,0,0)",
+        },
+        margin={"t": 36},
     )
-    fig.update_xaxes(dtick=1, showgrid=False)
+
+
+def debut_saison(series: dict[str, tuple[list[int], list[int]]], region: str) -> go.Figure:
+    """Jour de l'année où la saison démarre, par année et par instrument : « plus tôt ? »."""
+    fig = go.Figure()
+    for instrument, (annees, jours) in series.items():
+        couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
+        fig.add_trace(
+            go.Scatter(
+                x=annees,
+                y=jours,
+                name=instrument,
+                mode="lines+markers",
+                line={"color": couleur, "width": 2},
+                marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
+                hovertemplate="%{x}<br>Début de saison : jour %{y}<extra>"
+                + f"{region}, {instrument}</extra>",
+            )
+        )
+    fig.update_xaxes(showgrid=False)
     fig.update_yaxes(title={"text": "Jour de l'année (1 = 1er janvier)"})
-    return _mise_en_page(fig, 300)
+    _mise_en_page(fig, 320)
+    if len(series) > 1:
+        _legende_en_haut(fig)
+    return fig
+
+
+def series_mensuelles(
+    mois: list[date], series: dict[str, list[float | None]], libelle: str
+) -> go.Figure:
+    """Une ligne par instrument, un point par mois : pour les longues périodes."""
+    fig = go.Figure()
+    for instrument, valeurs in series.items():
+        fig.add_trace(
+            go.Scatter(
+                x=mois,
+                y=valeurs,
+                name=instrument,
+                mode="lines",
+                line={"color": COULEURS_INSTRUMENTS.get(instrument, ORANGE), "width": 2},
+                hovertemplate="%{x|%m/%Y}<br>"
+                + libelle
+                + " : %{y:,}<extra>"
+                + instrument
+                + "</extra>",
+            )
+        )
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(
+        title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}}, rangemode="tozero"
+    )
+    _mise_en_page(fig, 320)
+    if len(series) > 1:
+        _legende_en_haut(fig)
+    return fig
 
 
 def carte_chaleur(

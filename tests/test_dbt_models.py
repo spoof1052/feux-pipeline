@@ -230,6 +230,37 @@ def test_incremental_only_processes_new_rows(db):
     assert query(db, "select count(*) from metier.fct_detections") == [(10,)]
 
 
+def test_archive_sp_remplace_le_nrt(db):
+    """Étape 9 : l'archive d'un jour remplace le NRT du même satellite, après coup."""
+    assert transform.main(["build"]) == 0
+    # L'archive NOAA-20 du 12/07 arrive : le même feu, géolocalisé un peu différemment.
+    later = datetime(2026, 11, 1, 6)
+    insert_detections(
+        db, [det("VIIRS_NOAA20_SP", 44.50015, -0.90015, "2026-07-12", "1250", "N20", "h")], later
+    )
+    con = storage.connect(db)
+    con.execute(
+        "insert into meta.ingestion_windows values ('arch-historique-x', 'VIIRS_NOAA20_SP', "
+        "'2026-07-12', '2026-07-12', 'success', 1, 1, 0, null)"
+    )
+    con.close()
+    assert transform.main(["build"]) == 0
+
+    # Le 12/07 en Gironde : l'archive NOAA-20 et le NRT NOAA-21 (pas d'archive pour lui).
+    assert query(
+        db,
+        "select produit_firms from metier.fct_detections "
+        "where code_departement = '33' and date_acquisition = '2026-07-12' order by 1",
+    ) == [("VIIRS_NOAA20_SP",), ("VIIRS_NOAA21_NRT",)]
+    # Tout le NRT NOAA-20 du 12/07 est remplacé, y compris la détection de confiance faible
+    # des Bouches-du-Rhône, absente de l'archive : 9 - 2 + 1. Les autres jours sont gardés.
+    assert query(db, "select count(*) from metier.fct_detections") == [(8,)]
+    # La couche localisée garde les deux versions : rien n'est perdu.
+    assert query(
+        db, "select count(*) from nettoye.int_detections_localisees where est_en_france"
+    ) == [(10,)]
+
+
 # --- étape 4 : la qualité bloque la publication ------------------------------------------
 
 

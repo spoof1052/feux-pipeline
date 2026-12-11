@@ -4,7 +4,7 @@ data_tests:
   - name: assert_agregats_conservent_les_feux
     description: L'agrégat quotidien compte exactement les feux probables de la table de faits.
   - name: assert_faits_couvrent_la_france
-    description: Chaque détection localisée en France est présente une fois dans la table de faits.
+    description: Chaque détection retenue et localisée en France est présente une fois dans la table de faits.
   - name: assert_derniere_ingestion_reussie
     description: "Alerte si la dernière ingestion est partielle ou en échec (non bloquant)."
   - name: assert_agregat_mensuel_conserve_les_feux

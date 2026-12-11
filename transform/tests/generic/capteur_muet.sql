@@ -26,7 +26,7 @@ fin as (
 derniere_execution as (
     select run_id
     from {{ source('meta', 'ingestion_runs') }}
-    where status in ('success', 'partial')
+    where status in ('success', 'partial') and {{ est_ingestion_quotidienne() }}
     order by started_at desc
     limit 1
 ),

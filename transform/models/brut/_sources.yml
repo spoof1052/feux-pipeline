@@ -153,7 +153,8 @@ sources:
           freshness:
             warn_after: {count: 30, period: hour}
             error_after: {count: 54, period: hour}
-            filter: "status in ('success', 'partial')"
+            # Un rattrapage d'historique ne compte pas : il masquerait une ingestion arrêtée.
+            filter: "status in ('success', 'partial') and run_id not like '%-historique-%'"
       - name: ingestion_windows
         config:
           meta:

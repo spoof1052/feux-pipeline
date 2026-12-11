@@ -6,14 +6,14 @@
 
 with detections as (
 
-    select * from {{ ref('int_detections_localisees') }}
+    select * from {{ ref('int_detections_retenues') }}
     where est_en_france
 
 ),
 
 sites as (
 
-    select maille_id, est_site_persistant, est_site_industriel, site_industriel_proche
+    select maille_id, annee, est_site_persistant, est_site_industriel, site_industriel_proche
     from {{ ref('int_sites_persistants') }}
 
 ),
@@ -46,7 +46,8 @@ qualifiees as (
             as site_industriel_proche,
         d.ingere_le
     from detections as d
-    left join sites as s using (maille_id)
+    left join sites as s
+        on s.maille_id = d.maille_id and s.annee = year(d.date_acquisition)
 
 )
 

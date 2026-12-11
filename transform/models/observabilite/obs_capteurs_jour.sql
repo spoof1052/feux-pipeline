@@ -16,11 +16,15 @@ with jours_interroges as (
 -- Capteurs demandés lors de la dernière ingestion. Un capteur retiré de la configuration
 -- (VIIRS S-NPP à l'étape 2) garde son historique mais ne doit pas ressembler à une panne.
 -- Les identifiants d'exécution commencent par leur horodatage : le plus grand est le dernier.
+-- Les rattrapages d'historique (produits d'archive SP) n'en font pas partie.
 actifs as (
 
     select distinct source as produit_firms
     from {{ source('meta', 'ingestion_windows') }}
-    where run_id = (select max(run_id) from {{ source('meta', 'ingestion_windows') }})
+    where run_id = (
+        select max(run_id) from {{ source('meta', 'ingestion_windows') }}
+        where {{ est_ingestion_quotidienne() }}
+    )
 
 ),
 

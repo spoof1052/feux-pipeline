@@ -20,6 +20,9 @@ from feux_pipeline.config import MAX_DAY_RANGE
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+# Dates disponibles pour chaque produit (NRT et archive « SP »), en CSV :
+# data_id,min_date,max_date
+AVAILABILITY_URL = "https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv"
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -71,6 +74,29 @@ def check_body(text: str) -> str:
     raise FirmsRetryableError(f"Réponse inattendue : {first_line[:200]!r}")
 
 
+def parse_availability(text: str) -> dict[str, tuple[date, date]]:
+    """Lit la réponse de data_availability : {produit: (première date, dernière date)}."""
+    lignes = [ligne.strip() for ligne in text.strip().splitlines() if ligne.strip()]
+    if not lignes or not lignes[0].lower().startswith("data_id"):
+        premiere = lignes[0][:200] if lignes else ""
+        if "invalid" in premiere.lower() or "map_key" in premiere.lower():
+            raise FirmsError(f"Réponse FIRMS refusée : {premiere}")
+        raise FirmsRetryableError(f"Réponse inattendue : {premiere!r}")
+    entetes = [h.strip().lower() for h in lignes[0].split(",")]
+    i_id, i_min, i_max = (entetes.index(c) for c in ("data_id", "min_date", "max_date"))
+    dispo: dict[str, tuple[date, date]] = {}
+    for ligne in lignes[1:]:
+        champs = [c.strip() for c in ligne.split(",")]
+        try:
+            dispo[champs[i_id].upper()] = (
+                date.fromisoformat(champs[i_min]),
+                date.fromisoformat(champs[i_max]),
+            )
+        except (IndexError, ValueError):
+            log.warning("Ligne de disponibilité illisible ignorée : %r", ligne[:200])
+    return dispo
+
+
 class SourceFirms(Protocol):
     """Ce dont l'ingestion a besoin : un vrai client FIRMS, ou un faux dans les tests."""
 
@@ -116,6 +142,15 @@ class FirmsClient:
                 )
                 self.sleep(wait)
         raise AssertionError("inatteignable")  # pragma: no cover
+
+    def availability(self) -> dict[str, tuple[date, date]]:
+        """Période couverte par chaque produit FIRMS (une seule requête)."""
+        url = f"{AVAILABILITY_URL}/{self.map_key}/ALL"
+        self.requests_made += 1
+        resp = self.http.get(url)
+        if resp.status_code >= 400:
+            raise FirmsError(f"data_availability : HTTP {resp.status_code}")
+        return parse_availability(resp.text)
 
     def _get_once(self, url: str) -> str:
         resp = self.http.get(url)

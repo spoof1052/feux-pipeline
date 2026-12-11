@@ -16,8 +16,16 @@ from typing import Any
 from feux_pipeline.tableau import carto, graphiques
 from feux_pipeline.tableau.donnees import Publication
 
-# Nombre minimal d'années complètes pour parler de tendance sur le début de saison.
+# Nombre minimal d'années complètes pour tracer le début de saison d'une région.
 MIN_ANNEES_TENDANCE = 2
+# Nombre minimal de saisons pour donner une pente (jours par décennie) : en dessous, une
+# seule année atypique suffit à la faire basculer.
+MIN_ANNEES_PENTE = 10
+# Au-delà de cette durée, l'accueil passe d'une barre par jour à une ligne par mois.
+JOURS_MAX_SERIE_QUOTIDIENNE = 400
+# La chronologie mois par mois de la page saison se limite aux derniers mois : sur 25 ans,
+# 300 colonnes deviendraient illisibles. Le profil saisonnier résume tout l'historique.
+MOIS_CHRONOLOGIE = 24
 
 
 @dataclass(frozen=True)
@@ -70,17 +78,25 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         geojson, {d["code_departement"]: d["mailles"] for d in par_dep}, "Mailles-jours en feu"
     )
 
-    par_jour = {
-        r["date_acquisition"]: r["mailles"]
-        for r in pub.lignes(
-            "select date_acquisition, sum(nb_mailles_feu) as mailles "
-            "from agg_feux_jour_departement group by date_acquisition"
+    if per["nb_jours"] > JOURS_MAX_SERIE_QUOTIDIENNE:
+        serie, jours, mois_serie = _serie_longue(pub)
+    else:
+        par_jour = {
+            r["date_acquisition"]: r["mailles"]
+            for r in pub.lignes(
+                "select date_acquisition, sum(nb_mailles_feu) as mailles "
+                "from agg_feux_jour_departement group by date_acquisition"
+            )
+        }
+        les_jours = _jours(per["debut"], per["fin"]) if per["debut"] else []
+        serie = graphiques.html(
+            graphiques.serie_quotidienne(
+                les_jours, [par_jour.get(j, 0) for j in les_jours], "Mailles en feu"
+            ),
+            "serie-quotidienne",
         )
-    }
-    jours = _jours(per["debut"], per["fin"]) if per["debut"] else []
-    serie = graphiques.serie_quotidienne(
-        jours, [par_jour.get(j, 0) for j in jours], "Mailles en feu"
-    )
+        jours = [{"jour": j, "mailles": par_jour.get(j, 0)} for j in les_jours]
+        mois_serie = []
     nb_departements_touches = sum(1 for d in par_dep if d["mailles"] > 0)
     return {
         "periode": per,
@@ -90,9 +106,43 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
         "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
         "carte": graphiques.html(carte, "carte-departements"),
-        "serie": graphiques.html(serie, "serie-quotidienne"),
-        "jours": [{"jour": j, "mailles": par_jour.get(j, 0)} for j in jours],
+        "serie": serie,
+        "jours": jours,
+        "mois_serie": mois_serie,
     }
+
+
+def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Mailles-jours en feu par mois, une ligne par instrument.
+
+    Sur plusieurs années, une barre par jour devient illisible ; et additionner MODIS et
+    VIIRS ferait croire à une hausse en 2012, quand VIIRS (qui voit des feux plus petits)
+    arrive. Chaque instrument a donc sa ligne.
+    """
+    lignes = pub.lignes(
+        """
+        select cast(date_trunc('month', date_acquisition) as date) as mois, instrument,
+            count(distinct (maille_id, date_acquisition)) as mailles
+        from fct_detections
+        where est_feu_probable and instrument in ('MODIS', 'VIIRS')
+        group by all
+        order by mois
+        """
+    )
+    if not lignes:
+        return "", [], []
+    mois = _mois_entre(lignes[0]["mois"], lignes[-1]["mois"])
+    valeurs = {(r["mois"], r["instrument"]): r["mailles"] for r in lignes}
+    instruments = [i for i in ("MODIS", "VIIRS") if any(r["instrument"] == i for r in lignes)]
+    # Avant le premier mois d'un instrument (VIIRS avant 2012), pas de point : il n'existait
+    # pas encore, ce n'est pas un zéro.
+    debuts = {i: min(r["mois"] for r in lignes if r["instrument"] == i) for i in instruments}
+    series: dict[str, list[float | None]] = {
+        i: [valeurs.get((m, i), 0) if m >= debuts[i] else None for m in mois] for i in instruments
+    }
+    figure = graphiques.series_mensuelles(mois, series, "Mailles-jours en feu")
+    tableau = [{"mois": m, **{i: series[i][k] for i in instruments}} for k, m in enumerate(mois)]
+    return graphiques.html(figure, "serie-mensuelle"), [], tableau
 
 
 def regions(pub: Publication) -> dict[str, Any]:
@@ -215,6 +265,7 @@ def saison(pub: Publication) -> dict[str, Any]:
     mois_couverts: list[dict[str, Any]] = []
     if par_mois:
         mois = _mois_entre(min(r["mois"] for r in par_mois), max(r["mois"] for r in par_mois))
+        mois = mois[-MOIS_CHRONOLOGIE:]
         valeurs = {(r["mois"], r["nom_region"]): r["nb_mailles_jours"] for r in par_mois}
         # Les mois avec des feux portent leur couverture ; les autres, celle de la collecte.
         couverture_feux = {r["mois"]: r["nb_jours_couverts"] for r in par_mois}
@@ -233,6 +284,7 @@ def saison(pub: Publication) -> dict[str, Any]:
             "chaleur-mois-regions",
         )
         mois_couverts = [{"mois": m, "jours": jours_couverts[m]} for m in mois]
+    profil = _profil_saisonnier(par_mois, regions_metro)
 
     # 2. Début de la saison estivale, année par année.
     lignes = pub.lignes(
@@ -244,30 +296,104 @@ def saison(pub: Publication) -> dict[str, Any]:
         """
     )
     saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
-    figures = []
+    figures, pentes = [], []
     if len(saisons_completes) >= MIN_ANNEES_TENDANCE:
         for region in sorted({r["nom_region"] for r in lignes}):
-            points = [
-                r
-                for r in lignes
-                if r["nom_region"] == region
-                and r["est_saison_complete"]
-                and r["jour_debut_saison"] is not None
-            ]
-            if len(points) >= MIN_ANNEES_TENDANCE:
-                fig = graphiques.debut_saison(
-                    [p["annee"] for p in points], [p["jour_debut_saison"] for p in points], region
-                )
-                ident = "saison-" + str(points[0]["code_region"])
-                figures.append({"region": region, "html": graphiques.html(fig, ident)})
+            series: dict[str, tuple[list[int], list[int]]] = {}
+            for instrument in ("MODIS", "VIIRS"):
+                points = [
+                    r
+                    for r in lignes
+                    if r["nom_region"] == region
+                    and r["instrument"] == instrument
+                    and r["est_saison_complete"]
+                    and r["jour_debut_saison"] is not None
+                ]
+                if len(points) < MIN_ANNEES_TENDANCE:
+                    continue
+                annees = [p["annee"] for p in points]
+                jours = [p["jour_debut_saison"] for p in points]
+                series[instrument] = (annees, jours)
+                if len(points) >= MIN_ANNEES_PENTE:
+                    pentes.append(
+                        {
+                            "region": region,
+                            "instrument": instrument,
+                            "nb_saisons": len(points),
+                            "premiere": annees[0],
+                            "derniere": annees[-1],
+                            "pente": round(pente_par_decennie(annees, jours), 1),
+                        }
+                    )
+            if series:
+                fig = graphiques.debut_saison(series, region)
+                code = next(r["code_region"] for r in lignes if r["nom_region"] == region)
+                figures.append({"region": region, "html": graphiques.html(fig, f"saison-{code}")})
     return {
         "periode": periode(pub),
         "chaleur": chaleur,
         "mois_couverts": mois_couverts,
+        "mois_chronologie": MOIS_CHRONOLOGIE,
+        "profil": profil,
         "lignes": lignes,
         "saisons_completes": saisons_completes,
         "min_annees": MIN_ANNEES_TENDANCE,
+        "min_annees_pente": MIN_ANNEES_PENTE,
         "figures": figures,
+        "pentes": sorted(pentes, key=lambda p: (p["instrument"], p["pente"])),
+    }
+
+
+def pente_par_decennie(annees: list[int], jours: list[int]) -> float:
+    """Pente de la droite des moindres carrés, en jours par décennie.
+
+    Négative : la saison commence plus tôt d'année en année. C'est une description, pas un
+    test statistique : la variabilité d'une année à l'autre est grande.
+    """
+    n = len(annees)
+    if n < 2:
+        raise ValueError("Il faut au moins deux années")
+    mx, my = sum(annees) / n, sum(jours) / n
+    sxx = sum((x - mx) ** 2 for x in annees)
+    if sxx == 0:
+        raise ValueError("Années toutes identiques")
+    sxy = sum((x - mx) * (y - my) for x, y in zip(annees, jours, strict=True))
+    return sxy / sxx * 10
+
+
+def _profil_saisonnier(
+    par_mois: list[dict[str, Any]], regions_metro: list[str]
+) -> dict[str, Any] | None:
+    """Région x mois de l'année, en moyenne sur les mois entièrement collectés.
+
+    Résume tout l'historique en une figure : quels mois brûlent, dans quelle région.
+    N'apparaît qu'à partir de deux années collectées pour au moins un mois.
+    """
+    complets = [r for r in par_mois if r["est_mois_complet"]]
+    nb_annees: dict[int, set[int]] = {}
+    for r in complets:
+        nb_annees.setdefault(r["mois"].month, set()).add(r["mois"].year)
+    if not nb_annees or max(len(a) for a in nb_annees.values()) < 2:
+        return None
+    totaux: dict[tuple[int, str], float] = {}
+    for r in complets:
+        cle = (r["mois"].month, r["nom_region"])
+        totaux[cle] = totaux.get(cle, 0) + r["nb_mailles_jours"]
+    z: list[list[float | None]] = [
+        [
+            round(totaux.get((m, reg), 0) / len(nb_annees[m]), 1) if m in nb_annees else None
+            for m in range(1, 13)
+        ]
+        for reg in regions_metro
+    ]
+    figure = graphiques.carte_chaleur(
+        list(MOIS_COURTS), regions_metro, z, "Mailles-jours en feu par an (moyenne)"
+    )
+    return {
+        "html": graphiques.html(figure, "profil-saisonnier"),
+        "annees_par_mois": [
+            {"mois": MOIS_COURTS[m - 1], "annees": len(nb_annees.get(m, ()))} for m in range(1, 13)
+        ],
     }
 
 

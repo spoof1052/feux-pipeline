@@ -6,7 +6,7 @@
     <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
     <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">mailles-jours en feu <small>(mailles de ~1 km² touchées, cumulées sur les jours)</small></span></div>
     <div class="tuile"><span class="valeur">{{ nb_departements_touches }}</span><span class="libelle">départements touchés sur {{ nb_departements }}</span></div>
-    <div class="tuile"><span class="valeur">{{ periode.nb_jours }}</span><span class="libelle">jours observés</span></div>
+    <div class="tuile"><span class="valeur">{{ periode.nb_jours | nombre }}</span><span class="libelle">jours observés</span></div>
   </div>
 </section>
 
@@ -17,6 +17,20 @@
 </section>
 
 <section aria-labelledby="titre-serie">
+  {% if mois_serie %}
+  <h2 id="titre-serie">Mois après mois</h2>
+  <p class="aide">Mailles-jours en feu en France chaque mois, une ligne par instrument : MODIS (pixels de 1 km, depuis 2000) et VIIRS (375 m, depuis 2012). VIIRS voit des feux plus petits ; additionner les deux ferait croire à une hausse en 2012.</p>
+  <figure class="graphique">{{ serie | safe }}</figure>
+  <details>
+    <summary>Voir les données</summary>
+    <table>
+      <thead><tr><th scope="col">Mois</th>{% for i in mois_serie[0].keys() if i != "mois" %}<th scope="col" class="nombre">{{ i }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for m in mois_serie %}<tr><td>{{ m.mois | date_fr }}</td>{% for i, v in m.items() if i != "mois" %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% else %}
   <h2 id="titre-serie">Jour après jour</h2>
   <p class="aide">Nombre de mailles en feu en France chaque jour, tous satellites confondus. Une même zone vue par deux satellites ne compte qu'une fois.</p>
   <figure class="graphique">{{ serie | safe }}</figure>
@@ -29,13 +43,14 @@
       </tbody>
     </table>
   </details>
+  {% endif %}
 </section>
 
 <section aria-labelledby="titre-questions">
   <h2 id="titre-questions">Les questions posées</h2>
   <ul class="questions">
     <li><a href="regions.html">Quelles régions brûlent le plus ?</a> Classement en volume et rapporté à la surface.</li>
-    <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Il faut plusieurs années complètes pour répondre : la page dit où en est l'historique.</li>
+    <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Début de la saison estivale, année après année, depuis 2001.</li>
     <li><a href="methode.html">Quelle part des feux déclarés est détectée ?</a> Demande le croisement avec la base BDIFF, prévu dans une étape suivante.</li>
   </ul>
 </section>

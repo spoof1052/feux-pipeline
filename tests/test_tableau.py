@@ -93,13 +93,15 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
     for annee in annees_completes:
         lignes_saison.append(("93", annee, 5, 153, True))
     valeurs_saison = ", ".join(
-        f"('{r}-{a}', '{r}', {a}, {m}, 1, make_date({a}, 7, 1), make_date({a}, 7, 1), 182,"
+        f"('{r}-{a}-VIIRS', '{r}', 'VIIRS', {a}, {m}, 1, make_date({a}, 7, 1),"
+        f" make_date({a}, 7, 1), 182,"
         f" make_date({a}, 8, 1), 213, make_date({a}, 7, 15), {j}, 153, {str(c).lower()})"
         for r, a, m, j, c in lignes_saison
     )
     table(
         "agg_saison_region_annee",
-        "select * from (values " + valeurs_saison + ") as t(region_annee_id, code_region, annee, "
+        "select * from (values " + valeurs_saison + ") as t(region_annee_id, code_region, "
+        "instrument, annee, "
         "nb_mailles_feu, nb_jours_avec_feu, premier_jour_feu, date_debut_saison, "
         "jour_debut_saison, date_fin_saison, jour_fin_saison, date_pic, nb_jours_couverts, "
         "nb_jours_saison, est_saison_complete)",
@@ -371,6 +373,85 @@ def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
     pub.fermer()
     assert ctx["saisons_completes"] == [2023, 2024, 2025]
     assert [f["region"] for f in ctx["figures"]] == ["Provence-Alpes-Côte d'Azur"]
+    assert ctx["pentes"] == []  # 3 saisons : trop peu pour une pente
+
+
+def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
+    annees = tuple(range(2010, 2022))
+    dossier = ecrire_publication(tmp_path / "p", annees_completes=annees)
+    pub = ouvrir(dossier)
+    ctx = pages.saison(pub)
+    pub.fermer()
+    # toutes les saisons du jeu d'essai commencent le jour 182 : pente nulle
+    assert ctx["pentes"] == [
+        {
+            "region": "Provence-Alpes-Côte d'Azur",
+            "instrument": "VIIRS",
+            "nb_saisons": 12,
+            "premiere": 2010,
+            "derniere": 2021,
+            "pente": 0.0,
+        }
+    ]
+
+
+def test_pente_par_decennie():
+    assert pages.pente_par_decennie([2000, 2010, 2020], [200, 190, 180]) == pytest.approx(-10)
+    assert pages.pente_par_decennie([2001, 2002], [180, 181]) == pytest.approx(10)
+    with pytest.raises(ValueError):
+        pages.pente_par_decennie([2001], [180])
+    with pytest.raises(ValueError):
+        pages.pente_par_decennie([2001, 2001], [180, 170])
+
+
+def test_profil_saisonnier_moyenne_sur_les_mois_complets():
+    d = date
+    par_mois = [
+        {
+            "mois": d(2024, 8, 1),
+            "nom_region": "Corse",
+            "nb_mailles_jours": 10,
+            "est_mois_complet": True,
+        },
+        {
+            "mois": d(2025, 8, 1),
+            "nom_region": "Corse",
+            "nb_mailles_jours": 30,
+            "est_mois_complet": True,
+        },
+        # incomplet : ignoré dans la moyenne
+        {
+            "mois": d(2026, 8, 1),
+            "nom_region": "Corse",
+            "nb_mailles_jours": 99,
+            "est_mois_complet": False,
+        },
+        {
+            "mois": d(2025, 3, 1),
+            "nom_region": "Bretagne",
+            "nb_mailles_jours": 4,
+            "est_mois_complet": True,
+        },
+    ]
+    profil = pages._profil_saisonnier(par_mois, ["Corse", "Bretagne"])
+    assert profil is not None
+    annees = {m["mois"]: m["annees"] for m in profil["annees_par_mois"]}
+    assert annees["août"] == 2 and annees["mars"] == 1 and annees["janv."] == 0
+    assert "20.0" in profil["html"] or "20," in profil["html"]
+    # une seule année par mois : pas encore de profil
+    assert pages._profil_saisonnier(par_mois[:1] + par_mois[3:], ["Corse"]) is None
+
+
+def test_accueil_longue_periode_une_ligne_par_instrument(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(pages, "JOURS_MAX_SERIE_QUOTIDIENNE", 2)
+    dossier = ecrire_publication(tmp_path / "p")
+    pub = ouvrir(dossier)
+    ctx = pages.vue_ensemble(pub)
+    pub.fermer()
+    assert ctx["jours"] == []
+    # décembre 2026 : VIIRS voit 1 maille-jour (a et b, même maille, même jour), MODIS 1
+    assert ctx["mois_serie"] == [{"mois": date(2026, 12, 1), "MODIS": 1, "VIIRS": 1}]
+    assert "serie-mensuelle" in ctx["serie"]
 
 
 def test_carte_des_points(publication: Path):

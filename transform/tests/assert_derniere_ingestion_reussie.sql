@@ -6,6 +6,6 @@
 
 select run_id, started_at, status, windows_failed, error
 from {{ source('meta', 'ingestion_runs') }}
-where status <> 'running'
+where status <> 'running' and {{ est_ingestion_quotidienne() }}
 qualify row_number() over (order by started_at desc) = 1
     and status <> 'success'

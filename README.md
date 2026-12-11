@@ -121,13 +121,15 @@ uv run feux-ref              # contours des départements et sites industriels (
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/ (ouvrir site/index.html)
 uv run feux-rapport          # résumé de la dernière exécution
+uv run feux-historique --simulation   # historique : plan et durée, sans rien télécharger
+uv run feux-historique       # charge l'archive FIRMS, aussi loin qu'elle remonte (~1 h 15 au moins)
 ```
 
 Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeline.orchestration`, puis ouvrir http://127.0.0.1:3000.
 
 Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
 
-Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages.
+Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages. Pour charger l'historique en production : Actions, « Pipeline quotidien », « Run workflow », avec `max` (ou une date) dans le champ du rattrapage ([détails](docs/etape-9-historique.md)).
 
 ### Les résultats chiffrés
 
@@ -153,7 +155,7 @@ Le premier lancement sur GitHub Actions a échoué : sur une machine neuve, dbt 
 
 ### Les limites
 
-- **La saison des feux ne peut pas encore être comparée.** Il faut plusieurs saisons d'été complètes. La page le dit au lieu d'afficher une tendance fausse. Il faudra charger l'archive FIRMS des années passées.
+- **La saison des feux ne peut être comparée qu'une fois l'historique chargé** (`feux-historique`, [étape 9](docs/etape-9-historique.md)). Avant, la page le dit au lieu d'afficher une tendance fausse. Après, deux séries séparées (MODIS depuis 2001, VIIRS depuis 2012) : leur pente est une description, pas un test statistique.
 - **La BDIFF (feux déclarés) n'est pas encore intégrée**, donc la question 3 reste ouverte.
 - **Le registre IREP publié ne contient que l'année 2019.** Un site fermé depuis peut encore écarter des détections à tort.
 - **Dix jours de décembre ne disent rien d'une année.** En hiver, ce sont surtout des brûlages agricoles.
@@ -162,7 +164,7 @@ Le premier lancement sur GitHub Actions a échoué : sur une machine neuve, dbt 
 
 ### Pour aller plus loin
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Journal](JOURNAL.md)
 
 ## English
 
@@ -212,13 +214,15 @@ uv run feux-ref              # department boundaries and industrial sites (once)
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/ (open site/index.html)
 uv run feux-rapport          # summary of the last run
+uv run feux-historique --simulation   # history: plan and duration, downloads nothing
+uv run feux-historique       # loads the FIRMS archive as far back as it goes (1 h 15 at least)
 ```
 
 Or run everything from the Dagster UI: `uv run dagster dev -m feux_pipeline.orchestration`, then open http://127.0.0.1:3000.
 
 Tests, lint and types: `uv run pytest`, `uv run ruff check .` and `uv run mypy` (or run `uv run pre-commit install` once to check before every commit). dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
 
-To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source.
+To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source. To load the history in production: Actions, "Pipeline quotidien", "Run workflow", with `max` (or a date) in the backfill field ([details, FR](docs/etape-9-historique.md)).
 
 ### Results
 
@@ -244,7 +248,7 @@ The first GitHub Actions run failed: on a fresh machine, dbt was given a relativ
 
 ### Limits
 
-- **The fire season cannot be compared yet.** It needs several complete summer seasons, and the page says so instead of showing a fake trend. The FIRMS archive for past years still has to be loaded.
+- **The fire season can only be compared once the history is loaded** (`feux-historique`, [step 9, FR](docs/etape-9-historique.md)). Until then, the page says so instead of showing a fake trend. Afterwards, there are two separate series (MODIS since 2001, VIIRS since 2012). Their slope is a description, not a statistical test.
 - **BDIFF (declared fires) is not integrated yet**, so question 3 is still open.
 - **The published IREP register only covers 2019.** A site closed since then can still wrongly exclude detections.
 - **Ten days of December say nothing about a year.** In winter, detections are mostly agricultural burning.
@@ -253,7 +257,7 @@ The first GitHub Actions run failed: on a fresh machine, dbt was given a relativ
 
 ### Further reading (French)
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Journal](JOURNAL.md)
 
 ---
 
