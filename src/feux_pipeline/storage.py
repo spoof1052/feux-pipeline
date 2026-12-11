@@ -90,6 +90,32 @@ create table if not exists meta.ingestion_runs (
     error varchar
 );
 
+-- Observabilité (étape 7) : une ligne par étape de chaque exécution du pipeline, quel que
+-- soit son lanceur (Dagster, GitHub Actions, ligne de commande).
+create table if not exists meta.pipeline_etapes (
+    run_id varchar not null,
+    etape varchar not null,
+    debut timestamp not null,
+    fin timestamp,
+    statut varchar not null,
+    details varchar,
+    primary key (run_id, etape)
+);
+
+-- Résultat de chaque nœud dbt (modèle, test, test unitaire) à chaque exécution.
+create table if not exists meta.resultats_dbt (
+    run_id varchar not null,
+    execute_le timestamp not null,
+    unique_id varchar not null,
+    type_noeud varchar,
+    nom varchar,
+    statut varchar,
+    nb_echecs bigint,
+    duree_s double,
+    message varchar,
+    primary key (run_id, unique_id)
+);
+
 create table if not exists meta.ingestion_windows (
     run_id varchar not null,
     source varchar not null,

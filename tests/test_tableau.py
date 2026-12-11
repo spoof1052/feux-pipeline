@@ -140,9 +140,54 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
                nom_departement, code_region, libelle, rang)
         """,
     )
+    # Observabilité : la veille publiée, avant-hier bloquée, et l'exécution courante, encore
+    # « incomplete » au moment où dbt a construit la table.
+    table(
+        "obs_executions",
+        """
+        select * from (values
+            ('run-08', timestamp '2026-12-08 05:17', timestamp '2026-12-08 05:18', 60.0,
+             'bloquee', false, 'build', 'Contrôles dbt en échec', 4, 12, 70, 0, 1,
+             timestamp '2026-12-08 02:00', 3.3),
+            ('run-09', timestamp '2026-12-09 05:17', timestamp '2026-12-09 05:18', 55.0,
+             'publiee', true, null, null, 6, 20, 72, 1, 0, timestamp '2026-12-09 01:00', 4.3),
+            ('run-10', timestamp '2026-12-10 05:17', timestamp '2026-12-10 05:17:30', 30.0,
+             'incomplete', false, null, null, 4, 7, null, null, null,
+             timestamp '2026-12-10 01:30', 3.8)
+        ) as t(run_id, debut, fin, duree_s, statut, avec_avertissement, etapes_en_echec,
+               erreur, nb_etapes, nouvelles_detections, controles_reussis,
+               controles_en_alerte, controles_en_echec, derniere_detection_utc, age_donnees_h)
+        """,
+    )
+    table(
+        "obs_capteurs_jour",
+        """
+        select * from (values
+            (date '2026-12-09', 'VIIRS_NOAA20_NRT', 4, 3, true),
+            (date '2026-12-10', 'VIIRS_NOAA20_NRT', 5, 5, true),
+            (date '2026-12-09', 'MODIS_NRT', 0, 0, true),
+            (date '2026-12-10', 'MODIS_NRT', 1, 1, true),
+            (date '2026-12-10', 'VIIRS_SNPP_NRT', 0, 0, false)
+        ) as t(jour, produit_firms, nb_detections, nb_detections_fiables, est_capteur_actif)
+        """,
+    )
+    table(
+        "obs_controles",
+        """
+        select * from (values
+            ('test.feux.capteur_muet_alerte', 'capteur_muet_alerte', 'test', 2, 1, 1, 0,
+             'pass', timestamp '2026-12-09 05:17', timestamp '2026-12-08 05:17', 0.2),
+            ('test.feux.unique_x.h', 'unique_x', 'test', 2, 2, 0, 0, 'pass',
+             timestamp '2026-12-09 05:17', null, 0.1)
+        ) as t(unique_id, nom, type_noeud, nb_executions, nb_reussites, nb_alertes,
+               nb_echecs, dernier_statut, derniere_execution, dernier_probleme_le,
+               duree_moyenne_s)
+        """,
+    )
     con.close()
     manifeste = {
         "publie_le": "2026-12-10T05:17:00+00:00",
+        "run_id": "run-10",
         "controles": {"fraicheur": {"pass": 1}, "build": {"pass": 72}},
         "alertes": 0,
         "lignes": {
@@ -154,6 +199,9 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "agg_feux_mois_region": 2,
             "fct_mailles_jours": 2,
             "agg_episodes": 2,
+            "obs_executions": 3,
+            "obs_capteurs_jour": 5,
+            "obs_controles": 2,
         },
     }
     (dossier / "manifest.json").write_text(json.dumps(manifeste), encoding="utf-8")
@@ -311,6 +359,26 @@ def test_couleur_episode_au_dela_de_quatre():
     assert graphiques.couleur_episode(None) == graphiques.AUTRES_EPISODES
 
 
+def test_sante_du_pipeline(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.sante(pub)
+    pub.fermer()
+    # L'exécution qui a produit la publication est reconnue grâce au manifeste.
+    assert [(e["run_id"], e["statut"]) for e in ctx["executions"]] == [
+        ("run-10", "publiee"),
+        ("run-09", "publiee"),
+        ("run-08", "bloquee"),
+    ]
+    assert ctx["courante"]["run_id"] == "run-10"
+    assert ctx["nb_publiees"] == 2
+    assert ctx["controles_reussis"] == 72
+    # Seuls les contrôles qui ont déjà alerté ou échoué sont listés.
+    assert [c["nom"] for c in ctx["controles_a_surveiller"]] == ["capteur_muet_alerte"]
+    # Un capteur retiré n'apparaît pas sur le graphique.
+    assert "VIIRS_NOAA20_NRT" in ctx["capteurs"] and "MODIS_NRT" in ctx["capteurs"]
+    assert "VIIRS_SNPP_NRT" not in ctx["capteurs"]
+
+
 def test_empreinte_du_pixel():
     rect = graphiques.empreinte(45.0, 2.0, 1.0, 0.5)
     assert rect[0] == rect[-1]
@@ -332,6 +400,7 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
         "carte.html",
         "regions.html",
         "saison.html",
+        "sante.html",
         "methode.html",
         "style.css",
         "plotly.min.js",

@@ -16,7 +16,7 @@
       <nav aria-label="Pages">
         <ul>
           {% for p in pages %}
-          <li><a href="{{ p.fichier }}"{% if p.fichier == page.fichier %} aria-current="page"{% endif %}>{{ p.titre }}</a></li>
+          <li><a href="{{ p.fichier }}"{% if p.fichier == page.fichier %} aria-current="page"{% endif %}>{{ p.libelle_menu }}</a></li>
           {% endfor %}
         </ul>
       </nav>

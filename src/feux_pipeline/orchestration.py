@@ -40,7 +40,7 @@ from dagster import (
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 from dotenv import load_dotenv
 
-from feux_pipeline import industriels, ingest, publish, reference, storage, transform
+from feux_pipeline import industriels, ingest, observabilite, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
 from feux_pipeline.reference import ReferentielError
 
@@ -88,21 +88,26 @@ def resumer_run_results(run_results: dict) -> dict[str, int]:
     ],
 )
 def ingestion_firms(context: AssetExecutionContext):
-    report = ingest.run(load_settings())
-    metadata = {
-        "statut": report.status,
-        "fenetres_ok": report.windows_ok,
-        "fenetres_en_echec": report.windows_failed,
-        "lignes_recues": report.rows_fetched,
-        "lignes_nouvelles": report.rows_inserted,
-    }
-    if report.status == "failed":
-        # Rien n'a pu être chargé : inutile de transformer et de publier.
-        raise Failure(description=" | ".join(report.errors)[:1000], metadata=metadata)
-    if report.status == "partial":
-        # Les capteurs qui ont répondu sont chargés ; la fraîcheur et le capteur muet
-        # décideront plus loin si la publication reste acceptable.
-        context.log.warning("Ingestion partielle : %s", " | ".join(report.errors)[:1000])
+    settings = load_settings()
+    with observabilite.etape(settings.duckdb_path, context.run_id, "ingestion") as suivi:
+        report = ingest.run(settings)
+        metadata = {
+            "statut": report.status,
+            "fenetres_ok": report.windows_ok,
+            "fenetres_en_echec": report.windows_failed,
+            "lignes_recues": report.rows_fetched,
+            "lignes_nouvelles": report.rows_inserted,
+        }
+        suivi.details = {**metadata, "ingestion_run_id": report.run_id}
+        if report.status == "failed":
+            # Rien n'a pu être chargé : inutile de transformer et de publier.
+            suivi.statut = observabilite.ECHEC
+            raise Failure(description=" | ".join(report.errors)[:1000], metadata=metadata)
+        if report.status == "partial":
+            # Les capteurs qui ont répondu sont chargés ; la fraîcheur et le capteur muet
+            # décideront plus loin si la publication reste acceptable.
+            suivi.statut = observabilite.AVERTISSEMENT
+            context.log.warning("Ingestion partielle : %s", " | ".join(report.errors)[:1000])
     yield MaterializeResult(asset_key="detections_firms", metadata=metadata)
     yield MaterializeResult(asset_key="historique_ingestion")
     yield MaterializeResult(asset_key="fenetres_ingestion")
@@ -112,10 +117,12 @@ def ingestion_firms(context: AssetExecutionContext):
     group_name="ingestion",
     description="Contours des départements (data.gouv.fr), dans raw.ref_departements.",
 )
-def referentiel_departements() -> MaterializeResult:
-    return MaterializeResult(
-        metadata={"departements": reference.run(load_settings(require_key=False))}
-    )
+def referentiel_departements(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run_id, "departements") as suivi:
+        nb = reference.run(settings)
+        suivi.details = {"departements": nb}
+    return MaterializeResult(metadata={"departements": nb})
 
 
 @asset(
@@ -127,17 +134,22 @@ def referentiel_departements() -> MaterializeResult:
 )
 def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
-    try:
-        nb = industriels.run(settings)
-    except (ReferentielError, OSError) as exc:
-        # Sans ce registre, seule la règle statistique (étape 3) écarte les sites industriels :
-        # le pipeline reste juste, un peu moins précis. On prévient sans bloquer.
-        context.log.warning("Registre des sites industriels non chargé : %s", exc)
-        con = storage.connect(settings.duckdb_path)
+    with observabilite.etape(settings.duckdb_path, context.run_id, "sites_industriels") as suivi:
         try:
-            nb = con.execute("select count(*) from raw.ref_sites_industriels").fetchone()[0]
-        finally:
-            con.close()
+            nb = industriels.run(settings)
+        except (ReferentielError, OSError) as exc:
+            # Sans ce registre, seule la règle statistique (étape 3) écarte les sites
+            # industriels : le pipeline reste juste, un peu moins précis. On prévient sans
+            # bloquer.
+            context.log.warning("Registre des sites industriels non chargé : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+            con = storage.connect(settings.duckdb_path)
+            try:
+                nb = con.execute("select count(*) from raw.ref_sites_industriels").fetchone()[0]
+            finally:
+                con.close()
+        suivi.details["sites"] = nb
     return MaterializeResult(metadata={"sites": nb})
 
 
@@ -157,18 +169,24 @@ class Traducteur(DagsterDbtTranslator):
 @dbt_assets(manifest=dbt_project.manifest_path, dagster_dbt_translator=Traducteur())
 def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource):
     """`dbt build` : chaque modèle devient un asset, chaque test dbt un contrôle (asset check)."""
-    invocation = dbt.cli(["build"], context=context, raise_on_error=False)
-    yield from invocation.stream()
-    resume = resumer_run_results(invocation.get_artifact("run_results.json"))
-    path = build_summary_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"termine_le": datetime.now(UTC).isoformat(timespec="seconds"), **resume}),
-        encoding="utf-8",
-    )
-    context.log.info("dbt build : %s", resume)
-    if not invocation.is_successful():
-        raise Failure(description=f"Contrôles dbt en échec : {resume}. Publication bloquée.")
+    db = load_settings(require_key=False).duckdb_path
+    with observabilite.etape(db, context.run_id, "build") as suivi:
+        invocation = dbt.cli(["build"], context=context, raise_on_error=False)
+        yield from invocation.stream()
+        resultats = invocation.get_artifact("run_results.json")
+        resume = resumer_run_results(resultats)
+        observabilite.enregistrer_resultats_dbt(db, context.run_id, resultats)
+        suivi.details = resume
+        path = build_summary_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"termine_le": datetime.now(UTC).isoformat(timespec="seconds"), **resume}),
+            encoding="utf-8",
+        )
+        context.log.info("dbt build : %s", resume)
+        if not invocation.is_successful():
+            suivi.statut = observabilite.BLOQUE
+            raise Failure(description=f"Contrôles dbt en échec : {resume}. Publication bloquée.")
 
 
 # --- Publication --------------------------------------------------------------------------
@@ -176,7 +194,7 @@ def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource):
 
 @asset(
     group_name="publication",
-    deps=[AssetKey(["metier", table]) for table in publish.TABLES],
+    deps=[AssetKey([schema, table]) for schema, table in publish.tables_publiees()],
     description=(
         "Tables métier exportées en Parquet pour le tableau de bord, seulement si la fraîcheur "
         "et tous les contrôles bloquants passent."
@@ -184,14 +202,20 @@ def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource):
 )
 def publication(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
+    db = settings.duckdb_path
     started = datetime.now(UTC)
-    fraicheur = publish.controler("fraicheur", ["source", "freshness"])
-    if not fraicheur.success:
-        raise Failure(description="Fraîcheur en échec : publication bloquée.")
+    with observabilite.etape(db, context.run_id, "fraicheur") as suivi:
+        fraicheur = publish.controler("fraicheur", ["source", "freshness"])
+        suivi.details = dict(fraicheur.statuses)
+        if not fraicheur.success:
+            suivi.statut = observabilite.BLOQUE
+            raise Failure(description="Fraîcheur en échec : publication bloquée.")
     statuts = json.loads(build_summary_path().read_text(encoding="utf-8"))
     statuts.pop("termine_le", None)
     build = publish.StepReport("build", True, Counter(statuts))
-    rows = publish.publier(settings, [fraicheur, build], started)
+    with observabilite.etape(db, context.run_id, "publication") as suivi:
+        rows = publish.publier(settings, [fraicheur, build], started, context.run_id)
+        suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
     return MaterializeResult(
         metadata={
             "dossier": str(settings.publication_dir),

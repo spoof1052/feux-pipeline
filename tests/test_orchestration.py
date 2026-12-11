@@ -22,7 +22,8 @@ def test_ingestion_feeds_dbt_sources():
 
 
 def test_publication_waits_for_all_business_tables():
-    assert parents("publication") == {f"metier/{t}" for t in publish.TABLES}
+    assert parents("publication") == {f"{s}/{t}" for s, t in publish.tables_publiees()}
+    assert "observabilite/obs_executions" in parents("publication")
 
 
 def test_dbt_tests_become_asset_checks():

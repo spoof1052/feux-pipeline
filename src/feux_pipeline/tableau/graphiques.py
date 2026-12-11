@@ -443,3 +443,35 @@ def carte_points(
         },
     )
     return fig
+
+
+def series_capteurs(jours: list[date], series: dict[str, list[float]], libelle: str) -> go.Figure:
+    """Une ligne par capteur, nommée au bout de la ligne et dans la légende.
+
+    3 capteurs au plus : les 3 premières couleurs des épisodes, vérifiées pour les
+    daltoniens sur tous les couples.
+    """
+    fig = go.Figure()
+    for (nom, valeurs), couleur in zip(series.items(), COULEURS_EPISODES, strict=False):
+        fig.add_trace(
+            go.Scatter(
+                x=jours,
+                y=valeurs,
+                name=nom,
+                mode="lines+markers",
+                line={"color": couleur, "width": 2},
+                marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
+                hovertemplate="%{x|%d/%m/%Y}<br>" + nom + " : %{y:,}<extra></extra>",
+            )
+        )
+    fig.update_xaxes(tickformat="%d/%m", showgrid=False)
+    fig.update_yaxes(
+        title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}}, rangemode="tozero"
+    )
+    fig = _mise_en_page(fig, 320)
+    fig.update_layout(
+        showlegend=True,
+        legend={"orientation": "h", "y": 1.12, "x": 0, "font": {"color": TEXTE}},
+        hovermode="x unified",
+    )
+    return fig

@@ -63,6 +63,9 @@ models:
     metier:
       +schema: metier
       +materialized: table
+    observabilite:
+      +schema: observabilite
+      +materialized: table
 
 seeds:
   feux:

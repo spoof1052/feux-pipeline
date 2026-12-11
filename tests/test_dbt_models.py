@@ -334,6 +334,29 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
     # Les tests dbt sont remontés dans Dagster comme contrôles d'assets.
     checks = [e for e in result.all_events if e.event_type_value == "ASSET_CHECK_EVALUATION"]
     assert len(checks) > 40
+    # Observabilité : chaque étape est enregistrée sous l'identifiant du run Dagster, et le
+    # manifeste le reprend pour que le site reconnaisse l'exécution qui l'a produit.
+    etapes = dict(
+        query(
+            pub_settings.duckdb_path,
+            f"select etape, statut from meta.pipeline_etapes where run_id = '{result.run_id}'",
+        )
+    )
+    # Le registre IREP n'est pas téléchargé en test : « succes » s'il est déjà chargé,
+    # « avertissement » sinon (étape non bloquante).
+    assert etapes.pop("sites_industriels") in {"succes", "avertissement"}
+    assert etapes == {
+        "ingestion": "succes",
+        "departements": "succes",
+        "build": "succes",
+        "fraicheur": "succes",
+        "publication": "succes",
+    }
+    assert manifest(pub_settings)["run_id"] == result.run_id
+    assert query(
+        pub_settings.duckdb_path,
+        f"select count(*) > 40 from meta.resultats_dbt where run_id = '{result.run_id}'",
+    ) == [(True,)]
 
 
 def test_dagster_job_blocks_publication_on_failed_check(monkeypatch, pub_settings):
@@ -347,3 +370,14 @@ def test_dagster_job_blocks_publication_on_failed_check(monkeypatch, pub_setting
     assert not pub_settings.publication_dir.exists()
     executed = {e.step_key for e in result.all_events if e.event_type_value == "STEP_SUCCESS"}
     assert "publication" not in executed
+    # Le blocage est enregistré comme tel, avec les résultats qui l'expliquent.
+    assert query(
+        pub_settings.duckdb_path,
+        f"select statut from meta.pipeline_etapes where run_id = '{result.run_id}' "
+        "and etape = 'build'",
+    ) == [("bloque",)]
+    assert query(
+        pub_settings.duckdb_path,
+        f"select count(*) from meta.resultats_dbt where run_id = '{result.run_id}' "
+        "and statut = 'fail'",
+    ) != [(0,)]

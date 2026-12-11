@@ -1,0 +1,86 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Santé du pipeline</h2>
+<p class="aide">
+  Ce site est reconstruit chaque matin par un pipeline automatisé. Cette page dit s'il a bien tourné,
+  si les satellites envoient toujours des données et si les contrôles de qualité passent. Chaque étape
+  de chaque exécution est enregistrée, réussie ou non. Quand une exécution échoue ou qu'un contrôle bloque la
+  publication, le site de la veille reste en ligne et une alerte est ouverte automatiquement
+  sur le dépôt GitHub.
+</p>
+
+<div class="tuiles">
+  <div class="tuile">
+    <span class="valeur">{{ manifeste.publie_le | date_fr }}</span>
+    <span class="libelle">dernière mise à jour</span>
+  </div>
+  {% if courante and courante.age_donnees_h is not none %}
+  <div class="tuile">
+    <span class="valeur">{{ courante.age_donnees_h | round | int }} h</span>
+    <span class="libelle">âge de la détection la plus récente<small>(délai de la NASA + heure de passage du pipeline)</small></span>
+  </div>
+  {% endif %}
+  <div class="tuile">
+    <span class="valeur">{{ nb_publiees }} / {{ executions | length }}</span>
+    <span class="libelle">exécutions publiées sur les {{ jours_sante }} derniers jours</span>
+  </div>
+  <div class="tuile">
+    <span class="valeur">{{ controles_reussis | nombre }}</span>
+    <span class="libelle">contrôles réussis à la dernière exécution<small>{{ controles_alertes }} alerte(s) non bloquante(s)</small></span>
+  </div>
+</div>
+
+<h3>Les exécutions</h3>
+<table>
+  <caption class="visuellement-cache">Exécutions du pipeline, de la plus récente à la plus ancienne</caption>
+  <thead><tr>
+    <th scope="col">Début (UTC)</th><th scope="col">Statut</th><th scope="col" class="nombre">Durée</th>
+    <th scope="col" class="nombre">Nouvelles détections</th><th scope="col" class="nombre">Contrôles réussis</th>
+    <th scope="col" class="nombre">Alertes</th><th scope="col" class="nombre">Échecs</th><th scope="col">Détail</th>
+  </tr></thead>
+  <tbody>
+  {% for e in executions %}
+    <tr>
+      <td>{{ e.debut.strftime("%d/%m/%Y %H:%M") }}</td>
+      <td>{{ e.libelle_statut }}{% if e.est_courante %} <small>(cette publication)</small>{% endif %}</td>
+      <td class="nombre">{% if e.duree_s is not none %}{{ e.duree_s | round | int }} s{% endif %}</td>
+      <td class="nombre">{% if e.nouvelles_detections is not none %}{{ e.nouvelles_detections | nombre }}{% endif %}</td>
+      <td class="nombre">{% if e.controles_reussis is not none %}{{ e.controles_reussis | nombre }}{% endif %}</td>
+      <td class="nombre">{% if e.controles_en_alerte is not none %}{{ e.controles_en_alerte | nombre }}{% endif %}</td>
+      <td class="nombre">{% if e.controles_en_echec is not none %}{{ e.controles_en_echec | nombre }}{% endif %}</td>
+      <td>{% if e.etapes_en_echec %}{{ e.etapes_en_echec }}{% if e.erreur %} : {{ e.erreur | truncate(120) }}{% endif %}{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8">Aucune exécution enregistrée.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="aide"><small>
+  Les contrôles de l'exécution en cours sont comptés après la construction de ce tableau : pour la
+  dernière ligne, voir les tuiles ci-dessus.
+</small></p>
+
+{% if capteurs %}
+<h3>Les satellites envoient-ils toujours des données ?</h3>
+<p class="aide">
+  Détections reçues chaque jour dans le rectangle interrogé, par capteur. Un capteur qui tombe à zéro
+  pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
+  au bout de 7 jours et bloque la publication au bout de 15.
+</p>
+<figure class="graphique">{{ capteurs | safe }}</figure>
+{% endif %}
+
+<h3>Les contrôles à surveiller</h3>
+{% if controles_a_surveiller %}
+<table>
+  <thead><tr><th scope="col">Contrôle</th><th scope="col">Type</th><th scope="col" class="nombre">Exécutions</th><th scope="col" class="nombre">Alertes</th><th scope="col" class="nombre">Échecs</th><th scope="col">Dernier statut</th><th scope="col">Dernier problème</th></tr></thead>
+  <tbody>
+  {% for c in controles_a_surveiller %}
+    <tr><td><code>{{ c.nom }}</code></td><td>{{ c.type_noeud }}</td><td class="nombre">{{ c.nb_executions | nombre }}</td><td class="nombre">{{ c.nb_alertes | nombre }}</td><td class="nombre">{{ c.nb_echecs | nombre }}</td><td>{{ c.dernier_statut }}</td><td>{{ c.dernier_probleme_le | date_fr }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Aucun des {{ nb_controles | nombre }} contrôles enregistrés n'a jamais alerté ni échoué.</p>
+{% endif %}
+{% endblock %}

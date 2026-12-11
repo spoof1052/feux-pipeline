@@ -26,6 +26,11 @@ class Page:
     titre: str  # titre court, utilisé dans le menu
     gabarit: str
     contexte: Callable[[Publication], dict[str, Any]]
+    menu: str = ""  # libellé court dans le menu (par défaut : le titre)
+
+    @property
+    def libelle_menu(self) -> str:
+        return self.menu or self.titre
 
 
 def periode(pub: Publication) -> dict[str, Any]:
@@ -392,10 +397,85 @@ def methode(pub: Publication) -> dict[str, Any]:
     }
 
 
+STATUTS_EXECUTION = {
+    "publiee": "✅ Publiée",
+    "bloquee": "⛔ Bloquée par un contrôle",
+    "echec": "❌ Échec",
+    "incomplete": "⏳ Incomplète",
+}
+JOURS_SANTE = 30  # historique affiché sur la page de santé
+
+
+def sante(pub: Publication) -> dict[str, Any]:
+    """Santé du pipeline : exécutions, capteurs, contrôles (étape 7, observabilité)."""
+    run_courant = pub.manifeste.get("run_id")
+    executions = pub.lignes(
+        f"""
+        select * from obs_executions
+        where debut > (select max(debut) from obs_executions) - interval {JOURS_SANTE} day
+        order by debut desc
+        """
+    )
+    for e in executions:
+        e["est_courante"] = False
+        # L'exécution qui a produit cette publication était « incomplete » au moment où dbt
+        # a construit la table : elle a depuis publié, sinon cette page n'existerait pas.
+        if run_courant and e["run_id"] == run_courant:
+            e["statut"] = "publiee"
+            e["est_courante"] = True
+        e["libelle_statut"] = STATUTS_EXECUTION.get(e["statut"], e["statut"])
+    courante = next((e for e in executions if e.get("est_courante")), None)
+
+    par_capteur = pub.lignes(
+        f"""
+        -- Seuls les capteurs encore demandés (un capteur retiré, comme VIIRS S-NPP à
+        -- l'étape 2, ne doit pas ressembler à une panne).
+        select jour, produit_firms, nb_detections from obs_capteurs_jour
+        where jour > (select max(jour) from obs_capteurs_jour) - {JOURS_SANTE}
+            and est_capteur_actif
+        order by jour
+        """
+    )
+    figure_capteurs = None
+    if par_capteur:
+        jours = sorted({r["jour"] for r in par_capteur})
+        valeurs = {(r["jour"], r["produit_firms"]): r["nb_detections"] for r in par_capteur}
+        noms = sorted({r["produit_firms"] for r in par_capteur})
+        # Un jour non interrogé pour un capteur reste vide (None), il n'est pas compté à zéro.
+        series = {n: [valeurs.get((j, n)) for j in jours] for n in noms}
+        figure_capteurs = graphiques.html(
+            graphiques.series_capteurs(jours, series, "Détections reçues"), "capteurs-jour"
+        )
+
+    controles = pub.lignes(
+        """
+        select nom, type_noeud, nb_executions, nb_alertes, nb_echecs, dernier_statut,
+            dernier_probleme_le
+        from obs_controles
+        where nb_alertes + nb_echecs > 0
+        order by dernier_probleme_le desc, nom
+        """
+    )
+    build = pub.manifeste.get("controles", {}).get("build", {})
+    return {
+        "periode": periode(pub),
+        "executions": executions,
+        "courante": courante,
+        "nb_publiees": sum(1 for e in executions if e["statut"] == "publiee"),
+        "jours_sante": JOURS_SANTE,
+        "capteurs": figure_capteurs,
+        "controles_a_surveiller": controles,
+        "nb_controles": pub.valeur("select count(*) from obs_controles"),
+        "controles_reussis": build.get("pass", 0),
+        "controles_alertes": build.get("warn", 0),
+    }
+
+
 PAGES: tuple[Page, ...] = (
     Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
     Page("carte.html", "Carte des feux", "carte.html.j2", carte),
     Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
     Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),
-    Page("methode.html", "Méthode et limites", "methode.html.j2", methode),
+    Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, menu="Santé"),
+    Page("methode.html", "Méthode et limites", "methode.html.j2", methode, menu="Méthode"),
 )

@@ -329,3 +329,25 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
 - *Palette* : un premier essai à 6 couleurs très lumineuses échouait sur 3 contrôles (luminosité trop forte, jaune et orange confondus pour un daltonien, vert et jaune trop proches même sans daltonisme). Résolution : 4 couleurs ramenées dans la bande de luminosité conseillée.
 
 **Vérifications** : modèles reconstruits sur une copie de la vraie base (PASS=49). Résultat : 77 feux probables, 56 mailles-jours, 35 épisodes. Site régénéré et vérifié en captures d'écran (sans les tuiles IGN, inaccessibles depuis l'environnement de développement). Tests et ruff au vert ; les tests spatiaux tournent en CI.
+
+## Étape 7 : observabilité (2026-12-11)
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Où enregistrer | Deux tables dans la base DuckDB : `meta.pipeline_etapes` (une ligne par étape) et `meta.resultats_dbt` (copie de `run_results.json`) | La base est déjà sauvegardée chaque jour dans la release : l'historique survit aux machines jetables de GitHub Actions et s'interroge en SQL. |
+| Comment | Un gestionnaire de contexte `observabilite.etape(...)` : il écrit « en cours » à l'entrée, puis le statut final, ou « echec » sur exception (relancée) | Une étape coupée net reste visible ; l'observabilité ne masque jamais une erreur. Le même code sert dans Dagster et dans `feux-publish`. |
+| Deux statuts d'échec | `bloque` (un contrôle a arrêté la publication exprès), `echec` (erreur inattendue) | Ce ne sont pas les mêmes problèmes : l'un est le système qui fonctionne, l'autre le système qui casse. |
+| Raconter | 3 modèles dbt (schéma `observabilite`) : exécutions, détections par capteur et par jour, historique des contrôles ; publiés et affichés sur une page « Santé du pipeline » | Même chaîne que les données : testés, documentés, publiés. |
+| Fraîcheur réelle | Âge de la détection la plus récente à la fin de chaque ingestion, et un contrôle non bloquant « aucune publication depuis 48 h » | Le pipeline peut réussir avec des données qui vieillissent. |
+| Prévenir | Rapport Markdown (`feux-rapport`) sur la page du run, et une issue `alerte-pipeline` ouverte au premier échec, commentée ensuite, fermée au retour à la normale | Gratuit, sans service tiers ni secret supplémentaire, avec un historique des pannes. |
+| Écartés | Grafana / Prometheus, service de supervision externe, démon Dagster, journaux JSON | Serveur à exposer, ou compte et secret de plus, pour une exécution par jour. |
+
+**Problèmes rencontrés**
+
+- *Les modèles d'observabilité sont construits pendant l'exécution qu'ils décrivent* : l'exécution en cours y est forcément « incomplete », et ses contrôles ne sont pas encore enregistrés. Résolution : le manifeste publié reprend le `run_id`. Le site reconnaît ainsi l'exécution courante, l'affiche « publiée », et lit ses contrôles dans le manifeste.
+- *Un capteur retiré (VIIRS S-NPP) apparaissait comme un capteur à zéro* sur le graphique, comme s'il était en panne : la première ingestion l'avait interrogé sur toute la période. Résolution : colonne `est_capteur_actif`, vraie pour les capteurs demandés lors de la dernière ingestion.
+- *Nom des tests dans `run_results.json`* : l'identifiant d'un test générique se termine par une empreinte (`test.feux.not_null_x.6a5c...`). Prendre le dernier segment donnait l'empreinte au lieu du nom. Résolution : le nom est le 3e segment, sauf pour les tests unitaires (`unit_test.feux.<modèle>.<nom>`).
+- *Test unitaire dbt refusé* (« Set operations can only apply to expressions with the same number of result columns ») : les lignes attendues n'avaient pas toutes les mêmes colonnes. Résolution : mêmes colonnes sur chaque ligne attendue, `null` compris.
+- *Le menu du site passait sur deux lignes* avec six pages. Résolution : un libellé de menu court (« Santé », « Méthode »), le titre complet restant celui de la page.
+
+**Vérifications** : la chaîne a été simulée sur une copie de la vraie base, avec trois exécutions de `feux-publish` (les modèles spatiaux sont exclus, car l'extension n'est pas disponible dans l'environnement de développement). Les trois étapes sont enregistrées, 89 contrôles réussis, et le rapport Markdown et la page « Santé du pipeline » sont générés. Tests et ruff au vert en local. Les tests spatiaux et le job Dagster complet tournent en CI.
