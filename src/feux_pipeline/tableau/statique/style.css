@@ -1,13 +1,15 @@
-/* Tableau de bord : thème clair, lisible, sans dépendance externe. */
+/* Tableau de bord : thème « nuit », sans dépendance externe.
+   Inspiration : les cartes de communautés de Nicolas Bouchaid (fond sombre, couleurs
+   lumineuses, grands titres). Valeurs reprises de graphiques.py. */
 :root {
-  color-scheme: light;
-  --surface: #ffffff;
-  --fond: #faf8f6;
-  --texte: #191919;
-  --texte-secondaire: #666666;
-  --bordure: #e6e6e6;
-  --accent: #b3480f; /* orange foncé : contraste suffisant pour du texte */
-  --orange: #f47230;
+  color-scheme: dark;
+  --surface: #0b1020;
+  --fond: #070a15;
+  --texte: #e8e6e3;
+  --texte-secondaire: #9aa3b5;
+  --bordure: #232b45;
+  --accent: #ff9a5c; /* orange clair : contraste suffisant pour du texte sur fond nuit */
+  --orange: #ee6a1c;
 }
 * { box-sizing: border-box; }
 body {
@@ -19,8 +21,8 @@ body {
 }
 a { color: var(--accent); }
 .conteneur { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem; }
-.entete { background: var(--surface); border-bottom: 1px solid var(--bordure); padding: 1.25rem 0 0; }
-.entete h1 { margin: 0.2rem 0 0.8rem; font-size: 1.6rem; }
+.entete { background: radial-gradient(ellipse at 20% 0%, #2a1410 0%, var(--surface) 55%); border-bottom: 1px solid var(--bordure); padding: 1.25rem 0 0; }
+.entete h1 { margin: 0.2rem 0 0.8rem; font-size: 2rem; font-weight: 800; letter-spacing: -0.01em; }
 .entete h1 a { color: var(--texte); text-decoration: none; }
 .surtitre { margin: 0; color: var(--texte-secondaire); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
 nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
@@ -35,7 +37,7 @@ h3 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 .aide { color: var(--texte-secondaire); max-width: 75ch; }
 .tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
 .tuile { background: var(--surface); border: 1px solid var(--bordure); border-radius: 8px; padding: 1rem 1.25rem; display: flex; flex-direction: column; }
-.tuile .valeur { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tuile .valeur { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffd08a; text-shadow: 0 0 18px rgba(238, 106, 28, 0.55); }
 .tuile .libelle { color: var(--texte-secondaire); }
 .tuile small { display: block; font-size: 0.8rem; }
 .graphique { min-width: 0; overflow: hidden; margin: 0; background: var(--surface); border: 1px solid var(--bordure); border-radius: 8px; padding: 0.5rem; }
@@ -47,8 +49,17 @@ th { color: var(--texte-secondaire); font-weight: 600; }
 .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 details { margin: 1rem 0; }
 summary { cursor: pointer; color: var(--accent); }
-.limite { background: #fff4ec; border-left: 4px solid var(--orange); padding: 0.9rem 1.1rem; border-radius: 4px; margin: 1.5rem 0; max-width: 80ch; }
+.limite { background: #1a1418; border-left: 4px solid var(--orange); padding: 0.9rem 1.1rem; border-radius: 4px; margin: 1.5rem 0; max-width: 80ch; }
 .questions li { margin: 0.4rem 0; }
 .pied { border-top: 1px solid var(--bordure); background: var(--surface); color: var(--texte-secondaire); font-size: 0.85rem; padding: 1rem 0; }
 .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pastille { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.45em; vertical-align: baseline; box-shadow: 0 0 8px currentColor; background: currentColor; }
+/* Grands noms des épisodes sur la carte des feux, à la façon de la carte de Bouchaid. */
+.carte-nuit { position: relative; }
+.etiquettes-carte { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.etiquette-episode { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: var(--texte); text-shadow: 0 0 3px #000, 0 0 12px var(--lueur), 0 0 24px var(--lueur); border-left: 3px solid var(--lueur); padding-left: 0.4em; }
+/* Plotly force un fond très clair sur l'élément actif d'un menu : on le garde sombre. */
+.carte-nuit .updatemenu-item-rect { fill: #161d33 !important; }
+.carte-nuit .updatemenu-button:hover .updatemenu-item-rect { fill: #2a3350 !important; }
+h2 { font-weight: 800; letter-spacing: -0.01em; }
 @media (max-width: 600px) { .deux-colonnes { grid-template-columns: 1fr; } .entete h1 { font-size: 1.3rem; } }

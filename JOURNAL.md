@@ -311,3 +311,21 @@ Retours de Titouan sur le site en ligne, et choix faits sur les cartes de décis
 - *L'archive ne contient que 2019.* J'ai lu l'archive directement, avec l'accord de Titouan (accès en lecture à son dossier) : 8 fichiers, tous dans `2019/`. Les colonnes sont `identifiant ; nom_etablissement ; … ; coordonnees_x ; coordonnees_y ; code_epsg ; … ; libelle_eprtr`, en Windows-1252, avec des coordonnées déjà en EPSG:4326 pour 9 333 sites (193 en Lambert-93). Le chargement tolérant les a reconnues sans modification. Limite notée dans la doc : liste de 2019.
 - *Comptage maille par maille insuffisant* : avec la première version de la règle (3 jours dans la même maille), 135 détections étaient écartées, mais la chaleur d'une grande usine se déplace d'une maille à l'autre selon les jours. Résolution : compter les jours d'activité autour de l'établissement, toutes mailles à moins de 2 km confondues. Résultat : **143 des 222 détections** écartées (4 établissements, tous autour de Fos et de l'étang de Berre). Occitanie en tête (30 mailles-jours), puis Hauts-de-France (8) et PACA (7, contre 63 avant).
 - La zone industrielle de Dunkerque n'est pas écartée : elle n'a été vue chaude que 2 jours sur 10, ce qui ne la distingue pas d'un feu. La règle statistique la rattrapera si elle continue.
+
+## Étape 6 ter : direction artistique « nuit » (2026-12-11)
+
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Portée | **Thème nuit sur tout le site**, choisi par Titouan. Les autres options étaient : ajouter une vue réseau, ou ne restyler que la carte | Donne l'effet visuel de la carte de Bouchaid sans inventer de liens. Une vue réseau aura plus de sens avec l'historique FIRMS. |
+| Communautés | **Épisodes de feu** : composantes connexes des mailles-jours voisines (2 mailles, 1 jour), calculées dans dbt par une requête récursive | C'est l'équivalent honnête des communautés de Bouchaid pour des données géographiques. Testé (test unitaire, test de conservation). |
+| Couleurs | 4 couleurs d'épisodes au plus, les autres en gris clair | Vérifié avec un outil de contrôle des couleurs : au-delà de 4, deux épisodes deviennent indiscernables pour un daltonien. |
+| Noms sur la carte | Posés en HTML et recalés à chaque déplacement | Le texte MapLibre demande des polices hébergées ailleurs, soit une ressource externe de plus. |
+| Fond de carte | Plan IGN en niveaux de gris, à la luminosité inversée, plus les contours des départements | L'IGN n'a pas de plan sombre en tuiles images. |
+
+**Problèmes rencontrés**
+
+- *Texte sur la carte refusé par MapLibre* (« text-field requires a style glyphs property »). Résolution : des noms en HTML au-dessus de la carte, plutôt qu'un serveur de polices externe.
+- *Le bouton actif du menu Plotly reste blanc, et son texte devient illisible sur le thème sombre.* L'option `activecolor` n'existe pas pour ces menus. Résolution : un menu déroulant, dont l'en-tête affiche le fond choisi, et une règle CSS qui garde les boutons sombres.
+- *Palette* : un premier essai à 6 couleurs très lumineuses échouait sur 3 contrôles (luminosité trop forte, jaune et orange confondus pour un daltonien, vert et jaune trop proches même sans daltonisme). Résolution : 4 couleurs ramenées dans la bande de luminosité conseillée.
+
+**Vérifications** : modèles reconstruits sur une copie de la vraie base (PASS=49). Résultat : 77 feux probables, 56 mailles-jours, 35 épisodes. Site régénéré et vérifié en captures d'écran (sans les tuiles IGN, inaccessibles depuis l'environnement de développement). Tests et ruff au vert ; les tests spatiaux tournent en CI.

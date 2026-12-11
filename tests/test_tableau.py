@@ -73,7 +73,9 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
     # colonne ajoutée à part : elle n'est renseignée que pour les sites industriels
     con.execute(
         f"copy (select *, case when detection_id = 'e' then 'Aciérie' end "
-        f"as site_industriel_proche from '{(dossier / 'fct_detections.parquet').as_posix()}') "
+        f"as site_industriel_proche, "
+        f"cast(floor(latitude / 0.01) as bigint) || '_' || cast(floor(longitude / 0.01) "
+        f"as bigint) as maille_id from '{(dossier / 'fct_detections.parquet').as_posix()}') "
         f"to '{(dossier / 'fct_detections2.parquet').as_posix()}' (format parquet)"
     )
     (dossier / "fct_detections2.parquet").replace(dossier / "fct_detections.parquet")
@@ -112,6 +114,32 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
                nb_detections, nb_jours_avec_feu, nb_jours_couverts, est_mois_complet)
         """,
     )
+    table(
+        "fct_mailles_jours",
+        """
+        select * from (values
+            ('2026-12-01_4350_540', '2026-12-01_4350_540', '4350_540', date '2026-12-01',
+             '13', '93', 43.50005, 5.40005, 2, 5.5),
+            ('2026-12-03_4340_620', '2026-12-03_4340_620', '4340_620', date '2026-12-03',
+             '83', '93', 43.4, 6.2, 1, 12.0)
+        ) as t(maille_jour_id, episode_id, maille_id, date_acquisition, code_departement,
+               code_region, latitude, longitude, nb_detections, frp_total_mw)
+        """,
+    )
+    table(
+        "agg_episodes",
+        """
+        select * from (values
+            ('2026-12-01_4350_540', date '2026-12-01', date '2026-12-01', 1, 1, 1, 2, 5.5,
+             43.50005, 5.40005, '13', 'Bouches-du-Rhône', '93',
+             'Bouches-du-Rhône, décembre 2026', 1),
+            ('2026-12-03_4340_620', date '2026-12-03', date '2026-12-03', 1, 1, 1, 1, 12.0,
+             43.4, 6.2, '83', 'Var', '93', 'Var, décembre 2026', 2)
+        ) as t(episode_id, date_debut, date_fin, nb_jours, nb_mailles, nb_mailles_jours,
+               nb_detections, frp_total_mw, latitude, longitude, code_departement,
+               nom_departement, code_region, libelle, rang)
+        """,
+    )
     con.close()
     manifeste = {
         "publie_le": "2026-12-10T05:17:00+00:00",
@@ -124,6 +152,8 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "agg_feux_jour_departement": 2,
             "agg_saison_region_annee": 1,
             "agg_feux_mois_region": 2,
+            "fct_mailles_jours": 2,
+            "agg_episodes": 2,
         },
     }
     (dossier / "manifest.json").write_text(json.dumps(manifeste), encoding="utf-8")
@@ -258,6 +288,27 @@ def test_carte_des_points(publication: Path):
     assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
     assert "Écartée : confiance faible" in ctx["carte"]
     assert "Photos aériennes" in ctx["carte"]
+    # Épisodes : le plus grand prend la première couleur et son nom est écrit sur la carte.
+    assert [e["nom_court"] for e in ctx["episodes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
+    assert [e["couleur"] for e in ctx["episodes"]] == list(graphiques.COULEURS_EPISODES[:2])
+    assert ctx["nb_episodes"] == 2
+    assert "Feu probable · épisode Var, décembre 2026" in ctx["carte"]
+
+
+def test_nom_court_episode():
+    e = {"nom_departement": "Lozère", "date_debut": date(2026, 12, 7)}
+    assert pages.nom_court_episode({**e, "date_fin": date(2026, 12, 8)}) == (
+        "Lozère, 7\N{EN DASH}8 déc."
+    )
+    assert pages.nom_court_episode({**e, "date_fin": date(2027, 1, 2)}) == (
+        "Lozère, 7 déc. \N{EN DASH} 2 janv."
+    )
+
+
+def test_couleur_episode_au_dela_de_quatre():
+    assert graphiques.couleur_episode(1) == graphiques.COULEURS_EPISODES[0]
+    assert graphiques.couleur_episode(5) == graphiques.AUTRES_EPISODES
+    assert graphiques.couleur_episode(None) == graphiques.AUTRES_EPISODES
 
 
 def test_empreinte_du_pixel():

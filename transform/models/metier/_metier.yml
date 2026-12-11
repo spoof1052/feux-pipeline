@@ -227,6 +227,93 @@ models:
       - name: est_mois_complet
         description: Vrai si tous les jours du mois ont été collectés.
 
+  - name: fct_mailles_jours
+    description: >
+      Une ligne par maille (~1 km²) et par jour avec au moins un feu probable, rattachée à
+      son épisode de feu : groupe de mailles-jours voisines dans l'espace et dans le temps
+      (variables episode_voisinage_mailles et episode_ecart_jours).
+    data_tests:
+      - combinaison_unique:
+          arguments:
+            columns: [maille_id, date_acquisition]
+    columns:
+      - name: maille_jour_id
+        description: Clé « AAAA-MM-JJ_maille ».
+        data_tests: [unique, not_null]
+      - name: episode_id
+        description: Épisode de feu (identifiant de sa première maille-jour).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('agg_episodes')
+                field: episode_id
+      - name: maille_id
+        description: Maille de la grille.
+      - name: date_acquisition
+        description: Jour (UTC).
+      - name: code_departement
+        description: Département de la majorité des détections de la maille ce jour-là.
+      - name: code_region
+        description: Région correspondante.
+      - name: latitude
+        description: Latitude moyenne des détections de la maille ce jour-là.
+      - name: longitude
+        description: Longitude moyenne.
+      - name: nb_detections
+        description: Nombre de détections (dépend du nombre de satellites passés).
+      - name: frp_total_mw
+        description: Puissance radiative cumulée des détections (MW).
+
+  - name: agg_episodes
+    description: >
+      Une ligne par épisode de feu : dates, taille, département principal et libellé
+      (« Aude, juillet 2026 »). Rang 1 = le plus grand épisode en mailles-jours.
+    columns:
+      - name: episode_id
+        description: Identifiant de l'épisode.
+        data_tests: [unique, not_null]
+      - name: date_debut
+        description: Premier jour de l'épisode.
+      - name: date_fin
+        description: Dernier jour de l'épisode.
+      - name: nb_jours
+        description: Nombre de jours avec au moins une maille en feu.
+      - name: nb_mailles
+        description: Nombre de mailles distinctes touchées (surface approchée en km²).
+      - name: nb_mailles_jours
+        description: Somme des mailles en feu chaque jour (mesure principale de taille).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 1
+                max_value: 1000000
+      - name: nb_detections
+        description: Nombre de détections de feux probables.
+      - name: frp_total_mw
+        description: Puissance radiative cumulée (MW).
+      - name: latitude
+        description: Centre de l'épisode (moyenne des mailles-jours).
+      - name: longitude
+        description: Centre de l'épisode.
+      - name: code_departement
+        description: Département qui compte le plus de mailles-jours de l'épisode.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_departements')
+                field: code_departement
+      - name: nom_departement
+        description: Nom de ce département.
+      - name: code_region
+        description: Région de ce département.
+      - name: libelle
+        description: Nom lisible de l'épisode, « Département, mois année » du premier jour.
+        data_tests: [not_null]
+      - name: rang
+        description: 1 pour le plus grand épisode.
+        data_tests: [unique, not_null]
+
 unit_tests:
   - name: test_debut_et_fin_de_saison
     description: >
@@ -261,3 +348,33 @@ unit_tests:
     expect:
       rows:
         - {region_annee_id: 93-2026, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-06-01', date_debut_saison: '2026-06-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 152, nb_jours_couverts: 153, nb_jours_saison: 153, est_saison_complete: true}
+
+  - name: test_episodes_de_feu
+    description: >
+      Des mailles-jours voisines (2 mailles, 1 jour) forment un même épisode, de proche en
+      proche ; une maille éloignée, ou la même maille trois jours plus tard, forme un autre
+      épisode. Les détections non probables sont ignorées.
+    model: fct_mailles_jours
+    given:
+      - input: ref('fct_detections')
+        rows:
+          # Épisode A : le feu avance d'une maille par jour vers l'est pendant 4 jours (chaîne).
+          - {maille_id: '4300_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.005, frp_mw: 10.0, est_feu_probable: true}
+          - {maille_id: '4300_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.006, longitude: 3.006, frp_mw: 5.0, est_feu_probable: true}
+          - {maille_id: '4300_302', date_acquisition: '2026-07-02', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.025, frp_mw: 1.0, est_feu_probable: true}
+          - {maille_id: '4300_304', date_acquisition: '2026-07-03', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.045, frp_mw: 1.0, est_feu_probable: true}
+          - {maille_id: '4301_306', date_acquisition: '2026-07-03', code_departement: '11', code_region: '76', latitude: 43.015, longitude: 3.065, frp_mw: 1.0, est_feu_probable: true}
+          # Épisode B : la première maille reprend 3 jours plus tard (trop tard pour être relié).
+          - {maille_id: '4300_300', date_acquisition: '2026-07-07', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.005, frp_mw: 2.0, est_feu_probable: true}
+          # Épisode C : même jour que A, mais à 3 mailles (trop loin).
+          - {maille_id: '4303_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.035, longitude: 3.005, frp_mw: 2.0, est_feu_probable: true}
+          # Ignorée : non probable, elle relierait A et C.
+          - {maille_id: '4302_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.025, longitude: 3.005, frp_mw: 2.0, est_feu_probable: false}
+    expect:
+      rows:
+        - {maille_jour_id: 2026-07-01_4300_300, episode_id: 2026-07-01_4300_300, nb_detections: 2}
+        - {maille_jour_id: 2026-07-02_4300_302, episode_id: 2026-07-01_4300_300, nb_detections: 1}
+        - {maille_jour_id: 2026-07-03_4300_304, episode_id: 2026-07-01_4300_300, nb_detections: 1}
+        - {maille_jour_id: 2026-07-03_4301_306, episode_id: 2026-07-01_4300_300, nb_detections: 1}
+        - {maille_jour_id: 2026-07-07_4300_300, episode_id: 2026-07-07_4300_300, nb_detections: 1}
+        - {maille_jour_id: 2026-07-01_4303_300, episode_id: 2026-07-01_4303_300, nb_detections: 1}
