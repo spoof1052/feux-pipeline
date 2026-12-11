@@ -82,6 +82,37 @@ n'est reconstruit qu'à l'exécution quotidienne, pas à chaque fusion sur `main
 volontaire pour ne pas multiplier les appels à l'API FIRMS, mais un changement de code
 met jusqu'à 24 h à être visible).
 
-## 4. Note après corrections
+## 4. Note après corrections : 97 / 100
 
-À compléter une fois les corrections fusionnées et vérifiées.
+Chaque point repris correspond à une correction de la branche, vérifiée comme indiqué.
+
+| Critère | Avant | Après | Correction et vérification |
+|---|---|---|---|
+| A1 | 4 | **6** | `config.masquer_secrets()` appliqué aux erreurs d'ingestion, aux détails des étapes, aux messages dbt et au rapport. Tests : une erreur contenant la clé est enregistrée avec `***` (`test_erreur_enregistree_sans_la_cle`, `test_etape_en_erreur_ne_publie_jamais_la_cle`). |
+| A2 | 3 | **6** | `permissions: {}` au niveau du workflow, droits déclarés par job ; `GH_TOKEN` seulement dans les 3 étapes qui appellent `gh` ; `persist-credentials: false`. |
+| A3 | 2 | **6** | 5 actions épinglées par SHA (résolu avec `git ls-remote`), `.github/dependabot.yml` (actions et uv, chaque semaine), job de production en `uv sync --locked --no-dev` + `UV_NO_SYNC`, sans cache. |
+| A4 | 5 | **8** | CSP `default-src 'none'`, scripts autorisés par empreinte SHA-256, seule origine externe `data.geopf.fr` ; `referrer` limité à l'origine. Vérifié dans Chromium : aucune violation sur les 6 pages, la carte MapLibre se dessine, un script injecté est bloqué. Test : chaque page a une CSP qui couvre tous ses scripts, sans `unsafe-inline` ni `unsafe-eval`. |
+| A5 | 4 | 4 | Rien à corriger. |
+| B1 | 4 | **5** | `publish.verifier_fraicheur()` et `publish.publier()` partagés par la CLI et Dagster ; `publier()` refuse une étape en échec. Reste : effets de bord à l'import du module Dagster. |
+| B2 | 2 | **4** | `mypy` en CI (`check_untyped_defs`, `disallow_incomplete_defs`) : 20 erreurs corrigées, 0 restante. Reste : mode non strict. |
+| B3 | 6 | **8** | Deux tests de l'asset `publication` exécuté par Dagster (`materialize`) : publie si tout est vert ; si la fraîcheur échoue, rien n'est publié et l'étape est enregistrée « bloque ». 130 tests réussis (9 tests dbt ignorés en local, exigés en CI). |
+| B4 | 4 | **5** | `.pre-commit-config.yaml` (ruff, format, mypy), documenté dans le README. |
+| B5 | 5 | **6** | Commentaires dbt et docs alignés (seuil, 10 000 km²) ; journal complété. |
+| C1 | 5 | **12** | Seuil industriel à 2 jours : sur la base de production, Dunkerque (11 détections, 3 épisodes) est écarté et rien d'autre ; test unitaire dbt du cas. Dénominateur des départements limité à la métropole, testé. |
+| C2 | 6 | **8** | La carte annonce les jours réellement montrés ; la carte de chaleur laisse vide un mois non collecté. Testés. |
+| C3 | 6 | **9** | Encadré « Ces deux règles ont besoin de recul » sur la page Méthode, avec le nombre de jours de données. Reste : le site n'est reconstruit qu'à l'exécution quotidienne. |
+| C4 | 5 | 5 | Rien à corriger. |
+| C5 | 5 | 5 | Rien à corriger. |
+| **Total** | **66** | **97** | A 30 / 30 · B 28 / 30 · C 39 / 40 |
+
+Chiffres du site après correction (simulés en SQL sur la base de production, à confirmer
+par la prochaine exécution quotidienne) : 154 détections écartées comme industrielles sur
+222 (69 %), 66 feux probables, 49 mailles-jours, 32 épisodes, 18 départements ; régions :
+Occitanie 30, Provence-Alpes-Côte d'Azur 7, Corse 5.
+
+## 5. Recommandations hors note
+
+- Reconstruire le site à chaque fusion sur `main` (déclencheur `push` limité à `src/` et
+  `transform/`), si quelques appels de plus à l'API FIRMS sont acceptables.
+- Avec un an de données, revoir la règle industrielle : compter les jours sur une fenêtre
+  glissante plutôt que sur tout l'historique.
