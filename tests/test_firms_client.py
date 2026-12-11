@@ -86,6 +86,20 @@ def test_gives_up_after_max_attempts():
 
 
 @respx.mock
+def test_quota_depasse_en_http_400_est_reessaye():
+    # Réponse réelle de FIRMS quand le quota est dépassé (2026-12-11) : un 400, pas un 429.
+    respx.get(URL).mock(
+        side_effect=[
+            httpx.Response(400, text="Exceeding allowed transaction limit."),
+            httpx.Response(200, text=VIIRS_HEADER + "\n"),
+        ]
+    )
+    sleeps = []
+    make_client(sleeps).fetch_csv("VIIRS_SNPP_NRT", "-5.5,41.2,9.8,51.2", date(2026, 7, 1), 2)
+    assert sleeps == [RetryPolicy().rate_limit_delay_s]
+
+
+@respx.mock
 def test_rate_limit_waits_longer():
     respx.get(URL).mock(
         side_effect=[

@@ -159,6 +159,9 @@ class FirmsClient:
                 raise FirmsRateLimitError("HTTP 429")
             raise FirmsRetryableError(f"HTTP {resp.status_code}")
         if resp.status_code >= 400:
+            # Quota dépassé : FIRMS répond 400 (constaté le 2026-12-11), pas 429.
+            if "exceed" in resp.text.lower():
+                raise FirmsRateLimitError(f"HTTP {resp.status_code} : {resp.text[:200]}")
             raise FirmsError(f"HTTP {resp.status_code} : {resp.text[:200]}")
         return check_body(resp.text)
 

@@ -436,3 +436,15 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 
   Fenêtres de 5 jours : environ 3 840 requêtes au lieu de 1 920, pour le même nombre de jours.
 - Leçon : je m'étais fié à la documentation pour une limite que je ne pouvais pas tester (l'API est bloquée dans mon environnement). Un premier essai sur une petite période (`--depuis ... --jusqu-a ...`) l'aurait révélée en une minute. Il faut le faire avant tout lancement long.
+
+**Étape 9 : deuxième rattrapage arrêté par le quota (2026-12-11)**
+- Symptôme : le run 48768868586 a chargé 489 fenêtres, soit 33 543 détections, en 6 minutes. Ensuite, 10 refus d'affilée `HTTP 400 : Exceeding allowed transaction limit.` ont arrêté le rattrapage, comme prévu par le correctif précédent.
+- Causes :
+  - FIRMS compte plus d'une transaction par jour demandé : environ 2 450 jours ont suffi à dépasser 5 000 transactions, en comptant aussi les essais locaux ;
+  - le quota dépassé arrive en HTTP 400, que le client prenait pour une erreur définitive.
+- Résolution :
+  - budget ramené à 2 000 jours par 10 minutes ;
+  - « Exceeding » reconnu dans une réponse 4xx comme un dépassement de quota ;
+  - le rattrapage attend alors 10 minutes avant de réessayer, jusqu'à 4 fois.
+
+  Les fenêtres déjà chargées sont gardées.
