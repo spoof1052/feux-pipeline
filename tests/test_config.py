@@ -42,7 +42,7 @@ def test_defaults_and_bounds(monkeypatch, tmp_path):
     s = load_settings()
     assert s.chunk_days == 5 and s.overlap_days == 1
     assert s.bbox_str == "-5.5,41.2,9.8,51.2"
-    monkeypatch.setenv("FIRMS_CHUNK_DAYS", "11")
+    monkeypatch.setenv("FIRMS_CHUNK_DAYS", "6")
     with pytest.raises(ConfigError, match="FIRMS_CHUNK_DAYS"):
         load_settings()
 

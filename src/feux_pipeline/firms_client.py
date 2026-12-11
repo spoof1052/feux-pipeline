@@ -1,7 +1,7 @@
 """Client HTTP minimal pour l'API « area » de NASA FIRMS, avec reprise sur erreur.
 
 Format : /api/area/csv/{MAP_KEY}/{SOURCE}/{ouest,sud,est,nord}/{DAY_RANGE}/{DATE}
-La réponse couvre DATE .. DATE + DAY_RANGE - 1 (DAY_RANGE entre 1 et 10).
+La réponse couvre DATE .. DATE + DAY_RANGE - 1 (DAY_RANGE entre 1 et 5 : voir MAX_DAY_RANGE).
 """
 
 from __future__ import annotations

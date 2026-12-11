@@ -29,7 +29,9 @@ KNOWN_SOURCES = frozenset(
 DEFAULT_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "MODIS_NRT")
 # France métropolitaine + Corse (ouest, sud, est, nord). Le filtrage fin se fera en aval.
 DEFAULT_BBOX = (-5.5, 41.2, 9.8, 51.2)
-MAX_DAY_RANGE = 10  # limite documentée de l'API area
+# Limite de l'API area. La documentation dit 10 jours, mais l'API répond maintenant
+# « Invalid day range. Expects [1..5]. » (constaté le 2026-12-11, voir JOURNAL.md).
+MAX_DAY_RANGE = 5
 # Contours des départements (data.gouv.fr « Contours administratifs », millésime 2026,
 # simplifiés à 100 m, licence ODbL). Sert à rattacher chaque détection à un département.
 # Registre français des émissions polluantes (IREP, Géorisques / INERIS), Licence Ouverte.

@@ -28,7 +28,7 @@ Satellites demandés (pas de mélange de résolutions dans une même série, voi
 | NOAA-21 | VIIRS, 375 m | aucune | depuis janvier 2024 environ | |
 
 Sources : [API area de FIRMS](https://firms.modaps.eosdis.nasa.gov/api/area/) (produits SP et NRT,
-1 à 10 jours par requête), [page MAP_KEY](https://firms.modaps.eosdis.nasa.gov/api/map_key/)
+1 à 10 jours par requête selon la doc, 5 en réalité : voir §8), [page MAP_KEY](https://firms.modaps.eosdis.nasa.gov/api/map_key/)
 (5 000 transactions par 10 minutes, « une requête de plusieurs jours peut compter pour
 plusieurs »), [forum Earthdata](https://forum.earthdata.nasa.gov/viewtopic.php?p=19356)
 (l'archive a toujours au moins 3 mois de retard), [Earthdata](https://earthdata.nasa.gov/data/alerts-outages/new-terra-observations-cease-december-1-2026)
@@ -44,10 +44,10 @@ feux-historique --plateformes MODIS      # un seul satellite
 ```
 
 Pour chaque satellite : l'archive SP sur toute sa période, puis le NRT **après** la dernière
-date de l'archive (`planifier`). Ensuite, des fenêtres de 10 jours, le maximum de l'API.
+date de l'archive (`planifier`). Ensuite, des fenêtres de 5 jours, le maximum que l'API accepte.
 
-**Le quota.** On ne sait pas exactement comment FIRMS compte une requête de 10 jours. Par
-prudence, on la compte comme 10 transactions, et on s'impose 4 000 par tranche glissante de
+**Le quota.** On ne sait pas exactement comment FIRMS compte une requête de 5 jours. Par
+prudence, on la compte comme 5 transactions, et on s'impose 4 000 par tranche glissante de
 10 minutes (`Quota`) au lieu de 5 000. Au-delà, le programme attend.
 
 **La reprise.** Avant chaque requête, on regarde dans `meta.ingestion_windows` si cette période
@@ -63,8 +63,9 @@ sur « la dernière ingestion » (fraîcheur, capteur muet, capteurs actifs de l
 regardent que l'ingestion quotidienne : un rattrapage lancé à côté ne doit ni masquer une
 ingestion quotidienne arrêtée, ni faire passer l'archive SP pour un capteur muet.
 
-Ordre de grandeur (avec les dates de disponibilité typiques, à confirmer par `--simulation`) :
-environ **1 800 requêtes et 18 000 transactions**, soit **au moins 1 h 15** à cause du quota.
+Simulation réelle du 11 décembre 2026 (fenêtres de 10 jours) : 1 920 requêtes et 19 172
+transactions. Avec des fenêtres de 5 jours : environ **3 840 requêtes**, pour le même nombre de
+transactions, soit **au moins 1 h 20** à cause du quota, plutôt 1 h 30 à 2 h.
 
 ## 3. Une seule version de chaque détection : `int_detections_retenues`
 
@@ -149,3 +150,22 @@ uv run feux-ref
 uv run feux-transform build
 uv run python -c 'import duckdb; c = duckdb.connect("data/essai-historique.duckdb", read_only=True); print(c.sql("select instrument, count(*) as detections, count(*) filter (where est_feu_probable) as feux_probables from metier.fct_detections group by 1"))'
 ```
+
+## 8. Premier lancement : 1 917 fenêtres refusées
+
+Le premier rattrapage (11 décembre 2026, 2 h 37) a échoué : 1 917 fenêtres sur 1 919 ont été
+refusées en 44 minutes. Toutes avec la même réponse : `HTTP 400 : Invalid day range.
+Expects [1..5].` La documentation de l'API annonce 1 à 10 jours par requête, mais l'API n'en
+accepte plus que 5. Les deux fenêtres acceptées étaient les dernières de leur période, plus
+courtes (514 détections chargées, gardées).
+
+Deux corrections :
+
+- `MAX_DAY_RANGE` passe à 5 (l'ingestion quotidienne utilisait déjà des fenêtres de 5 jours,
+  d'où son bon fonctionnement) ;
+- le rattrapage s'arrête après 10 fenêtres refusées d'affilée (`MAX_ECHECS_CONSECUTIFS`) :
+  le client réessaie déjà les erreurs passagères, donc dix refus de suite signalent un problème
+  systématique. Il aurait coûté 10 requêtes au lieu de 44 minutes.
+
+Rien n'est à nettoyer : les fenêtres refusées sont notées en échec, et la relance les redemande.
+
