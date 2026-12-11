@@ -203,3 +203,37 @@ Choix de Titouan parmi trois options : abaisser le seuil de la règle statistiqu
 **Résultat sur la vraie base** (10 jours de décembre 2026) : le registre compte 9 526 établissements en métropole. **143 des 222 détections** passent en « site industriel », autour de quatre établissements, tous dans la zone de Fos-sur-Mer et de l'étang de Berre (Compagnie industrielle des fillers et chaux, Appryl, Oxochimie, Wilmar). Le classement change : l'Occitanie passe en tête (30 mailles-jours), devant les Hauts-de-France (8) et Provence-Alpes-Côte d'Azur (7, contre 63 avant). Le nom affiché est celui de l'établissement **le plus proche**, pas forcément la source de chaleur. À Fos, l'aciérie elle-même est déclarée à environ 4 km des pixels chauds, mais son voisin direct suffit à repérer la zone.
 
 **Limite** : l'archive IREP publiée sur data.gouv.fr ne contient que l'année **2019**, malgré sa mise à jour de septembre 2026. Un site fermé depuis peut encore écarter des détections à tort, et un site ouvert depuis peut être manqué. La règle statistique (30 jours) rattrape les seconds.
+
+## 12. Direction artistique « nuit » et épisodes de feu
+
+Titouan voulait une direction artistique proche de la cartographie de Nicolas Bouchaid. Sa carte de la communauté Twitch française est un graphe : chaque chaîne est un point, les liens entre chaînes rapprochent les points, un algorithme colore les communautés, et les plus grosses chaînes portent un grand nom. Le tout tient sur un **fond noir**, avec des **nuages de couleur lumineux**.
+
+Nos données sont géographiques, pas un réseau : inventer des liens pour imiter le graphe aurait été trompeur. On reprend donc le **langage visuel**, pas la forme. Titouan a choisi d'appliquer le thème à tout le site, sans page « réseau » pour l'instant.
+
+**Les « communautés » deviennent des épisodes de feu.** Un épisode est un ensemble de mailles-jours (mailles d'environ 1 km en feu un jour donné) qui se touchent de proche en proche :
+
+- deux mailles-jours sont **voisines** si leurs mailles sont à 2 mailles au plus l'une de l'autre (environ 2 km, la taille d'un pixel MODIS) **et** si leurs jours sont à 1 jour au plus ;
+- un épisode est une **composante connexe** de ce graphe de voisinage. Un feu qui avance d'un kilomètre par jour pendant une semaine forme un seul épisode, même si son premier et son dernier jour sont à 7 km l'un de l'autre.
+
+Le calcul est fait dans dbt (`fct_mailles_jours`), en SQL, avec une **requête récursive**. On part de chaque maille-jour, puis on suit les voisins ; `union` (et non `union all`) supprime les doublons, donc la requête s'arrête quand plus rien de nouveau n'est atteint. L'identifiant d'un épisode est le plus petit identifiant de ses mailles-jours. Comme il commence par la date, c'est son premier jour : il ne dépend que des données, et il reste le même d'une exécution à l'autre. Les deux seuils sont des variables dans `dbt_project.yml`.
+
+- `fct_mailles_jours` : une ligne par maille-jour en feu (feux probables), avec son épisode. Elle est publiée : c'est la mesure principale du projet, à une ligne par unité.
+- `agg_episodes` : une ligne par épisode, avec ses dates, sa taille, son département principal, un libellé (« Aude, décembre 2026 ») et son rang (1 = le plus grand, en mailles-jours).
+- Contrôles : un test unitaire (une chaîne de 4 mailles-jours qui avance vers l'est forme un épisode ; la même maille 3 jours plus tard, ou une maille à 3 mailles, en forme d'autres ; une détection non probable ne relie rien) et un test de conservation (les épisodes totalisent exactement les feux probables).
+
+**Le thème.**
+
+- **Fond bleu nuit** (`#0b1020`) sur toutes les pages ; texte clair ; titres plus gras.
+- **Intensité = lumière.** Sur fond sombre, « beaucoup » se lit « lumineux ». La rampe des cartes de chaleur et des départements va donc du bleu nuit (zéro) à l'orange très clair (maximum). C'est l'inverse du thème clair, mais toujours une seule teinte.
+- **Carte des feux.** Chaque feu probable est un point net entouré de deux halos transparents. Là où des détections se superposent, les halos s'additionnent et la lueur s'intensifie. Les détections écartées restent visibles, en gris sombre et sans halo.
+- **Fond de carte de nuit.** L'IGN ne publie pas de plan sombre en tuiles images. On passe donc le plan IGN en niveaux de gris, puis on **inverse sa luminosité** dans MapLibre : en réglant la luminosité minimale au-dessus de la maximale, le blanc devient sombre et les routes deviennent claires. Les contours des départements sont aussi dessinés en trait fin, depuis nos propres données : la forme de la France reste lisible même si les tuiles de l'IGN ne se chargent pas.
+- **Couleurs des épisodes.** Seuls les **4 plus grands** épisodes de la période ont une couleur ; les autres feux probables sont en gris clair. J'ai vérifié la palette avec un outil de contrôle des couleurs : bande de luminosité, saturation, distance entre chaque couple de couleurs pour les trois formes de daltonisme, et contraste sur le fond. Une cinquième couleur (jaune ou vert) devenait indiscernable de l'orange pour un daltonien. La séparation des 4 couleurs retenues reste juste (écart de 7,6 pour un seuil conseillé de 8). C'est acceptable parce que la couleur n'est **jamais seule** : chaque épisode porte son nom sur la carte et dans la légende, et un tableau sous la carte donne les mêmes informations.
+- **Les grands noms**, comme les noms de streamers chez Bouchaid : « Lozère, 7–8 déc. » est écrit en gras sur la carte, avec une lueur de la couleur de l'épisode. MapLibre ne sait écrire du texte sur une carte qu'avec des polices téléchargées sur un serveur, ce qui aurait ajouté une ressource externe. Les noms sont donc posés en HTML au-dessus de la carte, et un petit script les recale à chaque déplacement. Quand deux noms se chevauchent, le plus petit épisode descend d'une ligne.
+
+**Résultat sur la vraie base** (10 jours de décembre 2026) : les 77 feux probables forment **56 mailles-jours** en **35 épisodes**, dont 24 d'une seule maille-jour. Le plus grand est dans le Nord le 7 décembre (5 mailles, 6 détections). Viennent ensuite la Lozère les 7 et 8 décembre (4 mailles-jours), l'Aude les 8 et 9 décembre (3) et l'Ariège le 8 décembre (3).
+
+**Limites.**
+
+- En hiver, les épisodes sont petits : ce sont surtout des brûlages agricoles. Le découpage prendra son sens avec les grands feux d'été.
+- Le seuil « 1 jour d'écart » coupe un feu qui disparaît des images pendant 2 jours, par exemple sous les nuages : il compte alors pour deux épisodes.
+- L'épisode du Nord est à Dunkerque : c'est probablement la zone industrielle, et non un feu (voir la limite du registre IREP ci-dessus).

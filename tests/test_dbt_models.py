@@ -188,6 +188,17 @@ def test_dbt_build_end_to_end(db):
         "from metier.agg_feux_mois_region where code_region = '75'",
     ) == [("2026-07-01", 2, 3)]
 
+    # Épisodes : les deux jours de feu en Gironde (mailles à 2 mailles d'écart, jours qui se
+    # suivent) forment un seul épisode ; le feu MODIS de mars en est un autre.
+    assert query(
+        db,
+        "select rang, libelle, nb_jours, nb_mailles_jours, nb_detections "
+        "from metier.agg_episodes order by rang",
+    ) == [
+        (1, "Gironde, juillet 2026", 2, 2, 3),
+        (2, "Bouches-du-Rhône, mars 2026", 1, 1, 1),
+    ]
+
     # La collectivité d'outre-mer n'est pas un département.
     assert query(db, "select count(*) from metier.dim_departements") == [(2,)]
 

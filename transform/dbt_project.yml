@@ -38,6 +38,11 @@ vars:
   # Début / fin de saison : jour où l'on atteint 10 % / 90 % du total de la saison estivale.
   saison_seuil_debut: 0.10
   saison_seuil_fin: 0.90
+  # Épisode de feu : des mailles-jours en feu sont reliées si leurs mailles sont à au plus
+  # N mailles l'une de l'autre (~2 km, la taille d'un pixel MODIS) et leurs jours à au plus
+  # M jours. Un épisode regroupe tout ce qui est relié de proche en proche.
+  episode_voisinage_mailles: 2
+  episode_ecart_jours: 1
   # Qualité (étape 4). Capteur muet : un capteur interrogé sans aucune détection pendant
   # N jours, alors que les autres capteurs en ont vu au moins M sur la même période.
   # Le seuil bloquant exige beaucoup d'activité ailleurs : en hiver, MODIS (1 km) peut rester

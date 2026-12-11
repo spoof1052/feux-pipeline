@@ -5,15 +5,91 @@
   Chaque détection des {{ jours_carte }} derniers jours, à la précision du satellite. Le rectangle
   est le <strong>pixel au sol</strong> : le feu est quelque part à l'intérieur, sans que l'on sache où
   exactement. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du satellite,
-  et s'élargit vers le bord de la zone balayée. En orange, les feux probables ; en gris, les détections
-  écartées (confiance faible, site industriel connu ou source de chaleur persistante). Zoomez, puis passez en photos aériennes
-  pour voir ce qui brûle.
+  et s'élargit vers le bord de la zone balayée (les rectangles apparaissent en zoomant).
+</p>
+<p class="aide">
+  Les feux probables sont regroupés en <strong>épisodes</strong> : des mailles d'environ 1 km en feu,
+  voisines (à 2 mailles près) et le même jour ou le jour suivant, de proche en proche. Les
+  {{ episodes | length }} plus grands épisodes de la période ont chacun leur couleur et leur nom sur la
+  carte ; les autres feux probables sont en gris clair, les détections écartées (confiance faible,
+  site industriel, source de chaleur persistante) en gris sombre, sans halo. Zoomez, puis passez en
+  photos aériennes pour voir ce qui brûle.
 </p>
 {% if carte %}
-<p class="fraicheur">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables, depuis le {{ debut_carte | date_fr }}.</p>
-<figure class="graphique">{{ carte | safe }}</figure>
+<p class="fraicheur">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
+<figure class="graphique carte-nuit">{{ carte | safe }}</figure>
+<script>
+  // Grands noms des épisodes, posés en HTML au-dessus de la carte et recalés à chaque
+  // déplacement : MapLibre n'écrit du texte qu'avec des polices hébergées ailleurs.
+  (function () {
+    var etiquettes = {{ etiquettes | tojson }};
+    var graphique = document.getElementById("carte-points");
+    if (!graphique || !etiquettes.length) return;
+    var calque = document.createElement("div");
+    calque.className = "etiquettes-carte";
+    calque.setAttribute("aria-hidden", "true"); // le tableau sous la carte donne les mêmes noms
+    var divs = etiquettes.map(function (e) {
+      var d = document.createElement("div");
+      d.className = "etiquette-episode";
+      d.textContent = e.nom;
+      d.style.setProperty("--lueur", e.couleur);
+      calque.appendChild(d);
+      return d;
+    });
+    function placer() {
+      var sous = graphique._fullLayout && graphique._fullLayout.map && graphique._fullLayout.map._subplot;
+      if (!sous || !sous.map) return;
+      var carte = sous.map, cadre = carte.getContainer();
+      if (calque.parentNode !== cadre) cadre.appendChild(calque);
+      // Du plus grand au plus petit épisode : un nom qui en chevaucherait un autre déjà posé
+      // descend d'une ligne, jusqu'à trouver une place libre.
+      var poses = [];
+      etiquettes.forEach(function (e, i) {
+        var p = carte.project([e.lon, e.lat]);
+        var l = divs[i].offsetWidth, h = divs[i].offsetHeight;
+        var x = p.x + 10, y = p.y - 28;
+        for (var essai = 0; essai < 8; essai++) {
+          var gene = poses.some(function (r) {
+            return x < r.x + r.l && r.x < x + l && y < r.y + r.h && r.y < y + h;
+          });
+          if (!gene) break;
+          y += h + 2;
+        }
+        poses.push({ x: x, y: y, l: l, h: h });
+        divs[i].style.transform = "translate(" + x + "px," + y + "px)";
+      });
+      if (!carte._etiquettesBranchees) {
+        carte.on("move", placer);
+        carte.on("resize", placer);
+        carte._etiquettesBranchees = true;
+      }
+    }
+    graphique.on("plotly_afterplot", placer);
+    window.addEventListener("load", placer);
+  })();
+</script>
+{% if episodes %}
+<h3>Les plus grands épisodes de la période</h3>
+<table>
+  <caption class="visuellement-cache">Plus grands épisodes de feu, du plus grand au plus petit</caption>
+  <thead><tr><th>Épisode</th><th>Du</th><th>Au</th><th class="nombre">Mailles-jours</th><th class="nombre">Mailles distinctes</th><th class="nombre">Détections</th></tr></thead>
+  <tbody>
+  {% for e in episodes %}
+    <tr>
+      <td><span class="pastille" style="color: {{ e.couleur }}" aria-hidden="true"></span>{{ e.nom_court }}</td>
+      <td>{{ e.date_debut | date_fr }}</td>
+      <td>{{ e.date_fin | date_fr }}</td>
+      <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
+      <td class="nombre">{{ e.nb_mailles | nombre }}</td>
+      <td class="nombre">{{ e.nb_detections | nombre }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 <p class="aide"><small>
-  Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0). Ils sont chargés par votre
+  Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0), le plan IGN passé en niveaux de
+  gris et inversé pour la lecture de nuit. Ils sont chargés par votre
   navigateur depuis les serveurs de l'IGN. C'est la seule ressource externe du site.
   La forme du pixel est approchée par un rectangle orienté nord-sud.
 </small></p>
