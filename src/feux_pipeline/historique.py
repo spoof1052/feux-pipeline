@@ -39,7 +39,7 @@ import duckdb
 
 from feux_pipeline import storage
 from feux_pipeline.config import MAX_DAY_RANGE, ConfigError, Settings, load_settings
-from feux_pipeline.firms_client import FirmsClient, FirmsError, FirmsRetryableError
+from feux_pipeline.firms_client import FirmsClient, FirmsError, FirmsRetryableError, RetryPolicy
 from feux_pipeline.ingest import RunReport, Window, _ingest_window, setup_logging
 
 log = logging.getLogger("feux_pipeline.historique")
@@ -55,9 +55,12 @@ PLATEFORMES: dict[str, tuple[str | None, str]] = {
 }
 
 # Le quota est de 5000 transactions par 10 minutes, et « une requête de 7 jours peut compter
-# pour plusieurs » (page MAP_KEY de FIRMS). On compte donc, par prudence, une transaction par
-# jour demandé, et on garde une marge.
-BUDGET_TRANSACTIONS = 4000
+# pour plusieurs » (page MAP_KEY de FIRMS), sans dire combien. On compte une unité par jour
+# demandé. Mesuré le 2026-12-11 : FIRMS a refusé au bout de ~2 450 jours demandés en 6 minutes,
+# donc un jour coûte plus d'une transaction. Budget : 2 000 jours par 10 minutes. Et si FIRMS
+# refuse quand même, le client attend que la fenêtre de 10 minutes soit passée (POLITIQUE).
+BUDGET_TRANSACTIONS = 2000
+POLITIQUE = RetryPolicy(max_attempts=4, rate_limit_delay_s=610.0)
 PERIODE_QUOTA_S = 600.0
 # Prefixe du run_id : les contrôles « dernière ingestion » ne regardent que l'ingestion
 # quotidienne, pas un rattrapage lancé à côté.
@@ -219,7 +222,7 @@ def run(
         datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + f"-{MARQUEUR_RUN}-" + uuid.uuid4().hex[:6]
     )
     report = RunReport(run_id)
-    client = client or FirmsClient(settings.map_key)
+    client = client or FirmsClient(settings.map_key, retry=POLITIQUE)
     quota = quota or Quota()
     t0 = time.monotonic()
 

@@ -47,8 +47,10 @@ Pour chaque satellite : l'archive SP sur toute sa période, puis le NRT **après
 date de l'archive (`planifier`). Ensuite, des fenêtres de 5 jours, le maximum que l'API accepte.
 
 **Le quota.** On ne sait pas exactement comment FIRMS compte une requête de 5 jours. Par
-prudence, on la compte comme 5 transactions, et on s'impose 4 000 par tranche glissante de
-10 minutes (`Quota`) au lieu de 5 000. Au-delà, le programme attend.
+prudence, on la compte comme 5 transactions, et on s'impose 2 000 par tranche glissante de
+10 minutes (`Quota`) au lieu de 5 000 : la mesure (§9) montre qu'un jour coûte plus d'une
+transaction. Au-delà, le programme attend. Et si FIRMS refuse quand même (« Exceeding allowed
+transaction limit »), la requête est réessayée après 10 minutes, jusqu'à 4 fois.
 
 **La reprise.** Avant chaque requête, on regarde dans `meta.ingestion_windows` si cette période
 a déjà été chargée avec succès pour ce produit. Si oui, on passe. Un rattrapage interrompu
@@ -168,4 +170,21 @@ Deux corrections :
   systématique. Il aurait coûté 10 requêtes au lieu de 44 minutes.
 
 Rien n'est à nettoyer : les fenêtres refusées sont notées en échec, et la relance les redemande.
+
+## 9. Deuxième lancement : le quota
+
+Le deuxième rattrapage (11 décembre, 12 h) a chargé **489 fenêtres et 33 543 détections en
+6 minutes**, puis FIRMS a répondu `HTTP 400 : Exceeding allowed transaction limit.` Dix refus
+d'affilée : le rattrapage s'est arrêté comme prévu (§8), au lieu d'insister.
+
+Ce que ça apprend :
+
+- 489 fenêtres de 5 jours, c'est environ 2 450 jours demandés : FIRMS compte donc **plus d'une
+  transaction par jour**, sans que sa documentation dise combien. Le budget passe de 4 000 à
+  2 000 jours par 10 minutes. Durée minimale du rattrapage : environ 1 h 30 ;
+- le quota dépassé arrive en **HTTP 400**, pas en 429 : le client le prenait pour une erreur
+  définitive. Il le reconnaît maintenant au texte de la réponse, et attend 10 minutes (la durée
+  de la fenêtre du quota) avant de réessayer.
+
+Les 489 fenêtres chargées sont gardées : la relance repart de là.
 
