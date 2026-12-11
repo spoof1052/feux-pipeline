@@ -188,3 +188,18 @@ Ce que ça apprend :
 
 Les 489 fenêtres chargées sont gardées : la relance repart de là.
 
+
+## 10. Troisième lancement : réussi
+
+Le run 48783613704 a chargé 3 343 fenêtres sans échec, soit 794 772 lignes nouvelles, et sauté les 495 fenêtres déjà chargées par le run précédent. Il a duré 1 h 22, dont environ 40 minutes de pauses imposées par le quota. Le pipeline complet a ensuite tourné en 76 s sur toute l'archive.
+
+| Produit | Lignes |
+|---|---|
+| MODIS archive (SP) | 122 734 |
+| MODIS temps réel (NRT) | 79 |
+| VIIRS Suomi NPP archive / temps réel | 392 343 / 4 210 |
+| VIIRS NOAA-20 archive / temps réel | 232 168 / 5 680 |
+| VIIRS NOAA-21 temps réel | 71 963 |
+| **Total** | **829 177** |
+
+Les résultats chiffrés (régions, épisodes, pentes de début de saison) sont dans le [README](../README.md#les-résultats-chiffrés).

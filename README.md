@@ -133,32 +133,33 @@ Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au
 
 ### Les résultats chiffrés
 
-Ces chiffres sont mesurés sur les 10 premiers jours de données (du 1er au 10 décembre 2026), dans la base de production.
+Ces chiffres sont mesurés dans la base de production après le rattrapage de toute l'archive FIRMS, du 1er novembre 2000 au 11 décembre 2026.
 
 | Mesure | Valeur |
 |---|---|
-| Détections reçues dans l'emprise | 335 |
-| Détections situées en France | 222 |
-| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 154, soit 69 % (143 autour de Fos et de l'étang de Berre, 11 dans la zone portuaire de Dunkerque) |
-| Écartées pour confiance faible | 2 |
-| Feux probables | 66, soit 49 mailles-jours en 32 épisodes, dans 18 départements |
-| Classement des régions (mailles-jours) | Occitanie 30, Provence-Alpes-Côte d'Azur 7, Corse 5, Nouvelle-Aquitaine 3 |
-| Effet de l'audit (règle industrielle à 2 jours au lieu de 3) | Dunkerque n'est plus le 1er « épisode de feu » ; les Hauts-de-France passent de 8 à 1 maille-jour ([rapport d'audit](docs/audit/audit.md)) |
-| Effet du filtre industriel sur Provence-Alpes-Côte d'Azur | de 63 à 7 mailles-jours (zone de Fos-sur-Mer et de l'étang de Berre) |
-| 1er lancement de l'ingestion, puis 2e (incrémental) | 8 requêtes, 335 lignes, 12,2 s, puis 3 requêtes, 39 lignes dont 0 nouvelle, 5,1 s |
-| Durée du job quotidien sur GitHub Actions | 31 à 55 s, plus 12 à 18 s de mise en ligne |
-| Base sauvegardée (compressée) | 4,4 Mo |
-| Tests | 127 tests pytest, plus 94 tests de données et 5 tests unitaires dbt |
+| Détections reçues dans l'emprise | 829 177 (MODIS depuis novembre 2000, VIIRS depuis janvier 2012) |
+| Détections situées en France | 412 406 |
+| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 248 204, soit 60 % (en tête : une usine de chaux, 92 344 détections, puis une usine de ferromanganèse, 42 317) |
+| Écartées comme sources de chaleur persistantes, puis pour confiance faible | 10 159, puis 6 589 |
+| Feux probables | 147 454, soit 89 196 mailles-jours en 52 153 épisodes, dans les 96 départements |
+| Classement des régions (mailles-jours) | Nouvelle-Aquitaine 23 815, Occitanie 19 419, Provence-Alpes-Côte d'Azur 8 933, Auvergne-Rhône-Alpes 6 670 |
+| Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 286) et les Hauts-de-France (35 789) arriveraient en tête ; ils tombent à 8 933 et 2 924 |
+| Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (744) et février 2019 (603) ; Gironde, juillet 2022 (542) |
+| Début de saison (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
+| Rattrapage de l'historique (GitHub Actions) | 3 343 fenêtres de 5 jours, 0 échec, 794 772 lignes nouvelles, 1 h 22 dont 40 min de pauses imposées par le quota de l'API |
+| Pipeline complet sur toute l'archive | 76 s (dont 57 s de dbt) |
+| Base sauvegardée | 185 Mo, 103 Mo compressée |
+| Tests | 158 tests pytest, plus 99 tests de données et 6 tests unitaires dbt |
 | Coût | 0 € : GitHub Actions, GitHub Pages et des données ouvertes |
 
-Le premier lancement sur GitHub Actions a échoué : sur une machine neuve, dbt recevait un chemin relatif. La porte de qualité a joué son rôle et rien n'a été publié. Le correctif et sa cause sont détaillés dans le [journal](JOURNAL.md).
+Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 jours que sa documentation annonce, puis elle a coupé le deuxième run au quota. Les deux échecs et leurs correctifs sont dans le [journal](JOURNAL.md).
 
 ### Les limites
 
-- **La saison des feux ne peut être comparée qu'une fois l'historique chargé** (`feux-historique`, [étape 9](docs/etape-9-historique.md)). Avant, la page le dit au lieu d'afficher une tendance fausse. Après, deux séries séparées (MODIS depuis 2001, VIIRS depuis 2012) : leur pente est une description, pas un test statistique.
+- **Les pentes de début de saison sont une description, pas un test statistique.** MODIS et VIIRS restent deux séries séparées, car le nombre de détections dépend de l'instrument. Elles se contredisent en Occitanie et en Corse.
+- **Le filtre industriel écarte aussi un peu de vrais feux.** Pendant les incendies de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) tombent près d'un site IREP vu chaud plusieurs jours. J'ai essayé une règle plus stricte : elle n'en récupère qu'une centaine, donc je l'ai gardée telle quelle.
+- **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
 - **La BDIFF (feux déclarés) n'est pas encore intégrée**, donc la question 3 reste ouverte.
-- **Le registre IREP publié ne contient que l'année 2019.** Un site fermé depuis peut encore écarter des détections à tort.
-- **Dix jours de décembre ne disent rien d'une année.** En hiver, ce sont surtout des brûlages agricoles.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
 - **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
@@ -226,32 +227,33 @@ To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "Gi
 
 ### Results
 
-These figures are measured on the first 10 days of data (1–10 December 2026), in the production database.
+These figures are measured in the production database after the backfill of the whole FIRMS archive, from 1 November 2000 to 11 December 2026.
 
 | Measure | Value |
 |---|---|
-| Detections received in the bounding box | 335 |
-| Detections located in France | 222 |
-| Excluded as industrial sites (IREP register, 9,526 facilities) | 154, i.e. 69 % (143 around Fos / Étang de Berre, 11 in the Dunkirk port area) |
-| Excluded for low confidence | 2 |
-| Probable fires | 66, i.e. 49 cell-days in 32 episodes, in 18 departments |
-| Region ranking (cell-days) | Occitanie 30, Provence-Alpes-Côte d'Azur 7, Corsica 5, Nouvelle-Aquitaine 3 |
-| Effect of the audit (industrial rule at 2 days instead of 3) | Dunkirk is no longer the #1 "fire episode"; Hauts-de-France drops from 8 to 1 cell-day ([audit report, FR](docs/audit/audit.md)) |
-| Effect of the industrial filter on Provence-Alpes-Côte d'Azur | from 63 to 7 cell-days (Fos-sur-Mer / Étang de Berre industrial area) |
-| First ingestion run, then second (incremental) | 8 requests, 335 rows, 12.2 s, then 3 requests, 39 rows with 0 new, 5.1 s |
-| Daily GitHub Actions job | 31 to 55 s, plus 12 to 18 s to deploy |
-| Backed-up database (compressed) | 4.4 MB |
-| Tests | 127 pytest tests, plus 94 dbt data tests and 5 dbt unit tests |
+| Detections received in the bounding box | 829,177 (MODIS since November 2000, VIIRS since January 2012) |
+| Detections located in France | 412,406 |
+| Excluded as industrial sites (IREP register, 9,526 facilities) | 248,204, i.e. 60 % (top: a lime plant, 92,344 detections, then a ferromanganese plant, 42,317) |
+| Excluded as persistent heat sources, then for low confidence | 10,159, then 6,589 |
+| Probable fires | 147,454, i.e. 89,196 cell-days in 52,153 episodes, in all 96 departments |
+| Region ranking (cell-days) | Nouvelle-Aquitaine 23,815, Occitanie 19,419, Provence-Alpes-Côte d'Azur 8,933, Auvergne-Rhône-Alpes 6,670 |
+| Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,286) and Hauts-de-France (35,789) would come first; they drop to 8,933 and 2,924 |
+| Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (744) and February 2019 (603); Gironde, July 2022 (542) |
+| Season start (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
+| History backfill (GitHub Actions) | 3,343 five-day windows, 0 failures, 794,772 new rows, 1 h 22 min including 40 min of pauses forced by the API quota |
+| Full pipeline on the whole archive | 76 s (57 s of dbt) |
+| Backed-up database | 185 MB, 103 MB compressed |
+| Tests | 158 pytest tests, plus 99 dbt data tests and 6 dbt unit tests |
 | Cost | €0: GitHub Actions, GitHub Pages and open data |
 
-The first GitHub Actions run failed: on a fresh machine, dbt was given a relative path. The quality gate did its job and nothing was published. The fix and its cause are in the [journal](JOURNAL.md).
+The backfill succeeded on the third attempt. The API refused the 10-day windows its documentation advertises, then cut the second run off at the quota. Both failures and their fixes are in the [journal](JOURNAL.md).
 
 ### Limits
 
-- **The fire season can only be compared once the history is loaded** (`feux-historique`, [step 9, FR](docs/etape-9-historique.md)). Until then, the page says so instead of showing a fake trend. Afterwards, there are two separate series (MODIS since 2001, VIIRS since 2012). Their slope is a description, not a statistical test.
+- **The season-start slopes are a description, not a statistical test.** MODIS and VIIRS stay two separate series, because detection counts depend on the instrument. They disagree in Occitanie and Corsica.
+- **The industrial filter also removes some real fires.** During the Gironde fires of 12–25 July 2022, about 490 of 5,670 detections (9 %) fall near an IREP site seen hot on several days. I tried a stricter rule: it only recovers about a hundred, so I kept the rule as it is.
+- **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
 - **BDIFF (declared fires) is not integrated yet**, so question 3 is still open.
-- **The published IREP register only covers 2019.** A site closed since then can still wrongly exclude detections.
-- **Ten days of December say nothing about a year.** In winter, detections are mostly agricultural burning.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
 - **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
 
