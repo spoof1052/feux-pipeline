@@ -99,6 +99,8 @@ EXPORT_BDIFF = "\r\n".join(
         '2026;4;"33";"33003";"Commune C";"2026-07-12 10:00:00";20000;0;"Estimées";',
         # Commune disparue : pas de contour, donc pas localisable.
         '2026;5;"33";"33999";"Disparue";"2026-07-12 10:00:00";;;"Estimées";',
+        # Outre-mer : hors de la zone interrogée, ni vu ni compté comme manqué.
+        '2026;6;"974";"97411";"Saint-Denis";"2026-07-12 10:00:00";30000;0;"Estimées";',
     ]
 )
 
@@ -149,7 +151,7 @@ def db(tmp_path, monkeypatch) -> Path:
     bdiff.charger_communes(
         con,
         COMMUNES,
-        ["33001", "33002", "33003", "33999"],
+        ["33001", "33002", "33003", "33999", "97411"],
         source_url="test",
         now=datetime(2026, 7, 1),
     )
@@ -257,15 +259,16 @@ def test_feux_declares_vus_par_satellite(db):
     assert transform.main(["build"]) == 0
     lignes = query(
         db,
-        "select incendie_id, commune_trouvee, est_vu, est_vu_viirs, delai_detection_jours, "
-        "classe_surface from metier.fct_incendies_declares order by numero",
+        "select incendie_id, commune_trouvee, est_metropole, est_vu, est_vu_viirs, "
+        "delai_detection_jours, classe_surface from metier.fct_incendies_declares order by numero",
     )
     assert lignes == [
-        ("2026-33-1", True, True, True, 0, "10 à 100 ha"),
-        ("2026-33-2", True, False, False, None, "moins de 1 ha"),
-        ("2026-33-3", True, False, False, None, "1 à 10 ha"),
-        ("2026-33-4", True, True, True, 0, "1 à 10 ha"),
-        ("2026-33-5", False, False, False, None, "inconnue"),
+        ("2026-33-1", True, True, True, True, 0, "10 à 100 ha"),
+        ("2026-33-2", True, True, False, False, None, "moins de 1 ha"),
+        ("2026-33-3", True, True, False, False, None, "1 à 10 ha"),
+        ("2026-33-4", True, True, True, True, 0, "1 à 10 ha"),
+        ("2026-33-5", False, True, False, False, None, "inconnue"),
+        ("2026-974-6", False, False, False, False, None, "1 à 10 ha"),
     ]
     # L'agrégat ne compte que les feux localisables.
     assert query(db, "select sum(nb_feux), sum(nb_vus) from metier.agg_bdiff_detection") == [(4, 2)]

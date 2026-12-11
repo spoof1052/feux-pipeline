@@ -85,3 +85,42 @@ La page « Feux déclarés » du tableau de bord montre le taux par classe de su
 - **Faux négatifs** : un petit feu vite éteint entre deux passages, un feu sous les nuages, ou un feu près d'un site industriel ne sont pas vus.
 - **Un pixel n'est pas un feu** : VIIRS voit un pixel de 14 ha environ, MODIS de 100 ha. Un feu de moins de 1 ha n'est vu que s'il est très chaud.
 - **Mise à jour annuelle** : la BDIFF de l'année en cours n'est pas encore validée. Ajouter un export chaque année, après la campagne.
+
+## 8. Les résultats
+
+Premier run en production : 52 811 feux chargés, contour trouvé pour 9 478 des 9 675 communes citées (98 %).
+
+1 378 feux sont outre-mer, hors de la zone interrogée chez FIRMS. Ils ne peuvent pas être vus et ne comptent pas dans les taux (colonne `est_metropole`). Il reste 50 946 feux de métropole localisés.
+
+| Surface brûlée | Feux | Vus | Taux | MODIS | VIIRS (depuis 2012) |
+|---|---|---|---|---|---|
+| moins de 1 ha | 38 043 | 1 663 | 4,4 % | 1,6 % | 5,0 % |
+| 1 à 10 ha | 10 717 | 1 752 | 16,3 % | 6,9 % | 19,1 % |
+| 10 à 100 ha | 1 904 | 982 | 51,6 % | 32,8 % | 53,5 % |
+| 100 ha et plus | 282 | 232 | 82,3 % | 72,0 % | 82,9 % |
+| **Tous** | **50 946** | **4 629** | **9,1 %** | | |
+
+Les feux vus représentent 71 % de la surface brûlée déclarée. Pour les feux de 10 ha et plus, la part vue passe de 40,0 % avant 2012 (MODIS seul) à 61,2 % depuis (VIIRS).
+
+## 9. Le résultat est-il robuste ?
+
+Ces mesures ont été faites hors de dbt, avec shapely et une projection approchée. Avec les mêmes paramètres, elles retrouvent les chiffres de production à 1 % près.
+
+| Variante (feux de 10 ha et plus) | Part vue |
+|---|---|
+| 0 km (dans la commune seulement) | 50,4 % |
+| **2 km (retenu)** | **55,5 %** |
+| 5 km | 58,0 % |
+| fenêtre 0 / +1 jour | 52,9 % |
+| fenêtre −2 / +7 jours | 56,8 % |
+| dates décalées d'un an, en avant ou en arrière (hasard) | 2,7 à 3,2 % |
+
+Avec les dates décalées d'un an, en avant ou en arrière, 1,7 à 1,9 % de tous les feux seraient « vus » : c'est le taux de coïncidences. Le 9,1 % mesuré est bien au-dessus.
+
+Un rayon qui grandit avec la surface du feu (2 km plus le rayon du disque de même surface) a été essayé. Il ne récupère que 4 feux de 100 ha et plus sur 282, et n'a pas été gardé.
+
+Sur les 31 feux de plus de 1 000 ha, 3 ne sont pas vus :
+
+- **Landiras, août 2022** : la BDIFF date l'alerte du 12, mais le feu a repris le 9. Le 12, il brûlait à 4 km de la commune.
+- **Rognac, 2016** : les détections proches sont écartées comme industrielles (étang de Berre), et les autres sont à plus de 3 km, là où le feu s'est propagé.
+- **Vendémian, 2009**.

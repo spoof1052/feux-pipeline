@@ -475,3 +475,15 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Problème : `date + bigint` refusé par DuckDB 2.0.**
 - Symptôme : une fixture de test qui ajoutait un `bigint` à une date échouait (« No function matches '+(DATE, BIGINT)' »).
 - Résolution : DuckDB accepte `date + integer` ; la fixture convertit en `integer`. Dans dbt, les variables sont rendues comme des entiers littéraux, donc le modèle n'est pas touché.
+
+**Étape 10 : premiers résultats, et les feux d'outre-mer (2026-12-11)**
+- Run 48877515957 : l'étape BDIFF a chargé 52 811 feux et trouvé le contour de 9 478 des 9 675 communes citées (98 %). Le téléchargement des communes a pris 37 s, une seule fois. dbt : 21 modèles, 117 tests de données et 6 tests unitaires passés.
+- Problème : 1 378 feux de la BDIFF sont outre-mer (971, 972, 974, 976). Ils comptaient comme « manqués » alors que la zone interrogée chez FIRMS est la métropole. Correction : colonne `est_metropole`, et les taux ne portent que sur la métropole.
+- Résultat sur les 50 946 feux de métropole localisés : 9,1 % vus, mais 71 % de la surface brûlée. 4,4 % des feux de moins de 1 ha, 16,3 % de 1 à 10 ha, 51,6 % de 10 à 100 ha, 82,3 % de 100 ha et plus. Pour les feux de 10 ha et plus, 40,0 % avant 2012 (MODIS seul), 61,2 % depuis (VIIRS).
+- Vérification des grands feux manqués (3 sur 31 de plus de 1 000 ha) :
+  - Landiras, août 2022 : la BDIFF date l'alerte du 12 août, mais le feu a repris le 9. Le 12, il brûlait à 4 km de la commune.
+  - Rognac, 2016 : les détections proches de la commune sont écartées comme industrielles (zone de l'étang de Berre), et les autres sont à plus de 3 km, là où le feu s'est propagé.
+- Décision : rayon fixe de 2 km. J'ai simulé hors de dbt (shapely, projection approchée) un rayon de 2 km plus le rayon du disque de même surface que le feu. Il ne récupère que 4 feux de 100 ha et plus sur 282 (232 → 236). Le gain ne justifie pas une règle plus compliquée.
+- Sensibilité, pour les feux de 10 ha et plus : 50,4 % vus à 0 km, 55,5 % à 2 km, 58,0 % à 5 km. Fenêtre de dates : 52,9 % (0 / +1 jour), 55,5 % (−1 / +3), 56,8 % (−2 / +7). Le résultat ne dépend pas d'un réglage fin.
+- Taux de hasard : avec les dates décalées d'un an (même commune, même fenêtre), 1,8 % des feux seraient « vus » (3 % des feux de 10 ha et plus). Le 9,1 % mesuré n'est donc pas une coïncidence.
+- La base sauvegardée passe de 103 à 135 Mo compressée, à cause des contours des communes.

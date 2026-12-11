@@ -47,7 +47,7 @@ flowchart LR
             MET[("<b>metier</b><br/><small>feux · épisodes</small>")]
             OBS[("<b>observabilite</b><br/><small>runs · contrôles</small>")]
         end
-        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>99 contrôles dbt</small>"}}
+        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>124 contrôles dbt</small>"}}
     end
 
     REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 103 Mo</small>")]
@@ -149,10 +149,13 @@ Ces chiffres sont mesurés dans la base de production après le rattrapage de to
 | Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 286) et les Hauts-de-France (35 789) arriveraient en tête ; ils tombent à 8 933 et 2 924 |
 | Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (744) et février 2019 (603) ; Gironde, juillet 2022 (542) |
 | Début de saison (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
+| Feux déclarés vus par satellite (BDIFF 2006-2025, métropole, 50 946 feux localisés) | 9,1 % des feux, mais 71 % de la surface brûlée : 4,4 % des feux de moins de 1 ha, 16,3 % de 1 à 10 ha, 51,6 % de 10 à 100 ha, 82,3 % des feux de 100 ha et plus |
+| Effet de VIIRS sur les feux de 10 ha et plus | 40,0 % vus avant 2012 (MODIS seul), 61,2 % depuis |
+| Robustesse de l'appariement (feux de 10 ha et plus) | 55,5 % à 2 km ; 50,4 % à 0 km, 58,0 % à 5 km. Avec les dates décalées d'un an, 1,8 % des feux seraient « vus » par hasard |
 | Rattrapage de l'historique (GitHub Actions) | 3 343 fenêtres de 5 jours, 0 échec, 794 772 lignes nouvelles, 1 h 22 dont 40 min de pauses imposées par le quota de l'API |
-| Pipeline complet sur toute l'archive | 76 s (dont 57 s de dbt) |
-| Base sauvegardée | 185 Mo, 103 Mo compressée |
-| Tests | 158 tests pytest, plus 99 tests de données et 6 tests unitaires dbt |
+| Pipeline complet sur toute l'archive | 1 min 41 s (dont 97 s de dbt), plus 37 s au premier chargement de la BDIFF |
+| Base sauvegardée | 299 Mo, 135 Mo compressée |
+| Tests | 175 tests pytest, plus 118 tests de données et 6 tests unitaires dbt |
 | Coût | 0 € : GitHub Actions, GitHub Pages et des données ouvertes |
 
 Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 jours que sa documentation annonce, puis elle a coupé le deuxième run au quota. Les deux échecs et leurs correctifs sont dans le [journal](JOURNAL.md).
@@ -162,7 +165,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Les pentes de début de saison sont une description, pas un test statistique.** MODIS et VIIRS restent deux séries séparées, car le nombre de détections dépend de l'instrument. Elles se contredisent en Occitanie et en Corse.
 - **Le filtre industriel écarte aussi un peu de vrais feux.** Pendant les incendies de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) tombent près d'un site IREP vu chaud plusieurs jours. J'ai essayé une règle plus stricte : elle n'en récupère qu'une centaine, donc je l'ai gardée telle quelle.
 - **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
-- **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)).
+- **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)). Sur les 31 feux de plus de 1 000 ha, 3 ne sont pas appariés : le feu de Landiras d'août 2022 (repris le 9 août, mais déclaré le 12, quand il brûlait à 4 km de la commune), celui de Rognac en 2016 (détections proches écartées comme industrielles, les autres à plus de 3 km) et celui de Vendémian en 2009.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
 - **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
@@ -244,10 +247,13 @@ These figures are measured in the production database after the backfill of the 
 | Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,286) and Hauts-de-France (35,789) would come first; they drop to 8,933 and 2,924 |
 | Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (744) and February 2019 (603); Gironde, July 2022 (542) |
 | Season start (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
+| Declared fires seen by satellite (BDIFF 2006–2025, mainland, 50,946 located fires) | 9.1 % of fires, but 71 % of the burned area: 4.4 % of fires under 1 ha, 16.3 % at 1–10 ha, 51.6 % at 10–100 ha, 82.3 % of fires of 100 ha or more |
+| Effect of VIIRS on fires of 10 ha or more | 40.0 % seen before 2012 (MODIS only), 61.2 % since |
+| Robustness of the matching (fires of 10 ha or more) | 55.5 % at 2 km; 50.4 % at 0 km, 58.0 % at 5 km. With dates shifted by one year, 1.8 % of fires would be "seen" by chance |
 | History backfill (GitHub Actions) | 3,343 five-day windows, 0 failures, 794,772 new rows, 1 h 22 min including 40 min of pauses forced by the API quota |
-| Full pipeline on the whole archive | 76 s (57 s of dbt) |
-| Backed-up database | 185 MB, 103 MB compressed |
-| Tests | 158 pytest tests, plus 99 dbt data tests and 6 dbt unit tests |
+| Full pipeline on the whole archive | 1 min 41 s (97 s of dbt), plus 37 s the first time BDIFF is loaded |
+| Backed-up database | 299 MB, 135 MB compressed |
+| Tests | 175 pytest tests, plus 118 dbt data tests and 6 dbt unit tests |
 | Cost | €0: GitHub Actions, GitHub Pages and open data |
 
 The backfill succeeded on the third attempt. The API refused the 10-day windows its documentation advertises, then cut the second run off at the quota. Both failures and their fixes are in the [journal](JOURNAL.md).
@@ -257,7 +263,7 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **The season-start slopes are a description, not a statistical test.** MODIS and VIIRS stay two separate series, because detection counts depend on the instrument. They disagree in Occitanie and Corsica.
 - **The industrial filter also removes some real fires.** During the Gironde fires of 12–25 July 2022, about 490 of 5,670 detections (9 %) fall near an IREP site seen hot on several days. I tried a stricter rule: it only recovers about a hundred, so I kept the rule as it is.
 - **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
-- **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)).
+- **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)). Of the 31 fires over 1,000 ha, 3 are not matched: the Landiras fire of August 2022 (restarted on 9 August but declared on the 12th, when it was burning 4 km from the municipality), Rognac in 2016 (nearby detections excluded as industrial, the others over 3 km away) and Vendémian in 2009.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
 - **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
 

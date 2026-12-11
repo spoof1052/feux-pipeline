@@ -8,7 +8,8 @@
 {% else %}
 <p class="aide">
   {{ total.nb_feux | nombre }} feux de forêt déclarés aux pompiers de {{ total.premiere_annee }} à {{ total.derniere_annee }}
-  (base BDIFF), dont {{ total.nb_localises | nombre }} situés dans une commune connue. Un feu est compté comme
+  (base BDIFF). {{ total.nb_localises | nombre }} sont en métropole, dans une commune connue :
+  ce sont eux qui comptent ici, les {{ total.nb_outre_mer | nombre }} feux d'outre-mer sont hors de la zone interrogée. Un feu est compté comme
   « vu » si au moins un feu probable satellite tombe dans sa commune, ou à moins de 2 km de sa limite,
   entre la veille de l'alerte et trois jours après.
 </p>
