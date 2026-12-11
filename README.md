@@ -125,7 +125,7 @@ uv run feux-rapport          # résumé de la dernière exécution
 
 Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeline.orchestration`, puis ouvrir http://127.0.0.1:3000.
 
-Tests et lint : `uv run pytest` et `uv run ruff check .`. Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
+Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
 
 Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages.
 
@@ -215,7 +215,7 @@ uv run feux-rapport          # summary of the last run
 
 Or run everything from the Dagster UI: `uv run dagster dev -m feux_pipeline.orchestration`, then open http://127.0.0.1:3000.
 
-Tests and lint: `uv run pytest` and `uv run ruff check .`. dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
+Tests, lint and types: `uv run pytest`, `uv run ruff check .` and `uv run mypy` (or run `uv run pre-commit install` once to check before every commit). dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
 
 To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source.
 

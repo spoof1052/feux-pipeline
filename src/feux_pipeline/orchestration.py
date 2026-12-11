@@ -91,7 +91,7 @@ def resumer_run_results(run_results: dict) -> dict[str, int]:
 )
 def ingestion_firms(context: AssetExecutionContext) -> Iterator[MaterializeResult]:
     settings = load_settings()
-    with observabilite.etape(settings.duckdb_path, context.run_id, "ingestion") as suivi:
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "ingestion") as suivi:
         report = ingest.run(settings)
         metadata: dict[str, Any] = {
             "statut": report.status,
@@ -121,7 +121,7 @@ def ingestion_firms(context: AssetExecutionContext) -> Iterator[MaterializeResul
 )
 def referentiel_departements(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
-    with observabilite.etape(settings.duckdb_path, context.run_id, "departements") as suivi:
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "departements") as suivi:
         nb = reference.run(settings)
         suivi.details = {"departements": nb}
     return MaterializeResult(metadata={"departements": nb})
@@ -136,7 +136,7 @@ def referentiel_departements(context: AssetExecutionContext) -> MaterializeResul
 )
 def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
-    with observabilite.etape(settings.duckdb_path, context.run_id, "sites_industriels") as suivi:
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "sites_industriels") as suivi:
         try:
             nb = industriels.run(settings)
         except (ReferentielError, OSError) as exc:
@@ -172,12 +172,12 @@ class Traducteur(DagsterDbtTranslator):
 def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource) -> Iterator[Any]:
     """`dbt build` : chaque modèle devient un asset, chaque test dbt un contrôle (asset check)."""
     db = load_settings(require_key=False).duckdb_path
-    with observabilite.etape(db, context.run_id, "build") as suivi:
+    with observabilite.etape(db, context.run.run_id, "build") as suivi:
         invocation = dbt.cli(["build"], context=context, raise_on_error=False)
         yield from invocation.stream()
         resultats = invocation.get_artifact("run_results.json")
         resume = resumer_run_results(resultats)
-        observabilite.enregistrer_resultats_dbt(db, context.run_id, resultats)
+        observabilite.enregistrer_resultats_dbt(db, context.run.run_id, resultats)
         suivi.details = resume
         path = build_summary_path()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,20 +204,17 @@ def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource) -> Iterator
 )
 def publication(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
-    db = settings.duckdb_path
     started = datetime.now(UTC)
-    with observabilite.etape(db, context.run_id, "fraicheur") as suivi:
-        fraicheur = publish.controler("fraicheur", ["source", "freshness"])
-        suivi.details = dict(fraicheur.statuses)
-        if not fraicheur.success:
-            suivi.statut = observabilite.BLOQUE
-            raise Failure(description="Fraîcheur en échec : publication bloquée.")
     statuts = json.loads(build_summary_path().read_text(encoding="utf-8"))
     statuts.pop("termine_le", None)
+    # L'asset dbt lève une erreur si un contrôle bloquant échoue : on n'arrive ici qu'avec un
+    # build réussi. La porte de qualité le vérifie quand même (règle partagée avec la CLI).
     build = publish.StepReport("build", True, Counter(statuts))
-    with observabilite.etape(db, context.run_id, "publication") as suivi:
-        rows = publish.publier(settings, [fraicheur, build], started, context.run_id)
-        suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
+    try:
+        fraicheur = publish.verifier_fraicheur(settings, context.run.run_id)
+        rows = publish.publier(settings, [fraicheur, build], started, context.run.run_id)
+    except publish.PublicationBloqueeError as exc:
+        raise Failure(description=str(exc)) from exc
     return MaterializeResult(
         metadata={
             "dossier": str(settings.publication_dir),
