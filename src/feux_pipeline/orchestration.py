@@ -136,7 +136,9 @@ def referentiel_departements(context: AssetExecutionContext) -> MaterializeResul
 )
 def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult:
     settings = load_settings(require_key=False)
-    with observabilite.etape(settings.duckdb_path, context.run.run_id, "sites_industriels") as suivi:
+    with observabilite.etape(
+        settings.duckdb_path, context.run.run_id, "sites_industriels"
+    ) as suivi:
         try:
             nb = industriels.run(settings)
         except (ReferentielError, OSError) as exc:

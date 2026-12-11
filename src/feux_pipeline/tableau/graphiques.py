@@ -161,9 +161,12 @@ def debut_saison(annees: list[int], jours: list[int], region: str) -> go.Figure:
 
 
 def carte_chaleur(
-    colonnes: list[str], lignes: list[str], z: list[list[float]], libelle: str
+    colonnes: list[str], lignes: list[str], z: list[list[float | None]], libelle: str
 ) -> go.Figure:
-    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois."""
+    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois.
+
+    Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
+    """
     fig = go.Figure(
         go.Heatmap(
             x=colonnes,

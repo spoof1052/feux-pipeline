@@ -11,7 +11,7 @@
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
   {% if chaleur %}
-  <p class="aide">Mailles-jours en feu par région et par mois. Un astérisque (*) signale un mois que la collecte ne couvre pas en entier.</p>
+  <p class="aide">Mailles-jours en feu par région et par mois. Un astérisque (*) signale un mois que la collecte ne couvre pas en entier ; une case vide, un mois sans aucune collecte (ce n'est pas un mois sans feu).</p>
   <figure class="graphique">{{ chaleur | safe }}</figure>
   <details>
     <summary>Jours collectés par mois</summary>

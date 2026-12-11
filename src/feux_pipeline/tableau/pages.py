@@ -85,7 +85,9 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
     return {
         "periode": per,
         "nb_departements_touches": nb_departements_touches,
-        "nb_departements": pub.valeur("select count(*) from dim_departements"),
+        # La zone interrogée couvre la métropole : les 5 départements d'outre-mer, présents
+        # dans le référentiel, ne doivent pas grossir le dénominateur.
+        "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
         "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
         "carte": graphiques.html(carte, "carte-departements"),
         "serie": graphiques.html(serie, "serie-quotidienne"),
@@ -158,6 +160,11 @@ MOIS_COURTS = (
 )
 
 
+def _jours_dans_mois(mois: date) -> int:
+    suivant = date(mois.year + mois.month // 12, mois.month % 12 + 1, 1)
+    return (suivant - mois).days
+
+
 def _mois_entre(debut: date, fin: date) -> list[date]:
     mois, courant = [], date(debut.year, debut.month, 1)
     while courant <= fin:
@@ -193,23 +200,39 @@ def saison(pub: Publication) -> dict[str, Any]:
             """
         )
     ]
+    # Jours réellement collectés par mois (tous capteurs) : un mois sans collecte n'est pas
+    # un mois sans feu. Sa case reste vide, au lieu d'un zéro trompeur.
+    collectes = {
+        r["mois"]: r["jours"]
+        for r in pub.lignes(
+            """
+            select cast(date_trunc('month', jour) as date) as mois, count(distinct jour) as jours
+            from obs_capteurs_jour group by all
+            """
+        )
+    }
     chaleur = None
     mois_couverts: list[dict[str, Any]] = []
     if par_mois:
         mois = _mois_entre(min(r["mois"] for r in par_mois), max(r["mois"] for r in par_mois))
         valeurs = {(r["mois"], r["nom_region"]): r["nb_mailles_jours"] for r in par_mois}
-        couverture = {r["mois"]: (r["nb_jours_couverts"], r["est_mois_complet"]) for r in par_mois}
+        # Les mois avec des feux portent leur couverture ; les autres, celle de la collecte.
+        couverture_feux = {r["mois"]: r["nb_jours_couverts"] for r in par_mois}
+        jours_couverts = {m: max(collectes.get(m, 0), couverture_feux.get(m, 0)) for m in mois}
         etiquettes = [
             f"{MOIS_COURTS[m.month - 1]} {m.year}"
-            + ("" if couverture.get(m, (0, False))[1] else " *")
+            + ("" if jours_couverts[m] >= _jours_dans_mois(m) else " *")
             for m in mois
         ]
-        z = [[valeurs.get((m, reg), 0) for m in mois] for reg in regions_metro]
+        z: list[list[float | None]] = [
+            [valeurs.get((m, reg), 0) if jours_couverts[m] else None for m in mois]
+            for reg in regions_metro
+        ]
         chaleur = graphiques.html(
             graphiques.carte_chaleur(etiquettes, regions_metro, z, "Mailles-jours en feu"),
             "chaleur-mois-regions",
         )
-        mois_couverts = [{"mois": m, "jours": couverture.get(m, (0, False))[0]} for m in mois]
+        mois_couverts = [{"mois": m, "jours": jours_couverts[m]} for m in mois]
 
     # 2. Début de la saison estivale, année par année.
     lignes = pub.lignes(
@@ -352,9 +375,12 @@ def carte(pub: Publication) -> dict[str, Any]:
             "where est_metropole"
         )
     )
+    per = periode(pub)
     return {
-        "periode": periode(pub),
-        "jours_carte": JOURS_CARTE,
+        "periode": per,
+        # Au début de la collecte, la fenêtre de 30 jours n'est pas remplie : on annonce les
+        # jours réellement montrés.
+        "jours_carte": min(JOURS_CARTE, per["nb_jours"]),
         "nb_points": len(points),
         "nb_probables": sum(1 for p in points if p["est_feu_probable"]),
         "nb_episodes": len({p["episode_id"] for p in points if p["episode_id"]}),

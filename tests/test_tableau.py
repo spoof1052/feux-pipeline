@@ -294,6 +294,53 @@ def test_vue_ensemble(publication: Path):
     assert [j["mailles"] for j in ctx["jours"]] == [1, 0, 1, 0]
 
 
+def _remplacer(publication: Path, table: str, sql: str) -> None:
+    """Réécrit une table de la publication (cas particuliers d'un test)."""
+    chemin = (publication / f"{table}.parquet").as_posix()
+    con = duckdb.connect()
+    con.execute(f"create table t as select * from read_parquet('{chemin}')")
+    con.execute(sql)
+    con.execute(f"copy t to '{chemin}' (format parquet)")
+    con.close()
+
+
+def test_departements_touches_sur_la_metropole_seulement(publication: Path):
+    # Le référentiel contient aussi l'outre-mer, hors de la zone interrogée : il ne doit pas
+    # grossir le dénominateur (« 18 départements touchés sur 101 » au lieu de 96).
+    _remplacer(
+        publication,
+        "dim_departements",
+        "insert into t values ('974', 'La Réunion', '04', 'La Réunion', false, null, null)",
+    )
+    pub = ouvrir(publication)
+    ctx = pages.vue_ensemble(pub)
+    pub.fermer()
+    assert ctx["nb_departements"] == 3
+
+
+def test_carte_annonce_les_jours_reellement_montres(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.carte(pub)
+    pub.fermer()
+    assert ctx["jours_carte"] == 4  # 4 jours de données, pas « 30 derniers jours »
+
+
+def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
+    # Feux en septembre, rien en octobre : octobre n'a pas été collecté, sa case est vide
+    # (None), alors qu'un mois collecté sans feu vaut 0.
+    _remplacer(
+        publication,
+        "agg_feux_mois_region",
+        "insert into t values ('93-2026-09', '93', 2026, 9, date '2026-09-01', 1, 1, 1, 30, true)",
+    )
+    pub = ouvrir(publication)
+    ctx = pages.saison(pub)
+    pub.fermer()
+    assert [m["jours"] for m in ctx["mois_couverts"]] == [30, 0, 30, 4]
+    assert "oct. 2026 *" in ctx["chaleur"]
+    assert "null" in ctx["chaleur"]
+
+
 def test_regions_volume_et_densite(publication: Path):
     pub = ouvrir(publication)
     ctx = pages.regions(pub)
