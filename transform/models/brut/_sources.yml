@@ -133,6 +133,68 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+      - name: ref_communes
+        config:
+          meta:
+            dagster:
+              asset_key: ["communes_bdiff"]
+        description: >
+          Contours des communes citées par la BDIFF (même source et millésime que les
+          départements, licence ODbL), chargés par `feux-bdiff`. Les autres communes ne servent
+          à rien et ne sont pas gardées.
+        columns:
+          - name: code
+            description: Code Insee de la commune.
+          - name: nom
+            description: Nom de la commune.
+          - name: code_departement
+            description: Code Insee du département.
+          - name: geometrie_geojson
+            description: Contour au format GeoJSON (coordonnées lon/lat).
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
+  - name: bdiff
+    description: >
+      Feux de forêt déclarés, Base de données sur les incendies de forêts en France
+      (bdiff.agriculture.gouv.fr). Exports CSV versés sans modification dans data/bdiff/ et
+      chargés par `feux-bdiff`.
+    schema: raw
+    tables:
+      - name: bdiff_incendies
+        config:
+          meta:
+            dagster:
+              asset_key: ["feux_declares_bdiff"]
+        description: "Une ligne par feu déclaré. Clé : (annee, numero, code_departement)."
+        columns:
+          - name: annee
+            description: Campagne (année) du feu.
+          - name: numero
+            description: Numéro de la fiche dans la BDIFF.
+          - name: code_departement
+            description: Code Insee du département.
+          - name: code_insee
+            description: Code Insee de la commune où le feu a été déclaré.
+          - name: nom_commune
+            description: Nom de la commune.
+          - name: alerte_le
+            description: Date et heure (locales) de la première alerte reçue par le CODIS.
+          - name: surface_m2
+            description: Surface totale parcourue par le feu (m²).
+          - name: surface_foret_m2
+            description: Surface de forêt parcourue (m²).
+          - name: precision_surfaces
+            description: Estimées ou Mesurées.
+          - name: nature
+            description: Origine du feu, quand elle est connue.
+          - name: fichier_source
+            description: Export d'où vient la ligne (traçabilité).
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: meta
     description: >
       Historique des exécutions, écrit par le code Python : ingestion (`feux-ingest`), étapes

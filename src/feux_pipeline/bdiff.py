@@ -1,0 +1,322 @@
+"""Feux de forêt déclarés (BDIFF) et contours des communes où ils ont eu lieu.
+
+La Base de données sur les incendies de forêts en France (BDIFF, bdiff.agriculture.gouv.fr)
+recense chaque feu de forêt déclaré depuis 2006 : commune, date et heure de la première
+alerte, surface parcourue. Elle répond à la question 3 du projet : quelle part des feux
+déclarés les satellites détectent-ils ?
+
+La BDIFF n'a pas d'API. Les exports CSV se font à la main sur le site (une fois par an
+suffit : la base est validée par campagne) et sont versés tels quels dans `data/bdiff/`.
+Les mentions légales autorisent cette reproduction sans modification, en citant la source.
+
+Un export commence par deux lignes d'information (nombre d'incendies, critères), puis
+l'en-tête. Le chargement cherche l'en-tête au lieu de supposer sa position : un export
+départemental en a trois.
+
+La BDIFF ne donne pas de coordonnées, seulement la commune (code INSEE). On charge donc
+aussi les contours des communes citées, pour l'appariement spatial fait dans dbt.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import io
+import json
+import logging
+import sys
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import duckdb
+import httpx
+
+from feux_pipeline import storage
+from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.reference import ReferentielError, download
+
+log = logging.getLogger("feux_pipeline.bdiff")
+
+# Colonnes de l'export utilisées, et leur nom dans raw.bdiff_incendies.
+COLONNES = {
+    "Année": "annee",
+    "Numéro": "numero",
+    "Département": "code_departement",
+    "Code INSEE": "code_insee",
+    "Nom de la commune": "nom_commune",
+    "Date de première alerte": "alerte_le",
+    "Surface parcourue (m2)": "surface_m2",
+    "Surface forêt (m2)": "surface_foret_m2",
+    "Précision des surfaces": "precision_surfaces",
+    "Nature": "nature",
+}
+# Première cellule de la ligne d'en-tête.
+DEBUT_ENTETE = "Année"
+# Au-delà de quelques lignes, ce n'est pas un export BDIFF.
+MAX_LIGNES_AVANT_ENTETE = 10
+# En dessous, l'appariement manquerait trop de communes : le fichier est suspect.
+MIN_PART_COMMUNES_TROUVEES = 0.9
+
+
+class BdiffError(RuntimeError):
+    """Export BDIFF introuvable ou illisible."""
+
+
+@dataclass(frozen=True)
+class Incendie:
+    annee: int
+    numero: int
+    code_departement: str
+    code_insee: str
+    nom_commune: str
+    alerte_le: datetime
+    surface_m2: float | None
+    surface_foret_m2: float | None
+    precision_surfaces: str | None
+    nature: str | None
+    fichier_source: str
+
+    @property
+    def cle(self) -> tuple[int, int, str]:
+        return (self.annee, self.numero, self.code_departement)
+
+
+def _nombre(texte: str) -> float | None:
+    texte = texte.strip().replace(",", ".")
+    return float(texte) if texte else None
+
+
+def lire_export(texte: str, *, fichier: str) -> list[Incendie]:
+    """Lit un export CSV de la BDIFF (séparateur « ; », UTF-8)."""
+    lignes = list(csv.reader(io.StringIO(texte.lstrip("﻿"), newline=""), delimiter=";"))
+    entete_idx = next(
+        (
+            i
+            for i, ligne in enumerate(lignes[:MAX_LIGNES_AVANT_ENTETE])
+            if ligne and ligne[0].strip() == DEBUT_ENTETE
+        ),
+        None,
+    )
+    if entete_idx is None:
+        raise BdiffError(f"{fichier} : en-tête introuvable (ligne commençant par « Année »)")
+    entete = [c.strip() for c in lignes[entete_idx]]
+    manquantes = sorted(set(COLONNES) - set(entete))
+    if manquantes:
+        raise BdiffError(f"{fichier} : colonnes manquantes {manquantes} (trouvées : {entete})")
+    pos = {nom: entete.index(nom) for nom in COLONNES}
+
+    incendies = []
+    for num, ligne in enumerate(lignes[entete_idx + 1 :], start=entete_idx + 2):
+        if not any(c.strip() for c in ligne):
+            continue
+        if len(ligne) != len(entete):
+            raise BdiffError(
+                f"{fichier}, ligne {num} : {len(ligne)} champs au lieu de {len(entete)}"
+            )
+        val = {col: ligne[i].strip() for col, i in pos.items()}
+        try:
+            incendies.append(
+                Incendie(
+                    annee=int(val["Année"]),
+                    numero=int(val["Numéro"]),
+                    code_departement=val["Département"],
+                    code_insee=val["Code INSEE"],
+                    nom_commune=val["Nom de la commune"],
+                    alerte_le=datetime.fromisoformat(val["Date de première alerte"]),
+                    surface_m2=_nombre(val["Surface parcourue (m2)"]),
+                    surface_foret_m2=_nombre(val["Surface forêt (m2)"]),
+                    precision_surfaces=val["Précision des surfaces"] or None,
+                    nature=val["Nature"] or None,
+                    fichier_source=fichier,
+                )
+            )
+        except ValueError as exc:
+            raise BdiffError(f"{fichier}, ligne {num} : valeur illisible ({exc})") from exc
+    return incendies
+
+
+def lire_dossier(dossier: Path) -> list[Incendie]:
+    """Lit tous les exports d'un dossier. Un feu présent dans deux exports est gardé une fois."""
+    fichiers = sorted(dossier.glob("*.csv"))
+    if not fichiers:
+        raise BdiffError(f"Aucun export BDIFF (*.csv) dans {dossier}")
+    par_cle: dict[tuple[int, int, str], Incendie] = {}
+    for chemin in fichiers:
+        for incendie in lire_export(chemin.read_text(encoding="utf-8"), fichier=chemin.name):
+            par_cle.setdefault(incendie.cle, incendie)
+    return list(par_cle.values())
+
+
+def charger_incendies(
+    con: duckdb.DuckDBPyConnection, incendies: Sequence[Incendie], *, now: datetime
+) -> int:
+    """Remplace toute la table en une transaction : les exports sont la seule vérité."""
+    con.execute("begin transaction")
+    try:
+        con.execute("delete from raw.bdiff_incendies")
+        con.executemany(
+            "insert into raw.bdiff_incendies values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    i.annee,
+                    i.numero,
+                    i.code_departement,
+                    i.code_insee,
+                    i.nom_commune,
+                    i.alerte_le,
+                    i.surface_m2,
+                    i.surface_foret_m2,
+                    i.precision_surfaces,
+                    i.nature,
+                    i.fichier_source,
+                    now,
+                )
+                for i in incendies
+            ],
+        )
+        con.execute("commit")
+    except Exception:
+        con.execute("rollback")
+        raise
+    return len(incendies)
+
+
+def parse_communes(texte: str, codes: Iterable[str]) -> list[tuple[str, str, str | None, str]]:
+    """Extrait (code, nom, département, géométrie GeoJSON) des communes demandées."""
+    voulus = set(codes)
+    try:
+        data = json.loads(texte)
+    except json.JSONDecodeError as exc:
+        raise ReferentielError(f"GeoJSON des communes illisible : {exc}") from exc
+    if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
+        raise ReferentielError("Le fichier des communes n'est pas une FeatureCollection GeoJSON")
+    lignes: dict[str, tuple[str, str, str | None, str]] = {}
+    for feature in data.get("features", []):
+        props = feature.get("properties") or {}
+        code, geometrie = props.get("code"), feature.get("geometry")
+        if code not in voulus or not geometrie:
+            continue
+        if geometrie.get("type") not in {"Polygon", "MultiPolygon"}:
+            raise ReferentielError(f"Géométrie inattendue pour {code} : {geometrie.get('type')}")
+        lignes[code] = (
+            str(code),
+            str(props.get("nom") or ""),
+            props.get("departement"),
+            json.dumps(geometrie),
+        )
+    return list(lignes.values())
+
+
+def charger_communes(
+    con: duckdb.DuckDBPyConnection,
+    lignes: Sequence[tuple[str, str, str | None, str]],
+    demandees: Iterable[str],
+    *,
+    source_url: str,
+    now: datetime,
+) -> int:
+    con.execute("begin transaction")
+    try:
+        con.execute("delete from raw.ref_communes")
+        con.executemany(
+            "insert into raw.ref_communes values (?, ?, ?, ?, ?, ?)",
+            [(*ligne, source_url, now) for ligne in lignes],
+        )
+        con.execute("delete from raw.ref_communes_demandees")
+        con.executemany(
+            "insert into raw.ref_communes_demandees values (?)", [(c,) for c in sorted(demandees)]
+        )
+        con.execute("commit")
+    except Exception:
+        con.execute("rollback")
+        raise
+    return len(lignes)
+
+
+def _telecharger_communes(url: str, http: httpx.Client | None) -> str:
+    if not url.endswith(".gz"):
+        return download(url, http=http)
+    client = http or httpx.Client(timeout=httpx.Timeout(300.0, connect=15.0))
+    try:
+        resp = client.get(url, follow_redirects=True)
+        resp.raise_for_status()
+        return gzip.decompress(resp.content).decode("utf-8")
+    except httpx.HTTPError as exc:
+        raise ReferentielError(f"Téléchargement des communes refusé : {exc}") from exc
+    finally:
+        if http is None:
+            client.close()
+
+
+def run(
+    settings: Settings, *, force: bool = False, http: httpx.Client | None = None
+) -> dict[str, int]:
+    """Charge les exports BDIFF, puis les contours des communes qu'ils citent."""
+    incendies = lire_dossier(settings.bdiff_dir)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    con = storage.connect(settings.duckdb_path)
+    try:
+        nb = charger_incendies(con, incendies, now=now)
+        log.info("%d feux déclarés chargés dans raw.bdiff_incendies", nb)
+
+        # On ne retélécharge les contours que si un export cite une commune jamais demandée :
+        # les codes Insee disparus depuis (communes fusionnées) ne seront jamais trouvés, et
+        # ne doivent pas provoquer un téléchargement à chaque exécution.
+        codes = {i.code_insee for i in incendies}
+        demandes = {
+            r[0] for r in con.execute("select code from raw.ref_communes_demandees").fetchall()
+        }
+        if codes - demandes or force:
+            log.info("Téléchargement des contours des communes : %s", settings.ref_communes_url)
+            texte = _telecharger_communes(settings.ref_communes_url, http)
+            lignes = parse_communes(texte, codes)
+            part = len(lignes) / len(codes) if codes else 1.0
+            if part < MIN_PART_COMMUNES_TROUVEES:
+                raise ReferentielError(
+                    f"Seulement {len(lignes)} communes trouvées sur {len(codes)} citées "
+                    f"({part:.0%})"
+                )
+            charger_communes(con, lignes, codes, source_url=settings.ref_communes_url, now=now)
+        trouvees = storage.scalaire(
+            con,
+            "select count(*) from raw.ref_communes where code in "
+            "(select distinct code_insee from raw.bdiff_incendies)",
+        )
+        log.info(
+            "%d communes citées, %d avec contour (les autres : codes Insee disparus)",
+            len(codes),
+            trouvees,
+        )
+        return {"incendies": nb, "communes_citees": len(codes), "communes_trouvees": trouvees}
+    finally:
+        con.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Charge les feux déclarés (exports BDIFF) et les contours de leurs communes"
+    )
+    parser.add_argument("--force", action="store_true", help="retélécharger les communes")
+    args = parser.parse_args(argv)
+    try:
+        settings = load_settings(require_key=False)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        run(settings, force=args.force)
+    except (BdiffError, ReferentielError, OSError) as exc:
+        log.error("Échec du chargement de la BDIFF : %s", exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

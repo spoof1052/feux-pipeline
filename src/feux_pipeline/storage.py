@@ -67,6 +67,36 @@ create table if not exists raw.ref_sites_industriels (
     loaded_at timestamp
 );
 
+-- Feux de forêt déclarés (BDIFF), rechargés en entier depuis les exports de data/bdiff/.
+create table if not exists raw.bdiff_incendies (
+    annee integer not null,
+    numero integer not null,
+    code_departement varchar not null,
+    code_insee varchar not null,
+    nom_commune varchar,
+    alerte_le timestamp not null,
+    surface_m2 double,
+    surface_foret_m2 double,
+    precision_surfaces varchar,
+    nature varchar,
+    fichier_source varchar,
+    loaded_at timestamp,
+    primary key (annee, numero, code_departement)
+);
+
+-- Référentiel : contours des communes citées par la BDIFF (les autres ne servent à rien).
+create table if not exists raw.ref_communes (
+    code varchar primary key,
+    nom varchar,
+    code_departement varchar,
+    geometrie_geojson varchar not null,
+    source_url varchar,
+    loaded_at timestamp
+);
+
+-- Codes demandés au dernier téléchargement des contours (trouvés ou non).
+create table if not exists raw.ref_communes_demandees (code varchar primary key);
+
 create table if not exists meta.ingestion_state (
     source varchar not null,
     bbox varchar not null,

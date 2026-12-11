@@ -49,6 +49,8 @@ TABLES = (
     "agg_feux_mois_region",
     "fct_mailles_jours",
     "agg_episodes",
+    "fct_incendies_declares",
+    "agg_bdiff_detection",
 )
 # Tables d'observabilité (étape 7) : santé du pipeline, publiée avec les données.
 TABLES_OBSERVABILITE = (

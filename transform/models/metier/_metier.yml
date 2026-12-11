@@ -321,6 +321,42 @@ models:
         description: 1 pour le plus grand épisode.
         data_tests: [unique, not_null]
 
+  - name: fct_incendies_declares
+    description: >
+      Chaque feu de forêt déclaré (BDIFF) et ce que les satellites en ont vu : un feu est
+      « vu » si un feu probable tombe dans sa commune ou à moins de `bdiff_distance_km` de sa
+      limite, entre `bdiff_jours_avant` jour avant l'alerte et `bdiff_jours_apres` jours après.
+    columns:
+      - name: incendie_id
+        description: Identifiant « année-département-numéro ».
+        data_tests: [unique, not_null]
+      - name: commune_trouvee
+        description: Vrai si le contour de la commune est connu (les codes Insee disparus depuis ne le sont pas).
+        data_tests:
+          - not_null
+          # Alerte seulement : un feu sans commune localisée est compté à part, pas faussé.
+          - proportion_vraie_min:
+              arguments:
+                min_ratio: 0.9
+              config:
+                severity: warn
+      - name: est_vu
+        description: Au moins un feu probable satellite apparié.
+        data_tests: [not_null]
+      - name: est_vu_viirs
+        description: Au moins une détection VIIRS appariée (possible depuis 2012).
+      - name: delai_detection_jours
+        description: Jours entre l'alerte et la première détection appariée (peut être négatif).
+
+  - name: agg_bdiff_detection
+    description: >
+      Taux de détection des feux déclarés, par année et classe de surface, sur les feux dont
+      la commune est localisée.
+    columns:
+      - name: annee_classe_id
+        description: Identifiant « année-classe ».
+        data_tests: [unique, not_null]
+
 unit_tests:
   - name: test_debut_et_fin_de_saison
     description: >
@@ -388,3 +424,4 @@ unit_tests:
         - {maille_jour_id: 2026-07-03_4301_306, episode_id: 2026-07-01_4300_300, nb_detections: 1}
         - {maille_jour_id: 2026-07-07_4300_300, episode_id: 2026-07-07_4300_300, nb_detections: 1}
         - {maille_jour_id: 2026-07-01_4303_300, episode_id: 2026-07-01_4303_300, nb_detections: 1}
+

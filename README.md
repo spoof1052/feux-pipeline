@@ -34,6 +34,7 @@ flowchart LR
         FIRMS["🛰️ <b>NASA FIRMS</b><br/><small>VIIRS NOAA-20 / 21 · MODIS</small>"]
         DEP["🗺️ <b>data.gouv.fr</b><br/><small>contours des départements</small>"]
         IREP["🏭 <b>Registre IREP</b><br/><small>9 526 sites industriels</small>"]
+        BDIFF["🚒 <b>BDIFF</b><br/><small>52 811 feux déclarés · 2006-2025</small>"]
     end
 
     subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
@@ -49,8 +50,8 @@ flowchart LR
         GATE{{"🛡️ <b>Porte de qualité</b><br/><small>99 contrôles dbt</small>"}}
     end
 
-    REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 4,4 Mo</small>")]
-    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 6 pages</small>"]
+    REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 103 Mo</small>")]
+    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 7 pages</small>"]
     ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
 
   end
@@ -58,6 +59,7 @@ flowchart LR
     FIRMS --> ING
     DEP --> ING
     IREP --> ING
+    BDIFF --> ING
     ING --> RAW
     RAW -- "dbt" --> NET
     NET -- "dbt" --> MET
@@ -118,6 +120,7 @@ uv sync                      # installe Python 3.12 et les dépendances
 cp .env.example .env         # puis renseigner FIRMS_MAP_KEY
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
 uv run feux-ref              # contours des départements et sites industriels (une fois)
+uv run feux-bdiff            # feux déclarés (exports BDIFF de data/bdiff/) et contours de leurs communes
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/ (ouvrir site/index.html)
 uv run feux-rapport          # résumé de la dernière exécution
@@ -159,13 +162,13 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Les pentes de début de saison sont une description, pas un test statistique.** MODIS et VIIRS restent deux séries séparées, car le nombre de détections dépend de l'instrument. Elles se contredisent en Occitanie et en Corse.
 - **Le filtre industriel écarte aussi un peu de vrais feux.** Pendant les incendies de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) tombent près d'un site IREP vu chaud plusieurs jours. J'ai essayé une règle plus stricte : elle n'en récupère qu'une centaine, donc je l'ai gardée telle quelle.
 - **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
-- **La BDIFF (feux déclarés) n'est pas encore intégrée**, donc la question 3 reste ouverte.
+- **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)).
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
 - **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
 ### Pour aller plus loin
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Journal](JOURNAL.md)
 
 ## English
 
@@ -212,6 +215,7 @@ uv sync                      # installs Python 3.12 and dependencies
 cp .env.example .env         # then set FIRMS_MAP_KEY
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # department boundaries and industrial sites (once)
+uv run feux-bdiff            # declared fires (BDIFF exports in data/bdiff/) and their municipalities
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/ (open site/index.html)
 uv run feux-rapport          # summary of the last run
@@ -253,14 +257,14 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **The season-start slopes are a description, not a statistical test.** MODIS and VIIRS stay two separate series, because detection counts depend on the instrument. They disagree in Occitanie and Corsica.
 - **The industrial filter also removes some real fires.** During the Gironde fires of 12–25 July 2022, about 490 of 5,670 detections (9 %) fall near an IREP site seen hot on several days. I tried a stricter rule: it only recovers about a hundred, so I kept the rule as it is.
 - **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
-- **BDIFF (declared fires) is not integrated yet**, so question 3 is still open.
+- **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)).
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
 - **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
 
 ### Further reading (French)
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Journal](JOURNAL.md)
 
 ---
 
-*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements / Department boundaries : data.gouv.fr (ODbL). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*
+*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements et des communes / Department and municipality boundaries : data.gouv.fr (ODbL). Feux de forêt déclarés / Declared forest fires : BDIFF, http://bdiff.agriculture.gouv.fr (droits de reproduction réservés et strictement limités / reproduction rights reserved). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*

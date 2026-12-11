@@ -1,0 +1,96 @@
+-- Table de faits : chaque feu de forêt déclaré (BDIFF), et ce que les satellites en ont vu.
+--
+-- Un feu déclaré est « vu » si au moins un feu probable satellite tombe dans sa commune, ou
+-- à moins de `bdiff_distance_km` de sa limite, entre `bdiff_jours_avant` jour(s) avant la
+-- date d'alerte et `bdiff_jours_apres` jours après. La BDIFF ne donne que la commune : on ne
+-- peut pas faire plus précis. La fenêtre de dates couvre aussi le décalage entre l'heure
+-- locale de l'alerte et la date UTC des détections.
+
+with incendies as (
+
+    select
+        i.*,
+        c.code_commune is not null as commune_trouvee,
+        c.geometrie_l93,
+        c.longitude_min, c.longitude_max, c.latitude_min, c.latitude_max
+    from {{ ref('stg_bdiff__incendies') }} as i
+    left join {{ ref('stg_ref__communes') }} as c on c.code_commune = i.code_insee
+
+),
+
+detections as (
+
+    select detection_id, date_acquisition, latitude, longitude, instrument
+    from {{ ref('fct_detections') }}
+    where est_feu_probable
+
+),
+
+appariements as (
+
+    select
+        i.incendie_id,
+        d.detection_id,
+        d.instrument,
+        d.date_acquisition
+    from incendies as i
+    join detections as d
+        on i.commune_trouvee
+        and d.date_acquisition between i.date_alerte - {{ var('bdiff_jours_avant') }}
+            and i.date_alerte + {{ var('bdiff_jours_apres') }}
+        -- Préfiltre en degrés (0,03° > 2 km dans les deux sens en France), distance exacte ensuite.
+        and d.longitude between i.longitude_min - 0.03 and i.longitude_max + 0.03
+        and d.latitude between i.latitude_min - 0.03 and i.latitude_max + 0.03
+        and ST_DWithin(
+            i.geometrie_l93,
+            ST_Transform(
+                ST_Point(d.longitude, d.latitude), 'EPSG:4326', 'EPSG:2154', always_xy := true
+            ),
+            {{ var('bdiff_distance_km') }} * 1000
+        )
+
+),
+
+par_incendie as (
+
+    select
+        incendie_id,
+        count(*) as nb_detections,
+        count(*) filter (where instrument = 'MODIS') as nb_detections_modis,
+        count(*) filter (where instrument = 'VIIRS') as nb_detections_viirs,
+        min(date_acquisition) as premiere_detection_le
+    from appariements
+    group by incendie_id
+
+)
+
+select
+    i.incendie_id,
+    i.annee,
+    i.numero,
+    i.code_departement,
+    dep.code_region,
+    i.code_insee,
+    i.nom_commune,
+    i.alerte_le,
+    i.date_alerte,
+    i.surface_ha,
+    i.surface_foret_ha,
+    i.classe_surface,
+    i.ordre_classe_surface,
+    i.precision_surfaces,
+    i.nature,
+    i.commune_trouvee,
+    -- VIIRS n'existe que depuis le 20 janvier 2012 (archive Suomi NPP).
+    i.date_alerte >= date '2012-01-20' as viirs_disponible,
+    coalesce(p.nb_detections, 0) as nb_detections,
+    coalesce(p.nb_detections_modis, 0) as nb_detections_modis,
+    coalesce(p.nb_detections_viirs, 0) as nb_detections_viirs,
+    coalesce(p.nb_detections, 0) > 0 as est_vu,
+    coalesce(p.nb_detections_modis, 0) > 0 as est_vu_modis,
+    coalesce(p.nb_detections_viirs, 0) > 0 as est_vu_viirs,
+    p.premiere_detection_le,
+    p.premiere_detection_le - i.date_alerte as delai_detection_jours
+from incendies as i
+left join par_incendie as p using (incendie_id)
+left join {{ ref('dim_departements') }} as dep on dep.code_departement = i.code_departement

@@ -12,7 +12,8 @@ dist/
 .env
 
 # Données et journaux produits localement
-data/
+data/*
+!data/bdiff/
 logs/
 *.duckdb
 *.duckdb.wal

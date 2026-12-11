@@ -18,7 +18,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from feux_pipeline import industriels, publish, reference, storage, transform
+from feux_pipeline import bdiff, industriels, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
@@ -75,6 +75,34 @@ DETECTIONS = [
 ]
 
 
+# Feux déclarés (BDIFF) en Gironde, autour du feu satellite du 12 juillet (44,50 ; -0,90).
+COMMUNES = [
+    ("33001", "Commune A", "33", json.dumps(rectangle(-1.0, 44.4, -0.8, 44.6))),
+    ("33002", "Commune B", "33", json.dumps(rectangle(-0.3, 44.1, -0.1, 44.3))),
+    # Le feu satellite est à ~1,4 km de cette commune : dans la marge de 2 km.
+    ("33003", "Commune C", "33", json.dumps(rectangle(-0.89, 44.4, -0.80, 44.49))),
+]
+EXPORT_BDIFF = "\r\n".join(
+    [
+        '"Nombre d\'incendies suivant les critères de sélection : 5"',
+        '"Critères de sélection =>";"France entière"',
+        'Année;Numéro;Département;"Code INSEE";"Nom de la commune";'
+        '"Date de première alerte";"Surface parcourue (m2)";"Surface forêt (m2)";'
+        '"Précision des surfaces";Nature',
+        # Vu : dans la commune, le jour même.
+        '2026;1;"33";"33001";"Commune A";"2026-07-12 11:00:00";500000;500000;"Mesurées";',
+        # Pas vu : aucune détection près de la commune.
+        '2026;2;"33";"33002";"Commune B";"2026-07-12 11:00:00";5000;0;"Estimées";',
+        # Pas vu : bonne commune, mais six semaines plus tôt.
+        '2026;3;"33";"33001";"Commune A";"2026-06-01 15:00:00";20000;0;"Estimées";',
+        # Vu : à moins de 2 km de la commune.
+        '2026;4;"33";"33003";"Commune C";"2026-07-12 10:00:00";20000;0;"Estimées";',
+        # Commune disparue : pas de contour, donc pas localisable.
+        '2026;5;"33";"33999";"Disparue";"2026-07-12 10:00:00";;;"Estimées";',
+    ]
+)
+
+
 def insert_detections(db: Path, rows, now: datetime) -> None:
     con = storage.connect(db)
     con.executemany(
@@ -117,7 +145,20 @@ def db(tmp_path, monkeypatch) -> Path:
         source_url="test",
         now=datetime(2026, 7, 1),
     )
+    # Contours déjà chargés (aucun téléchargement en test), puis les feux déclarés.
+    bdiff.charger_communes(
+        con,
+        COMMUNES,
+        ["33001", "33002", "33003", "33999"],
+        source_url="test",
+        now=datetime(2026, 7, 1),
+    )
     con.close()
+    dossier = tmp_path / "bdiff"
+    dossier.mkdir()
+    (dossier / "bdiff-2026.csv").write_text(EXPORT_BDIFF, encoding="utf-8")
+    monkeypatch.setenv("BDIFF_DIR", str(dossier))
+    bdiff.run(load_settings(require_key=False))
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
     # Une ingestion réussie il y a une heure : la fraîcheur est bonne.
     con = storage.connect(path)
@@ -210,6 +251,24 @@ def test_dbt_build_end_to_end(db):
     )
     assert dep[0][0] == "Provence-Alpes-Côte d'Azur"
     assert 15_000 < dep[0][1] < 20_000
+
+
+def test_feux_declares_vus_par_satellite(db):
+    assert transform.main(["build"]) == 0
+    lignes = query(
+        db,
+        "select incendie_id, commune_trouvee, est_vu, est_vu_viirs, delai_detection_jours, "
+        "classe_surface from metier.fct_incendies_declares order by numero",
+    )
+    assert lignes == [
+        ("2026-33-1", True, True, True, 0, "10 à 100 ha"),
+        ("2026-33-2", True, False, False, None, "moins de 1 ha"),
+        ("2026-33-3", True, False, False, None, "1 à 10 ha"),
+        ("2026-33-4", True, True, True, 0, "1 à 10 ha"),
+        ("2026-33-5", False, False, False, None, "inconnue"),
+    ]
+    # L'agrégat ne compte que les feux localisables.
+    assert query(db, "select sum(nb_feux), sum(nb_vus) from metier.agg_bdiff_detection") == [(4, 2)]
 
 
 def test_incremental_only_processes_new_rows(db):
@@ -379,6 +438,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
     assert etapes == {
         "ingestion": "succes",
         "departements": "succes",
+        "bdiff": "succes",
         "build": "succes",
         "fraicheur": "succes",
         "publication": "succes",
