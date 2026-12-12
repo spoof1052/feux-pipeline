@@ -285,6 +285,20 @@ models:
         description: Code Insee de la commune.
         data_tests: [unique, not_null]
 
+  - name: stg_effis__surfaces_brulees
+    description: >
+      Surfaces brûlées EFFIS en France, en Lambert-93 (mètres), avec leur rectangle englobant
+      en degrés et leurs dates de début et de fin.
+    columns:
+      - name: surface_id
+        description: Identifiant EFFIS du contour.
+        data_tests: [unique, not_null]
+      - name: date_debut
+        data_tests: [not_null]
+      - name: date_fin
+        description: Date de fin, ramenée à la date de début si EFFIS en donne une plus ancienne.
+        data_tests: [not_null]
+
 unit_tests:
   - name: test_harmonisation_modis_viirs
     description: >

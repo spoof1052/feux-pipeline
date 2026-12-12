@@ -380,11 +380,23 @@ models:
         description: Feu en métropole (Corse comprise), la zone interrogée chez FIRMS. Les feux d'outre-mer ne peuvent pas être vus.
         data_tests: [not_null]
       - name: est_vu
-        description: >
-          Au moins une détection appariée : feu probable, ou détection écartée des cartes comme
-          site industriel ou source persistante (un vrai feu déclaré peut brûler près d'une
-          usine). Les détections de confiance faible ne comptent pas.
+        description: Vu par FIRMS (est_vu_firms) ou par EFFIS (est_vu_effis).
         data_tests: [not_null]
+      - name: est_vu_firms
+        description: >
+          Au moins une détection FIRMS appariée : feu probable, ou détection écartée des cartes
+          comme site industriel ou source persistante (un vrai feu déclaré peut brûler près
+          d'une usine). Les détections de confiance faible ne comptent pas.
+        data_tests: [not_null]
+      - name: est_vu_effis
+        description: >
+          Au moins un contour de surface brûlée EFFIS à moins de `bdiff_distance_km` de la
+          commune, qui a grandi pendant la fenêtre de dates de l'alerte.
+        data_tests: [not_null]
+      - name: effis_disponible
+        description: Alerte depuis 2016, quand EFFIS couvre la France.
+      - name: surface_effis_max_ha
+        description: Surface du plus grand contour EFFIS apparié (ha).
       - name: est_vu_viirs
         description: Au moins une détection VIIRS appariée (possible depuis 2012).
       - name: nb_detections_ecartees

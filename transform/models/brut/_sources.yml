@@ -220,6 +220,43 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+  - name: effis
+    description: >
+      Surfaces brûlées cartographiées par EFFIS (Copernicus, CC BY 4.0), chargées par
+      `feux-effis` : seuls les contours français du fichier européen sont gardés.
+    schema: raw
+    tables:
+      - name: effis_surfaces_brulees
+        config:
+          meta:
+            dagster:
+              asset_key: ["surfaces_brulees_effis"]
+        description: "Un contour de surface brûlée par ligne. Clé : id."
+        columns:
+          - name: id
+            description: Identifiant EFFIS du contour.
+            data_tests: [unique, not_null]
+          - name: debut_le
+            description: Date et heure (UTC) de la première image où la surface brûlée apparaît.
+          - name: fin_le
+            description: Date et heure de la dernière image qui a agrandi le contour.
+          - name: mise_a_jour_le
+            description: Dernière mise à jour du contour par EFFIS.
+          - name: province
+            description: Département, d'après EFFIS.
+          - name: commune
+            description: Commune principale, d'après EFFIS.
+          - name: surface_ha
+            description: Surface brûlée cartographiée (ha).
+          - name: classe
+            description: FireSeason (archive), 30DAYS ou 7DAYS (contours récents, encore provisoires).
+          - name: geometrie_geojson
+            description: Contour en GeoJSON (WGS84), coordonnées arrondies à 5 décimales.
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: meta
     description: >
       Historique des exécutions, écrit par le code Python : ingestion (`feux-ingest`), étapes

@@ -65,11 +65,13 @@ J'ai simulé plusieurs assouplissements sur la base de production, en mesurant �
 
 | Variante | Feux de 100 ha et plus vus | Hasard |
 |---|---|---|
-| Règle de l'étape 10 | 232 (82,3 %) | 2,0 % |
-| **+ détections écartées comme site industriel ou source persistante** | **240 (85,1 %)** | **3,4 %** |
-| Fenêtre de 7 jours avant et après | 240 | 5,9 % |
-| Rayon de 10 km | 240 | 7,6 % |
-| Tout combiné | 256 | 22 % |
+| Règle de l'étape 10 | 232 (82,3 %) | 2,3 % |
+| **+ détections écartées comme site industriel ou source persistante** | **240 (85,1 %)** | **4,3 %** |
+| Fenêtre de 7 jours avant et après | 240 | 6,9 % |
+| Rayon de 10 km | 240 | 9,4 % |
+| Tout combiné | 256 | 30 % |
+
+*Taux de hasard corrigés à l'étape 12 : la première version de ce tableau les sous-estimait (voir le [journal](../JOURNAL.md)). Le classement des variantes ne change pas.*
 
 Seule la première variante gagne des feux sans trop augmenter le hasard. C'est celle qui est retenue : un grand feu qui brûle près d'une usine ou qui dure plusieurs jours au même endroit (et passe pour une « source persistante ») est maintenant retrouvé.
 

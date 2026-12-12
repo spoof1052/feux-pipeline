@@ -105,6 +105,21 @@ create table if not exists raw.ref_communes_centres (
     loaded_at timestamp
 );
 
+-- Surfaces brûlées en France cartographiées par EFFIS (Copernicus), rechargées en entier.
+create table if not exists raw.effis_surfaces_brulees (
+    id varchar primary key,
+    debut_le timestamp not null,
+    fin_le timestamp,
+    mise_a_jour_le timestamp,
+    province varchar,
+    commune varchar,
+    surface_ha double,
+    classe varchar,
+    geometrie_geojson varchar not null,
+    source_url varchar,
+    loaded_at timestamp
+);
+
 -- Codes demandés au dernier téléchargement des contours (trouvés ou non).
 create table if not exists raw.ref_communes_demandees (code varchar primary key);
 

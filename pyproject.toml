@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.27",
     "jinja2>=3.1",
     "plotly>=6,<7",
+    "pyshp>=3.1.14",
     "python-dotenv>=1.0",
 ]
 
@@ -26,6 +27,7 @@ feux-site = "feux_pipeline.tableau.build:main"
 feux-rapport = "feux_pipeline.observabilite:main"
 feux-historique = "feux_pipeline.historique:main"
 feux-bdiff = "feux_pipeline.bdiff:main"
+feux-effis = "feux_pipeline.effis:main"
 
 [dependency-groups]
 dev = [

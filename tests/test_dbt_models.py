@@ -18,7 +18,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from feux_pipeline import bdiff, industriels, publish, reference, storage, transform
+from feux_pipeline import bdiff, effis, industriels, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
@@ -113,6 +113,34 @@ EXPORT_BDIFF = "\r\n".join(
 )
 
 
+# Surfaces brûlées EFFIS : une à ~0,8 km de la commune B, qui a grandi la veille de l'alerte
+# du feu 2 (jamais vu par FIRMS) ; une sur la commune A, mais un mois avant le feu 3.
+SURFACES_EFFIS = [
+    (
+        "e1",
+        datetime(2026, 7, 10, 12),
+        datetime(2026, 7, 11, 13),
+        None,
+        "Gironde",
+        "B",
+        40.0,
+        "FireSeason",
+        json.dumps(rectangle(-0.09, 44.2, -0.08, 44.21)),
+    ),
+    (
+        "e2",
+        datetime(2026, 5, 1, 12),
+        None,
+        None,
+        "Gironde",
+        "A",
+        35.0,
+        "FireSeason",
+        json.dumps(rectangle(-0.95, 44.45, -0.94, 44.46)),
+    ),
+]
+
+
 def insert_detections(db: Path, rows, now: datetime) -> None:
     con = storage.connect(db)
     con.executemany(
@@ -173,6 +201,12 @@ def db(tmp_path, monkeypatch) -> Path:
     (dossier / "bdiff-2026.csv").write_text(EXPORT_BDIFF, encoding="utf-8")
     monkeypatch.setenv("BDIFF_DIR", str(dossier))
     bdiff.run(load_settings(require_key=False))
+    # Surfaces brûlées EFFIS, chargées « maintenant » : le job Dagster ne les retélécharge pas.
+    con = storage.connect(path)
+    effis.charger(
+        con, SURFACES_EFFIS, source_url="test", now=datetime.now(UTC).replace(tzinfo=None)
+    )
+    con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
     # Une ingestion réussie il y a une heure : la fraîcheur est bonne.
     con = storage.connect(path)
@@ -276,7 +310,8 @@ def test_feux_declares_vus_par_satellite(db):
     )
     assert lignes == [
         ("2026-33-1", True, True, True, True, 0, "10 à 100 ha"),
-        ("2026-33-2", True, True, False, False, None, "moins de 1 ha"),
+        # Vu par EFFIS seulement.
+        ("2026-33-2", True, True, True, False, None, "moins de 1 ha"),
         ("2026-33-3", True, True, False, False, None, "1 à 10 ha"),
         ("2026-33-4", True, True, True, True, 0, "1 à 10 ha"),
         ("2026-33-5", False, True, False, False, None, "inconnue"),
@@ -289,8 +324,17 @@ def test_feux_declares_vus_par_satellite(db):
         "select incendie_id, nb_detections_ecartees from metier.fct_incendies_declares "
         "where nb_detections_ecartees > 0",
     ) == [("2026-13-7", 1)]
+    assert query(
+        db,
+        "select incendie_id, est_vu_firms, surface_effis_max_ha from metier.fct_incendies_declares "
+        "where est_vu_effis",
+    ) == [("2026-33-2", False, 40.0)]
     # L'agrégat ne compte que les feux localisables.
-    assert query(db, "select sum(nb_feux), sum(nb_vus) from metier.agg_bdiff_detection") == [(6, 3)]
+    assert query(
+        db,
+        "select sum(nb_feux), sum(nb_vus), sum(nb_vus_firms), sum(nb_vus_effis_seul) "
+        "from metier.agg_bdiff_detection",
+    ) == [(6, 4, 3, 1)]
     # Index de la recherche par commune : centre et nom du département.
     assert query(
         db, "select code_commune, nom_departement from metier.dim_communes order by 1"
@@ -465,6 +509,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
         "ingestion": "succes",
         "departements": "succes",
         "bdiff": "succes",
+        "effis": "succes",
         "build": "succes",
         "fraicheur": "succes",
         "publication": "succes",

@@ -10,7 +10,12 @@
 -- « site industriel » ou « source de chaleur persistante » : près d'une usine ou d'un site
 -- souvent chaud, un vrai feu déclaré le même jour est plus probable qu'une coïncidence
 -- (Rognac, 2016). Testé sur les 282 feux de 100 ha et plus : 240 vus au lieu de 232, pour un
--- taux de hasard qui passe de 2,0 à 3,4 %. Les détections de confiance faible restent exclues.
+-- taux de hasard qui passe de 2,3 à 4,3 %. Les détections de confiance faible restent exclues.
+--
+-- Seconde source : les surfaces brûlées cartographiées par EFFIS (depuis 2016 en France). Un
+-- feu déclaré est aussi « vu » si un contour EFFIS est à moins de `bdiff_distance_km` de sa
+-- commune, et si la période où ce contour a grandi croise la même fenêtre de dates. Testé sur
+-- les mêmes 282 feux : 244 vus au lieu de 240, sans hausse du taux de hasard.
 
 with incendies as (
 
@@ -63,6 +68,38 @@ appariements as (
 
 ),
 
+appariements_effis as (
+
+    select
+        i.incendie_id,
+        e.surface_id,
+        e.surface_ha
+    from incendies as i
+    join {{ ref('stg_effis__surfaces_brulees') }} as e
+        on i.commune_trouvee
+        and i.est_metropole
+        and e.date_debut <= i.date_alerte + {{ var('bdiff_jours_apres') }}
+        and e.date_fin >= i.date_alerte - {{ var('bdiff_jours_avant') }}
+        -- Même préfiltre en degrés que pour les détections, distance exacte ensuite.
+        and e.longitude_max >= i.longitude_min - 0.03
+        and e.longitude_min <= i.longitude_max + 0.03
+        and e.latitude_max >= i.latitude_min - 0.03
+        and e.latitude_min <= i.latitude_max + 0.03
+        and ST_DWithin(i.geometrie_l93, e.geometrie_l93, {{ var('bdiff_distance_km') }} * 1000)
+
+),
+
+par_incendie_effis as (
+
+    select
+        incendie_id,
+        count(*) as nb_surfaces_effis,
+        max(surface_ha) as surface_effis_max_ha
+    from appariements_effis
+    group by incendie_id
+
+),
+
 par_incendie as (
 
     select
@@ -101,11 +138,18 @@ select
     coalesce(p.nb_detections_modis, 0) as nb_detections_modis,
     coalesce(p.nb_detections_viirs, 0) as nb_detections_viirs,
     coalesce(p.nb_detections_ecartees, 0) as nb_detections_ecartees,
-    coalesce(p.nb_detections, 0) > 0 as est_vu,
+    coalesce(p.nb_detections, 0) > 0 or coalesce(pe.nb_surfaces_effis, 0) > 0 as est_vu,
+    coalesce(p.nb_detections, 0) > 0 as est_vu_firms,
+    -- EFFIS ne couvre la France que depuis 2016.
+    i.date_alerte >= date '2016-01-01' as effis_disponible,
+    coalesce(pe.nb_surfaces_effis, 0) as nb_surfaces_effis,
+    coalesce(pe.nb_surfaces_effis, 0) > 0 as est_vu_effis,
+    round(pe.surface_effis_max_ha, 1) as surface_effis_max_ha,
     coalesce(p.nb_detections_modis, 0) > 0 as est_vu_modis,
     coalesce(p.nb_detections_viirs, 0) > 0 as est_vu_viirs,
     p.premiere_detection_le,
     p.premiere_detection_le - i.date_alerte as delai_detection_jours
 from incendies as i
 left join par_incendie as p using (incendie_id)
+left join par_incendie_effis as pe using (incendie_id)
 left join {{ ref('dim_departements') }} as dep on dep.code_departement = i.code_departement

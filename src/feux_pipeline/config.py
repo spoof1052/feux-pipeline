@@ -50,6 +50,12 @@ DEFAULT_REF_COMMUNES_URL = (
 )
 
 
+# Surfaces brûlées EFFIS (Copernicus) : un seul fichier pour l'Europe, mis à jour chaque jour.
+DEFAULT_EFFIS_URL = (
+    "https://forest-fire.emergency.copernicus.eu/downloads/data.request.form/effis_layer.zip"
+)
+
+
 class ConfigError(ValueError):
     """Configuration absente ou invalide."""
 
@@ -89,6 +95,7 @@ class Settings:
     publication_dir: Path = Path("data/publication")
     ref_communes_url: str = DEFAULT_REF_COMMUNES_URL
     bdiff_dir: Path = Path("data/bdiff")
+    effis_url: str = DEFAULT_EFFIS_URL
 
     @property
     def bbox_str(self) -> str:
@@ -148,4 +155,5 @@ def load_settings(*, require_key: bool = True) -> Settings:
         publication_dir=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
         ref_communes_url=os.environ.get("REF_COMMUNES_URL", "").strip() or DEFAULT_REF_COMMUNES_URL,
         bdiff_dir=Path(os.environ.get("BDIFF_DIR", "data/bdiff")),
+        effis_url=os.environ.get("EFFIS_URL", "").strip() or DEFAULT_EFFIS_URL,
     )
