@@ -2,6 +2,14 @@
 -- Sert à colorer la carte par épisode et à nommer les plus grands (« Aude, juillet 2026 »).
 -- L'occupation du sol (Corine Land Cover) classe chaque épisode en feu de végétation
 -- naturelle, feu agricole ou autre : la BDIFF ne recense que les premiers.
+--
+-- Grand feu : la taille en mailles-jours dépend des satellites qui passent (VIIRS, depuis
+-- 2012, voit des mailles que MODIS ne voit pas, et chaque nouveau VIIRS en ajoute). Pour une
+-- série homogène dans le temps, on ne compte que les mailles-jours vues par UN satellite de
+-- référence, choisi selon la date de début de l'épisode, avec un seuil calibré pour donner
+-- autant de grands feux que MODIS sur les années où les deux tournent (`grand_feu_capteurs`).
+
+{%- set capteurs = var('grand_feu_capteurs') | sort(attribute='depuis', reverse=true) %}
 
 with par_episode as (
 
@@ -27,10 +35,59 @@ with par_episode as (
 
 ),
 
+-- Capteur de chaque maille-jour : MODIS (Terra et Aqua ensemble) ou le satellite VIIRS.
+capteurs_mailles_jours as (
+
+    select distinct
+        m.episode_id,
+        m.maille_id,
+        m.date_acquisition,
+        case when d.instrument = 'MODIS' then 'MODIS' else d.plateforme end as capteur
+    from {{ ref('fct_mailles_jours') }} as m
+    inner join {{ ref('fct_detections') }} as d using (maille_id, date_acquisition)
+    where d.est_feu_probable
+
+),
+
+reference as (
+
+    select
+        episode_id,
+        case
+            {%- for c in capteurs %}
+            when date_debut >= date '{{ c.depuis }}' then '{{ c.capteur }}'
+            {%- endfor %}
+        end as capteur_reference,
+        case
+            {%- for c in capteurs %}
+            when date_debut >= date '{{ c.depuis }}' then {{ c.min_mailles_jours }}
+            {%- endfor %}
+        end as seuil_grand_feu
+    from par_episode
+
+),
+
+taille_reference as (
+
+    select
+        r.episode_id,
+        r.capteur_reference,
+        count(c.capteur) as nb_mailles_jours_reference,
+        coalesce(count(c.capteur) >= r.seuil_grand_feu, false) as est_grand_feu
+    from reference as r
+    left join capteurs_mailles_jours as c
+        on c.episode_id = r.episode_id and c.capteur = r.capteur_reference
+    group by r.episode_id, r.capteur_reference, r.seuil_grand_feu
+
+),
+
 nommes as (
 
     select
         p.*,
+        t.capteur_reference,
+        t.nb_mailles_jours_reference,
+        t.est_grand_feu,
         d.nom_departement,
         d.code_region,
         d.nom_departement || ', '
@@ -48,6 +105,7 @@ nommes as (
         end as type_feu
     from par_episode as p
     left join {{ ref('dim_departements') }} as d using (code_departement)
+    left join taille_reference as t using (episode_id)
 
 )
 

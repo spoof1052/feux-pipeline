@@ -382,8 +382,16 @@ def test_feux_declares_vus_par_satellite(db):
 
 
 def test_meteo_et_depart_des_grands_feux(db, monkeypatch):
-    # Le seuil de grand feu abaissé à 2 mailles-jours : l'épisode de Gironde (12-13 juillet) en a 2.
-    assert transform.main(["build", "--vars", "{grand_feu_min_mailles_jours: 2}"]) == 0
+    # Seuil abaissé à 2 mailles-jours NOAA-20 : l'épisode de Gironde (12-13 juillet) en a 2.
+    seuils = (
+        "{grand_feu_capteurs: [{capteur: NOAA-20, depuis: '2000-01-01', min_mailles_jours: 2}]}"
+    )
+    assert transform.main(["build", "--vars", seuils]) == 0
+    assert query(
+        db,
+        "select capteur_reference, nb_mailles_jours_reference, est_grand_feu "
+        "from metier.agg_episodes where rang = 1",
+    ) == [("NOAA-20", 2, True)]
     assert query(
         db,
         "select jour, jours_sans_pluie, pluie_7j_mm, nb_mailles_jours, est_depart_grand_feu "

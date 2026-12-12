@@ -1,6 +1,6 @@
 """Risque de départ d'un grand feu, par département et par jour : features, modèle, évaluation.
 
-Cible : un grand feu (épisode d'au moins `grand_feu_min_mailles_jours` mailles-jours) démarre
+Cible : un grand feu (`metier.agg_episodes.est_grand_feu`, seuil propre au satellite) démarre
 ce jour-là dans le département (`metier.fct_meteo_departement_jour.est_depart_grand_feu`).
 
 Features, toutes connues le jour même ou avant (rien du jour J côté feux) :
