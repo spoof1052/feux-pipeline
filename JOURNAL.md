@@ -663,3 +663,16 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Résultat (épisodes 2006-2025, métropole).**
 - 59 % des épisodes FIRMS sont agricoles ; 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle et 9,0 % de l'ensemble.
 - Face au seuil de taille (≥ 5 mailles-jours) : la végétation naturelle garde 75 % des épisodes liés à un feu déclaré de 10 ha ou plus, contre 25 % pour le seuil. Le seuil reste plus précis (28,8 % de déclarés) mais rate la plupart des feux moyens.
+
+## Étape 15 : des alertes sans serveur (2026-12-12)
+
+**Décision : une page « Feux en cours » et un flux RSS, générés avec le site.**
+- Aucun serveur, aucun compte, aucune table nouvelle : `feux-site` les calcule à partir des épisodes déjà publiés, derrière la porte de qualité.
+
+**Décision : alerter en végétation naturelle dès 3 mailles-jours, ou à 5 mailles-jours hors agricole.**
+- Mesuré sur 2016-2025 : 189 alertes par an (367 à 2 mailles-jours, 116 à 4), dont 109 en février-mars.
+- Les feux agricoles n'alertent jamais.
+
+**Problème : la base de la release n'a pas encore l'occupation du sol.**
+- La dernière exécution précède la fusion de l'étape 14 : ni `raw.clc_mailles` ni `type_feu`.
+- Pour mesurer, j'ai recalculé Corine sur une copie de la base. Le code se replie sur le seuil de 5 mailles-jours tant que `type_feu` manque.

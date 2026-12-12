@@ -6,11 +6,12 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from xml.etree import ElementTree
 
 import duckdb
 import pytest
 
-from feux_pipeline.tableau import build, carto, exploration, graphiques, pages
+from feux_pipeline.tableau import alertes, build, carto, exploration, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
 
@@ -134,12 +135,14 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         select * from (values
             ('2026-12-01_4350_540', date '2026-12-01', date '2026-12-01', 1, 1, 6, 2, 5.5,
              43.50005, 5.40005, '13', 'Bouches-du-Rhône', '93',
-             'Bouches-du-Rhône, décembre 2026', 1),
+             'Bouches-du-Rhône, décembre 2026', 0.1, 0.8, 'agricole', 1),
             ('2026-12-03_4340_620', date '2026-12-03', date '2026-12-03', 1, 1, 1, 1, 12.0,
-             43.4, 6.2, '83', 'Var', '93', 'Var, décembre 2026', 2)
+             43.4, 6.2, '83', 'Var', '93', 'Var, décembre 2026', 0.9, 0.0,
+             'végétation naturelle', 2)
         ) as t(episode_id, date_debut, date_fin, nb_jours, nb_mailles, nb_mailles_jours,
                nb_detections, frp_total_mw, latitude, longitude, code_departement,
-               nom_departement, code_region, libelle, rang)
+               nom_departement, code_region, libelle, part_vegetation_naturelle,
+               part_agricole, type_feu, rang)
         """,
     )
     table(
@@ -759,6 +762,8 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
         "sante.html",
         "methode.html",
         "recherche.html",
+        "en-cours.html",
+        "alertes.xml",
         "filtres.js",
         "carte.js",
         "recherche.js",
@@ -835,3 +840,105 @@ def test_main_genere(publication: Path, tmp_path: Path, monkeypatch):
     sortie = tmp_path / "s"
     assert build.main(["--publication", str(publication), "--sortie", str(sortie)]) == 0
     assert "https://github.com/exemple/depot" in (sortie / "methode.html").read_text("utf-8")
+
+
+# --- alertes (étape 15) -----------------------------------------------------------------
+
+
+def _scenario_alertes(publication: Path) -> None:
+    """Quatre épisodes vus du 1er au 3 décembre : un seul franchit son seuil sur la période
+    récente en végétation naturelle, un agricole n'alerte jamais, un mixte reste petit, un
+    sans occupation du sol connue alerte au seuil de taille."""
+    _remplacer(
+        publication,
+        "fct_mailles_jours",
+        """
+        delete from t;
+        insert into t (maille_jour_id, episode_id, maille_id, date_acquisition, code_departement,
+                       latitude, longitude, nb_detections, frp_total_mw)
+        select j || '_' || m, e, m, cast(j as date), d, 43.4, 6.2, 1, 1.0 from (values
+            ('vn', '2026-12-01', 'a1', '83'), ('vn', '2026-12-02', 'a1', '83'),
+            ('vn', '2026-12-03', 'a2', '83'),
+            ('agr', '2026-12-03', 'b1', '13'), ('agr', '2026-12-03', 'b2', '13'),
+            ('agr', '2026-12-03', 'b3', '13'), ('agr', '2026-12-03', 'b4', '13'),
+            ('agr', '2026-12-03', 'b5', '13'), ('agr', '2026-12-03', 'b6', '13'),
+            ('mix', '2026-12-02', 'c1', '30'), ('mix', '2026-12-02', 'c2', '30'),
+            ('mix', '2026-12-02', 'c3', '30'), ('mix', '2026-12-02', 'c4', '30'),
+            ('dom', '2026-11-20', 'd1', '971'), ('dom', '2026-11-20', 'd2', '971'),
+            ('dom', '2026-11-21', 'd3', '971'), ('dom', '2026-11-21', 'd4', '971'),
+            ('dom', '2026-11-21', 'd5', '971')
+        ) as v(e, j, m, d)
+        """,
+    )
+    _remplacer(
+        publication,
+        "agg_episodes",
+        """
+        delete from t;
+        insert into t (episode_id, date_debut, date_fin, nb_jours, nb_mailles, nb_mailles_jours,
+                       nb_detections, latitude, longitude, code_departement, nom_departement,
+                       part_vegetation_naturelle, type_feu)
+        values
+            ('vn', '2026-12-01', '2026-12-03', 3, 2, 3, 9, 43.4, 6.2, '83', 'Var', 0.9,
+             'végétation naturelle'),
+            ('agr', '2026-12-03', '2026-12-03', 1, 6, 6, 12, 43.5, 5.4, '13',
+             'Bouches-du-Rhône', 0.0, 'agricole'),
+            ('mix', '2026-12-02', '2026-12-02', 1, 4, 4, 5, 44.0, 4.3, '30', 'Gard', 0.4,
+             'mixte ou autre'),
+            ('dom', '2026-11-20', '2026-11-21', 2, 5, 5, 8, 4.2, 1.5, '971', 'Guadeloupe',
+             null, null)
+        """,
+    )
+
+
+def test_regle_d_alerte(publication: Path):
+    _scenario_alertes(publication)
+    pub = ouvrir(publication)
+    try:
+        trouves = alertes.episodes_alerte(pub, date(2026, 11, 1))
+        contexte = alertes.en_cours(pub)
+    finally:
+        pub.fermer()
+    # Le feu de végétation alerte le jour où il atteint 3 mailles-jours, pas avant.
+    assert [(e["episode_id"], e["date_alerte"]) for e in trouves] == [
+        ("vn", date(2026, 12, 3)),
+        ("dom", date(2026, 11, 21)),
+    ]
+    assert contexte["fin"] == date(2026, 12, 3)
+    assert [e["episode_id"] for e in contexte["en_cours"]] == ["vn"]
+    assert contexte["autres"] == {"agricoles": 1, "petits": 1}
+
+
+def test_flux_rss(publication: Path):
+    _scenario_alertes(publication)
+    pub = ouvrir(publication)
+    try:
+        xml = alertes.flux_rss(pub, "https://exemple.github.io/feux", "2026-12-04T05:30:00+00:00")
+    finally:
+        pub.fermer()
+    racine = ElementTree.fromstring(xml)
+    items = racine.findall("channel/item")
+    assert [i.findtext("guid") for i in items] == ["feux-pipeline:vn", "feux-pipeline:dom"]
+    assert items[0].findtext("title") == "Feu de végétation : Var (3 mailles-jours)"
+    assert items[0].findtext("link") == "https://exemple.github.io/feux/carte.html#dep=83"
+    assert items[0].findtext("pubDate") == "Thu, 03 Dec 2026 12:00:00 +0000"
+    assert "90 % de forêt ou de lande" in items[0].findtext("description")
+    assert racine.findtext("channel/lastBuildDate") == "Fri, 04 Dec 2026 05:30:00 +0000"
+
+
+def test_url_site(monkeypatch):
+    monkeypatch.delenv("SITE_URL", raising=False)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Spoof/feux-pipeline")
+    assert build.url_site() == "https://spoof.github.io/feux-pipeline/"
+    monkeypatch.delenv("GITHUB_REPOSITORY")
+    assert build.url_site() == ""
+
+
+def test_page_en_cours(publication: Path, tmp_path: Path):
+    _scenario_alertes(publication)
+    sortie = tmp_path / "site"
+    build.generer(publication, sortie)
+    html = (sortie / "en-cours.html").read_text(encoding="utf-8")
+    assert "Var" in html and 'href="carte.html#dep=83"' in html
+    assert "1 feu(x) agricole(s)" in html
+    assert 'type="application/rss+xml"' in html

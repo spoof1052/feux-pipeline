@@ -54,7 +54,7 @@ flowchart LR
     end
 
     REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 103 Mo</small>")]
-    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 8 pages</small>"]
+    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 9 pages · flux RSS</small>"]
     ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
 
   end
@@ -107,7 +107,7 @@ flowchart LR
 | Transformation | `raw` (tel que reçu) → `nettoye` (typé, rattaché à un département) → `metier` (feux qualifiés, agrégats, épisodes) | dbt |
 | Qualité | 94 tests de données et 5 tests unitaires. Un échec bloquant empêche la publication, et le site de la veille reste en ligne | dbt, pytest |
 | Orchestration | Un job Dagster : chaque modèle dbt est un asset, chaque test un contrôle. Il tourne en local ou sur GitHub Actions | Dagster, GitHub Actions |
-| Restitution | Huit pages statiques, avec filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
+| Restitution | Neuf pages statiques dont « Feux en cours », un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
 Couleurs : bleu pour les sources, orange pour les transformations, crème pour le stockage, vert-bleu pour la publication, rose pour l'alerte.
@@ -188,7 +188,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 
 ### Pour aller plus loin
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Météo](docs/etape-13a-meteo.md) · [Feux agricoles](docs/etape-14-occupation-sol.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Météo](docs/etape-13a-meteo.md) · [Feux agricoles](docs/etape-14-occupation-sol.md) · [Alertes](docs/etape-15-alertes.md) · [Journal](JOURNAL.md)
 
 ## English
 
@@ -218,7 +218,7 @@ The diagram above applies (labels in French). It shows the sources (blue), the d
 | Transformation | `raw` (as received) → `nettoye` (typed, matched to a department) → `metier` (qualified fires, aggregates, episodes) | dbt |
 | Quality | 94 data tests and 5 unit tests. A blocking failure stops publication, and yesterday's site stays online | dbt, pytest |
 | Orchestration | One Dagster job: every dbt model is an asset, every test an asset check. It runs locally or on GitHub Actions | Dagster, GitHub Actions |
-| Presentation | Eight static pages, with filters and a municipality search running in the browser (precomputed JSON), no server, no cookies | Jinja2, Plotly, GitHub Pages |
+| Presentation | Nine static pages including "Fires in progress", an RSS feed of new large fires, filters and a municipality search running in the browser (precomputed JSON), no server, no cookies | Jinja2, Plotly, GitHub Pages |
 | Observability | Every step recorded, a "pipeline health" page, a run summary, an alert issue | DuckDB, dbt, `gh` |
 
 Two design choices:
@@ -297,7 +297,7 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 
 ### Further reading (French)
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Weather](docs/etape-13a-meteo.md) · [Agricultural fires](docs/etape-14-occupation-sol.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Weather](docs/etape-13a-meteo.md) · [Agricultural fires](docs/etape-14-occupation-sol.md) · [Alerts](docs/etape-15-alertes.md) · [Journal](JOURNAL.md)
 
 ---
 

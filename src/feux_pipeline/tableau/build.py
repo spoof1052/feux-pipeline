@@ -26,7 +26,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from plotly.offline import get_plotlyjs
 
 from feux_pipeline.publish import TABLES
-from feux_pipeline.tableau import exploration
+from feux_pipeline.tableau import alertes, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
 from feux_pipeline.tableau.pages import PAGES
@@ -159,6 +159,17 @@ def url_depot() -> str | None:
     return None
 
 
+def url_site() -> str:
+    """Adresse publique du site (liens absolus du flux RSS), déduite de GitHub Actions ou de
+    SITE_URL. Vide en local : le flux garde alors des liens relatifs."""
+    if url := os.environ.get("SITE_URL"):
+        return url
+    if repo := os.environ.get("GITHUB_REPOSITORY"):
+        proprietaire, nom = repo.split("/", 1)
+        return f"https://{proprietaire.lower()}.github.io/{nom}/"
+    return ""
+
+
 def generer(publication: Path, sortie: Path) -> list[Path]:
     """Génère le site complet. Renvoie la liste des pages écrites."""
     pub = ouvrir(publication)
@@ -184,6 +195,9 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
             ecrites.append(sortie / page.fichier)
             log.info("Page %s générée (%d Ko)", page.fichier, len(html.encode()) // 1024)
 
+        (tmp / alertes.FICHIER_FLUX).write_text(
+            alertes.flux_rss(pub, url_site(), pub.manifeste.get("publie_le")), encoding="utf-8"
+        )
         tailles = exploration.ecrire(pub, tmp / "donnees" / "explorer")
         log.info(
             "Données de l'exploration : %d fichiers, %d Ko",

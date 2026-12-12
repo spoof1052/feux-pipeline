@@ -1,0 +1,80 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Feux en cours</h2>
+<p class="aide">
+  Grands feux de végétation vus par satellite le {{ fin | date_fr }} ou la veille. Page recalculée chaque matin
+  par le pipeline. Pour être prévenu sans revenir ici : <a href="{{ flux }}">flux RSS des nouveaux grands feux</a>
+  (à coller dans un lecteur de flux).
+</p>
+
+{% if fin is none %}
+<p>Pas encore de données.</p>
+{% else %}
+<section>
+  <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
+  {% if en_cours %}
+  <table>
+    <thead><tr>
+      <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu</th>
+      <th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Km² touchés</th>
+      <th scope="col">Occupation du sol</th><th scope="col">Carte</th>
+    </tr></thead>
+    <tbody>
+    {% for e in en_cours %}
+      <tr>
+        <td>{{ e.nom_departement or "Hors département" }}</td>
+        <td>{{ e.date_debut | date_fr }}</td>
+        <td>{{ e.date_fin | date_fr }}</td>
+        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
+        <td class="nombre">{{ e.nb_mailles | nombre }}</td>
+        <td>{{ e.type_feu or "inconnue" }}{% if e.part_vegetation_naturelle is not none %} ({{ (100 * e.part_vegetation_naturelle) | round | int }} % forêt ou lande){% endif %}</td>
+        <td><a href="{{ lien_carte(e) }}">Voir</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Aucun grand feu de végétation actif.</p>
+  {% endif %}
+  <p class="aide">
+    Laissés de côté sur la même période : {{ autres.agricoles | default(0) | nombre }} feu(x) agricole(s)
+    et {{ autres.petits | default(0) | nombre }} petit(s) feu(x).
+  </p>
+</section>
+
+<section>
+  <h3>Alertes des {{ jours_flux }} derniers jours</h3>
+  {% if recentes %}
+  <table>
+    <thead><tr>
+      <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
+      <th scope="col" class="nombre">Mailles-jours</th><th scope="col">Occupation du sol</th>
+    </tr></thead>
+    <tbody>
+    {% for e in recentes %}
+      <tr>
+        <td>{{ e.date_alerte | date_fr }}</td>
+        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors département" }}</a></td>
+        <td>{{ e.date_debut | date_fr }}</td>
+        <td>{{ e.date_fin | date_fr }}</td>
+        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
+        <td>{{ e.type_feu or "inconnue" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Aucune alerte.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<aside class="limite">
+  <strong>Ce qui déclenche une alerte.</strong> Un épisode de feu en végétation naturelle (forêt, lande,
+  maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} mailles-jours, ou tout
+  épisode non agricole d'au moins {{ seuils.tous }} mailles-jours. Les brûlages agricoles n'alertent jamais.
+  En février et mars, la plupart des alertes sont des écobuages pastoraux, souvent autorisés. Les satellites
+  passent quelques fois par jour et la page est publiée le matin : ce n'est pas un outil d'urgence.
+  En cas de feu, appelez le 18 ou le 112.
+</aside>
+{% endblock %}
