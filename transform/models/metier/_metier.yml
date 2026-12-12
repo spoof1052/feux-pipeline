@@ -353,6 +353,17 @@ models:
       - name: libelle
         description: Nom lisible de l'épisode, « Département, mois année » du premier jour.
         data_tests: [not_null]
+      - name: capteur_reference
+        description: >
+          Satellite de référence pour dire si c'est un grand feu, choisi selon la date de
+          début (`grand_feu_capteurs`) : MODIS, Suomi NPP ou NOAA-20.
+      - name: nb_mailles_jours_reference
+        description: Mailles-jours de l'épisode vues par le satellite de référence.
+      - name: est_grand_feu
+        description: >
+          Au moins le seuil du satellite de référence en mailles-jours. Seuils calibrés pour
+          donner autant de grands feux que MODIS à 5 : la série reste homogène malgré VIIRS.
+        data_tests: [not_null]
       - name: part_vegetation_naturelle
         description: >
           Part moyenne des mailles-jours de l'épisode en forêt ou en lande (Corine Land Cover
@@ -453,7 +464,7 @@ models:
                 min_value: 0
                 max_value: 400
       - name: est_depart_grand_feu
-        description: Un grand feu (épisode d'au moins `grand_feu_min_mailles_jours` mailles-jours) commence ce jour-là dans ce département.
+        description: Un grand feu (`agg_episodes.est_grand_feu`) commence ce jour-là dans ce département.
         data_tests: [not_null]
 
   - name: agg_meteo_grands_feux
@@ -534,11 +545,51 @@ unit_tests:
         - {maille_jour_id: 2026-07-01_4303_300, episode_id: 2026-07-01_4303_300, nb_detections: 1}
 
 
+  - name: test_grand_feu_par_satellite_de_reference
+    description: >
+      Seules comptent les mailles-jours vues par le satellite de référence de la date de
+      début, avec son seuil : 2 pour MODIS avant 2012, 3 pour Suomi NPP ensuite. Les autres
+      satellites (et les détections non probables) ne font pas grossir l'épisode.
+    model: agg_episodes
+    overrides:
+      vars:
+        grand_feu_capteurs:
+          - {capteur: MODIS, depuis: '2000-01-01', min_mailles_jours: 2}
+          - {capteur: Suomi NPP, depuis: '2012-01-01', min_mailles_jours: 3}
+    given:
+      - input: ref('fct_mailles_jours')
+        rows:
+          # Épisode 2010 : 2 mailles-jours MODIS (Terra puis Aqua) -> grand feu.
+          - {episode_id: e2010, maille_id: a, date_acquisition: '2010-07-01', code_departement: '33'}
+          - {episode_id: e2010, maille_id: a, date_acquisition: '2010-07-02', code_departement: '33'}
+          # Épisode 2020 : 3 mailles-jours, mais Suomi NPP n'en voit que 2 -> pas grand feu.
+          - {episode_id: e2020, maille_id: b, date_acquisition: '2020-07-01', code_departement: '33'}
+          - {episode_id: e2020, maille_id: b, date_acquisition: '2020-07-02', code_departement: '33'}
+          - {episode_id: e2020, maille_id: c, date_acquisition: '2020-07-02', code_departement: '33'}
+      - input: ref('fct_detections')
+        rows:
+          - {maille_id: a, date_acquisition: '2010-07-01', instrument: MODIS, plateforme: Terra, est_feu_probable: true}
+          - {maille_id: a, date_acquisition: '2010-07-02', instrument: MODIS, plateforme: Aqua, est_feu_probable: true}
+          - {maille_id: b, date_acquisition: '2020-07-01', instrument: VIIRS, plateforme: Suomi NPP, est_feu_probable: true}
+          - {maille_id: b, date_acquisition: '2020-07-01', instrument: VIIRS, plateforme: NOAA-20, est_feu_probable: true}
+          - {maille_id: b, date_acquisition: '2020-07-02', instrument: VIIRS, plateforme: Suomi NPP, est_feu_probable: true}
+          - {maille_id: c, date_acquisition: '2020-07-02', instrument: VIIRS, plateforme: NOAA-20, est_feu_probable: true}
+          - {maille_id: c, date_acquisition: '2020-07-02', instrument: VIIRS, plateforme: Suomi NPP, est_feu_probable: false}
+      - input: ref('stg_clc__mailles')
+        rows: []
+      - input: ref('dim_departements')
+        rows:
+          - {code_departement: '33', nom_departement: Gironde, code_region: '75'}
+    expect:
+      rows:
+        - {episode_id: e2010, nb_mailles_jours: 2, capteur_reference: MODIS, nb_mailles_jours_reference: 2, est_grand_feu: true}
+        - {episode_id: e2020, nb_mailles_jours: 3, capteur_reference: Suomi NPP, nb_mailles_jours_reference: 2, est_grand_feu: false}
+
   - name: test_cumuls_meteo_et_depart_de_grand_feu
     description: >
       Les cumuls glissants suivent le calendrier (un jour manquant ne décale rien), les jours
       sans pluie repartent de zéro à chaque pluie d'au moins 1 mm, et seul le premier jour
-      d'un épisode d'au moins 5 mailles-jours compte comme départ de grand feu.
+      d'un grand feu compte comme départ.
     model: fct_meteo_departement_jour
     given:
       - input: ref('stg_meteo__jour')
@@ -557,9 +608,8 @@ unit_tests:
           - {code_departement: '33', date_acquisition: '2026-07-04', maille_id: b}
       - input: ref('agg_episodes')
         rows:
-          - {code_departement: '33', date_debut: '2026-07-04', nb_mailles_jours: 12}
-          # Une seule maille-jour : jamais un grand feu, quel que soit le seuil choisi.
-          - {code_departement: '33', date_debut: '2026-07-09', nb_mailles_jours: 1}
+          - {code_departement: '33', date_debut: '2026-07-04', est_grand_feu: true}
+          - {code_departement: '33', date_debut: '2026-07-09', est_grand_feu: false}
     expect:
       rows:
         - {jour: '2026-07-01', pluie_7j_mm: 5.0, bilan_hydrique_30j_mm: 1.0, jours_sans_pluie: 0, nb_mailles_jours: 0, est_depart_grand_feu: false}

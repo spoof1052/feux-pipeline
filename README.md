@@ -134,6 +134,7 @@ uv run feux-publish          # dbt build + contrôles, puis publication si tout 
 uv run feux-site             # tableau de bord dans site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
 uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), --force pour réentraîner
+uv run feux-calibrage        # seuils de grand feu par satellite (à reporter dans grand_feu_capteurs)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
 uv run feux-historique --simulation   # historique : plan et durée, sans rien télécharger
