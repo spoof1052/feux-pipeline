@@ -1,9 +1,12 @@
 // Proxy du chat du site : reçoit la question du navigateur, ajoute le résumé des données
-// publié par le pipeline (donnees/contexte-ia.md) et interroge le modèle. La clé d'API reste
-// ici, dans un secret Cloudflare (CLE_API) : elle n'est jamais envoyée au navigateur.
+// publié par le pipeline (donnees/contexte-ia.md) et interroge le modèle.
 //
-// Variables (wrangler.toml) : ORIGINE_AUTORISEE, URL_CONTEXTE, API_URL, MODELE.
-// Secret : CLE_API. Limiteurs : LIMITE_IP (par visiteur), LIMITE_GLOBALE (tout le site).
+// Par défaut, le modèle tourne sur Workers AI (liaison AI, offre gratuite de Cloudflare) :
+// aucune clé à gérer. Si API_URL est définie, le Worker appelle plutôt cette API compatible
+// « chat completions » d'OpenAI avec la clé CLE_API, un secret jamais envoyé au navigateur.
+//
+// Variables (wrangler.toml) : ORIGINE_AUTORISEE, URL_CONTEXTE, MODELE, et API_URL en option.
+// Limiteurs : LIMITE_IP (par visiteur), LIMITE_GLOBALE (tout le site).
 
 const MAX_CORPS = 16 * 1024; // octets
 const MAX_MESSAGES = 8; // historique gardé (questions et réponses)
@@ -65,6 +68,50 @@ async function contexte(env) {
   return r.text();
 }
 
+const QUOTA = { statut: 429, erreur: "Le quota gratuit du service d'IA est atteint. Réessayez plus tard." };
+const PANNE = { statut: 502, erreur: "Le service d'IA n'a pas répondu. Réessayez plus tard." };
+
+// Les deux formes de réponse : chat completions (choices) ou ancienne forme de Workers AI.
+function texteDe(resultat) {
+  return resultat?.choices?.[0]?.message?.content ?? resultat?.response;
+}
+
+async function viaWorkersAi(env, conversation) {
+  try {
+    const resultat = await env.AI.run(env.MODELE, {
+      messages: conversation,
+      max_completion_tokens: MAX_JETONS_REPONSE,
+      temperature: 0.2,
+    });
+    return { texte: texteDe(resultat) };
+  } catch (e) {
+    // Les détails restent dans les journaux du Worker (npx wrangler tail).
+    console.error(`workers-ai : ${String(e?.message ?? e).slice(0, 500)}`);
+    // 4006 : allocation gratuite du jour épuisée.
+    return /4006|allocation|neurons/i.test(String(e?.message)) ? QUOTA : PANNE;
+  }
+}
+
+async function viaApi(env, conversation) {
+  const appel = await fetch(env.API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.CLE_API}` },
+    body: JSON.stringify({
+      model: env.MODELE,
+      messages: conversation,
+      max_tokens: MAX_JETONS_REPONSE,
+      temperature: 0.2,
+    }),
+  });
+  if (appel.status === 429) return QUOTA;
+  if (!appel.ok) {
+    // Le corps de l'erreur du fournisseur n'est pas renvoyé au navigateur : il reste dans les journaux.
+    console.error(`fournisseur ${appel.status} : ${(await appel.text()).slice(0, 500)}`);
+    return PANNE;
+  }
+  return { texte: texteDe(await appel.json()) };
+}
+
 export default {
   async fetch(requete, env) {
     const origine = requete.headers.get("Origin");
@@ -103,26 +150,10 @@ export default {
       return reponse(env, 503, { erreur: "Les données du site sont momentanément indisponibles." });
     }
 
-    const appel = await fetch(env.API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.CLE_API}` },
-      body: JSON.stringify({
-        model: env.MODELE,
-        messages: [{ role: "system", content: CONSIGNES + donnees }, ...messages],
-        max_tokens: MAX_JETONS_REPONSE,
-        temperature: 0.2,
-      }),
-    });
-    if (appel.status === 429) {
-      return reponse(env, 429, { erreur: "Le quota gratuit du service d'IA est atteint. Réessayez plus tard." });
-    }
-    if (!appel.ok) {
-      // Le corps de l'erreur du fournisseur n'est pas renvoyé au navigateur : il reste dans les journaux.
-      console.error(`fournisseur ${appel.status} : ${(await appel.text()).slice(0, 500)}`);
-      return reponse(env, 502, { erreur: "Le service d'IA n'a pas répondu. Réessayez plus tard." });
-    }
-    const resultat = await appel.json();
-    const texte = resultat?.choices?.[0]?.message?.content;
+    const conversation = [{ role: "system", content: CONSIGNES + donnees }, ...messages];
+    const resultat = await (env.API_URL ? viaApi : viaWorkersAi)(env, conversation);
+    if (resultat.erreur) return reponse(env, resultat.statut, { erreur: resultat.erreur });
+    const texte = resultat.texte;
     if (typeof texte !== "string" || texte.trim() === "") {
       return reponse(env, 502, { erreur: "Réponse vide du service d'IA." });
     }

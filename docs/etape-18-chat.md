@@ -3,8 +3,8 @@
 Un bouton « Poser une question » en bas de chaque page ouvre un chat. Les réponses viennent d'un modèle de langage qui ne voit qu'un résumé des données publiées.
 
 ```
-navigateur ──question──▶ proxy Cloudflare Worker ──question + résumé + clé──▶ API Mistral
-                         (limite de débit, clé secrète)       ▲
+navigateur ──question──▶ proxy Cloudflare Worker ──question + résumé──▶ Workers AI (Gemma 4)
+                         (limite de débit)                    ▲
                                                              └─ donnees/contexte-ia.md (site, cache 1 h)
 ```
 
@@ -19,11 +19,11 @@ navigateur ──question──▶ proxy Cloudflare Worker ──question + rés
 
 ## Décisions
 
-**Mistral (offre gratuite « Experiment »).** Entreprise française, hébergement en Europe, bon en français, et le quota le plus large des offres gratuites testées : 1 requête par seconde, 1 milliard de jetons par mois, sans carte bancaire. Écartés : Gemini, dont l'offre gratuite ne peut pas servir des utilisateurs de l'Espace économique européen ; Groq, limité à 200 000 jetons par jour, soit une soixantaine de questions avec le résumé des données. Le Worker parle le format « chat completions » d'OpenAI : changer de fournisseur, c'est changer `API_URL`, `MODELE` et la clé.
+**Workers AI (Cloudflare), modèle Gemma 4 26B.** Le premier choix, l'offre gratuite de l'API Mistral, n'existe plus en décembre 2026 : la clé répondait « You need a subscription » (402). Workers AI tourne dans le même compte que le proxy : pas de second compte, pas de clé. L'allocation gratuite (10 000 neurones par jour) couvre près de 90 questions avec le résumé des données. Gemma 4 26B A4B est le meilleur rapport qualité/coût du catalogue gratuit (9 091 neurones par million de jetons lus, 27 273 par million écrits), avec une fenêtre de 256 000 jetons. Écartés : Gemini gratuit, interdit pour des utilisateurs de l'Espace économique européen ; Groq gratuit, limité à 8 000 jetons par minute, moins qu'une seule question avec le résumé. Le Worker sait aussi appeler une API compatible « chat completions » (variable `API_URL` et secret `CLE_API`), pour passer à un fournisseur payant sans changer le code.
 
 **Un résumé, pas de requêtes SQL.** Le modèle reçoit environ 10 000 jetons d'agrégats déjà publiés. Pas d'outil qui exécute des requêtes : rien à sécuriser côté base, et les chiffres sont ceux du site. Limite : une question trop fine (une commune, un jour précis) n'a pas de réponse ; le modèle doit alors le dire et renvoyer vers la page utile.
 
-**La clé ne quitte jamais Cloudflare.** Elle est un secret du Worker. Le navigateur ne connaît que l'adresse du Worker. Les erreurs du fournisseur restent dans les journaux du Worker.
+**Aucune clé côté navigateur.** Avec Workers AI, il n'y a pas de clé du tout ; avec une API externe, la clé est un secret du Worker. Le navigateur ne connaît que l'adresse du Worker. Les erreurs du modèle restent dans les journaux du Worker (`npx wrangler tail`).
 
 **Garde-fous.**
 - Seule l'origine du site est acceptée (CORS et contrôle de l'en-tête `Origin`).
@@ -34,26 +34,25 @@ navigateur ──question──▶ proxy Cloudflare Worker ──question + rés
 
 ## Mise en service
 
-1. **Mistral** : créer un compte sur [console.mistral.ai](https://console.mistral.ai), choisir l'offre gratuite « Experiment » (numéro de téléphone demandé), créer une clé d'API. Dans les réglages de confidentialité de l'organisation, désactiver si possible l'usage des requêtes pour l'entraînement.
-2. **Cloudflare** : créer un compte gratuit sur [dash.cloudflare.com](https://dash.cloudflare.com), puis :
+1. **Cloudflare** : créer un compte gratuit sur [dash.cloudflare.com](https://dash.cloudflare.com) et valider l'adresse e-mail, puis :
    ```bash
    cd chat
    npx wrangler login
-   npx wrangler secret put CLE_API   # coller la clé Mistral
-   npx wrangler deploy               # affiche l'adresse https://feux-chat.<compte>.workers.dev
+   npx wrangler deploy               # affiche l'adresse https://feux-chat.<sous-domaine>.workers.dev
    ```
-3. **GitHub** : dans *Settings → Secrets and variables → Actions → Variables*, créer la variable `SITE_CHAT_URL` avec l'adresse du Worker. Le chat apparaît au prochain « Pipeline quotidien ».
+   Sous Windows PowerShell, écrire `npx.cmd` au lieu de `npx`.
+2. **GitHub** : dans *Settings → Secrets and variables → Actions → Variables*, créer la variable `SITE_CHAT_URL` avec l'adresse du Worker. Le chat apparaît au prochain « Pipeline quotidien ».
 
 Pour couper le chat : supprimer la variable `SITE_CHAT_URL` (le bouton disparaît à la publication suivante) ou `npx wrangler delete`.
 
 ## Tests
 
-- `node --test chat/worker.test.mjs` (9 tests, sans dépendance) : réponse, clé jamais renvoyée, origine refusée, préflight, limites de débit, quota du fournisseur, erreur du fournisseur masquée, contexte absent, validation.
+- `node --test chat/worker.test.mjs` (13 tests, sans dépendance) : réponse par Workers AI et par une API externe, quota du jour épuisé, clé jamais renvoyée, origine refusée, préflight, limites de débit, quota du fournisseur, erreur du fournisseur masquée, contexte absent, validation.
 - `tests/test_tableau.py` : site sans chat par défaut, résumé publié, chat et CSP sur chaque page quand `SITE_CHAT_URL` est définie, adresse non https refusée.
 
 ## Limites
 
-- L'offre gratuite de Mistral peut utiliser les requêtes pour entraîner ses modèles : la note sous le chat demande de ne pas écrire d'informations personnelles.
+- Au-delà de ~90 questions par jour, le chat répond que le quota est atteint jusqu'à minuit UTC (1 h à Paris).
 - Les limites de débit de Cloudflare sont approximatives et comptées par centre de données ; l'en-tête `Origin` se falsifie hors navigateur. Un abus ne coûte rien (offres gratuites) mais peut épuiser le quota du jour.
 - Un modèle peut se tromper malgré les consignes, ou être détourné du sujet par une question habile : les réponses ne servent qu'à orienter vers les pages du site.
-- Le déploiement réel (Worker, Mistral) n'a pas été testé : seuls le code et l'affichage l'ont été, avec un faux fournisseur.
+- Workers AI n'est testé qu'avec une liaison simulée : le premier essai réel se fait après déploiement.

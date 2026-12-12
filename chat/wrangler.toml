@@ -8,10 +8,14 @@ preview_urls = false
 [vars]
 ORIGINE_AUTORISEE = "https://spoof1052.github.io"
 URL_CONTEXTE = "https://spoof1052.github.io/feux-pipeline/donnees/contexte-ia.md"
-# Toute API compatible « chat completions » d'OpenAI convient (Mistral, Groq...).
-API_URL = "https://api.mistral.ai/v1/chat/completions"
-MODELE = "mistral-small-latest"
-# La clé n'est pas ici : `npx wrangler secret put CLE_API`.
+# Modèle de Workers AI : environ 100 neurones par question avec le résumé des données,
+# soit près de 90 questions par jour dans l'allocation gratuite (10 000 neurones par jour).
+MODELE = "@cf/google/gemma-4-26b-a4b-it"
+# Pour une autre API compatible « chat completions » d'OpenAI : définir API_URL, mettre son
+# modèle dans MODELE, et la clé en secret (`npx wrangler secret put CLE_API`).
+
+[ai]
+binding = "AI"
 
 # 4 questions par minute et par visiteur.
 [[ratelimits]]
@@ -22,7 +26,7 @@ namespace_id = "17001"
   limit = 4
   period = 60
 
-# 30 questions par minute pour tout le site (sous la limite d'une requête par seconde de Mistral).
+# 30 questions par minute pour tout le site.
 [[ratelimits]]
 name = "LIMITE_GLOBALE"
 namespace_id = "17002"
