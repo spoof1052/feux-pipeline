@@ -81,6 +81,9 @@ COMMUNES = [
     ("33002", "Commune B", "33", json.dumps(rectangle(-0.3, 44.1, -0.1, 44.3))),
     # Le feu satellite est à ~1,4 km de cette commune : dans la marge de 2 km.
     ("33003", "Commune C", "33", json.dumps(rectangle(-0.89, 44.4, -0.80, 44.49))),
+    # Autour de l'usine des Bouches-du-Rhône, et du point de confiance faible.
+    ("13001", "Commune D", "13", json.dumps(rectangle(4.78, 43.28, 4.82, 43.32))),
+    ("13002", "Commune E", "13", json.dumps(rectangle(4.98, 43.38, 5.02, 43.42))),
 ]
 EXPORT_BDIFF = "\r\n".join(
     [
@@ -101,6 +104,11 @@ EXPORT_BDIFF = "\r\n".join(
         '2026;5;"33";"33999";"Disparue";"2026-07-12 10:00:00";;;"Estimées";',
         # Outre-mer : hors de la zone interrogée, ni vu ni compté comme manqué.
         '2026;6;"974";"97411";"Saint-Denis";"2026-07-12 10:00:00";30000;0;"Estimées";',
+        # Vu : la seule détection est écartée des cartes (site industriel), mais elle compte
+        # pour l'appariement.
+        '2026;7;"13";"13001";"Commune D";"2026-01-15 12:00:00";5000;0;"Estimées";',
+        # Pas vu : la seule détection est de confiance faible.
+        '2026;8;"13";"13002";"Commune E";"2026-07-12 12:00:00";5000;0;"Estimées";',
     ]
 )
 
@@ -151,7 +159,11 @@ def db(tmp_path, monkeypatch) -> Path:
     bdiff.charger_communes(
         con,
         COMMUNES,
-        ["33001", "33002", "33003", "33999", "97411"],
+        ["33001", "33002", "33003", "33999", "97411", "13001", "13002"],
+        centres=[
+            ("33001", "Commune A", "33", -0.9, 44.5),
+            ("33002", "Commune B", "33", -0.2, 44.2),
+        ],
         source_url="test",
         now=datetime(2026, 7, 1),
     )
@@ -269,9 +281,20 @@ def test_feux_declares_vus_par_satellite(db):
         ("2026-33-4", True, True, True, True, 0, "1 à 10 ha"),
         ("2026-33-5", False, True, False, False, None, "inconnue"),
         ("2026-974-6", False, False, False, False, None, "1 à 10 ha"),
+        ("2026-13-7", True, True, True, True, 0, "moins de 1 ha"),
+        ("2026-13-8", True, True, False, False, None, "moins de 1 ha"),
     ]
+    assert query(
+        db,
+        "select incendie_id, nb_detections_ecartees from metier.fct_incendies_declares "
+        "where nb_detections_ecartees > 0",
+    ) == [("2026-13-7", 1)]
     # L'agrégat ne compte que les feux localisables.
-    assert query(db, "select sum(nb_feux), sum(nb_vus) from metier.agg_bdiff_detection") == [(4, 2)]
+    assert query(db, "select sum(nb_feux), sum(nb_vus) from metier.agg_bdiff_detection") == [(6, 3)]
+    # Index de la recherche par commune : centre et nom du département.
+    assert query(
+        db, "select code_commune, nom_departement from metier.dim_communes order by 1"
+    ) == [("33001", "Gironde"), ("33002", "Gironde")]
 
 
 def test_incremental_only_processes_new_rows(db):

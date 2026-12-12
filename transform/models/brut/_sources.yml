@@ -156,6 +156,31 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+      - name: ref_communes_centres
+        config:
+          meta:
+            dagster:
+              asset_key: ["communes_centres"]
+        description: >
+          Centre de chaque commune de métropole (environ 35 000), calculé par `feux-bdiff` à
+          partir du même fichier que les contours, qui ne sont pas gardés. Index de la
+          recherche par commune du site.
+        columns:
+          - name: code
+            description: Code Insee de la commune.
+          - name: nom
+            description: Nom de la commune.
+          - name: code_departement
+            description: Code Insee du département.
+          - name: longitude
+            description: Longitude du centre de la partie principale de la commune (WGS 84).
+          - name: latitude
+            description: Latitude du centre (WGS 84).
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: bdiff
     description: >
       Feux de forêt déclarés, Base de données sur les incendies de forêts en France

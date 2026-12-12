@@ -12,7 +12,8 @@
 
 <section aria-labelledby="titre-carte">
   <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
-  <p class="aide">Mailles-jours en feu par département de métropole, sur toute la période. Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase plus la carte. Les outre-mer sont hors de la zone interrogée.</p>
+  {% include "_filtres.html.j2" %}
+  <p class="aide">Mailles-jours en feu par département de métropole, sur la période choisie. Par défaut, seuls les <strong>grands feux</strong> comptent : les épisodes d'au moins {{ filtres.seuil }} mailles-jours (une maille fait environ 1 km²), ce qui écarte la plupart des brûlages d'un jour. Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase plus la carte. Les outre-mer sont hors de la zone interrogée.</p>
   <figure class="graphique">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
   <p class="aide">
@@ -64,3 +65,4 @@
   </ul>
 </section>
 {% endblock %}
+{% block scripts %}<script src="filtres.js"></script>{% endblock %}

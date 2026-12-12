@@ -15,6 +15,9 @@ départemental en a trois.
 
 La BDIFF ne donne pas de coordonnées, seulement la commune (code INSEE). On charge donc
 aussi les contours des communes citées, pour l'appariement spatial fait dans dbt.
+
+Le même fichier donne le centre de toutes les communes de métropole (environ 35 000), gardé
+sans les contours : c'est l'index de la recherche par commune du site.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import argparse
 import csv
 import gzip
 import io
+import itertools
 import json
 import logging
 import sys
@@ -30,6 +34,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import httpx
@@ -184,15 +189,80 @@ def charger_incendies(
     return len(incendies)
 
 
-def parse_communes(texte: str, codes: Iterable[str]) -> list[tuple[str, str, str | None, str]]:
-    """Extrait (code, nom, département, géométrie GeoJSON) des communes demandées."""
-    voulus = set(codes)
+def lire_geojson(texte: str) -> dict[str, Any]:
+    """Lit le fichier des communes et vérifie que c'est une FeatureCollection."""
     try:
         data = json.loads(texte)
     except json.JSONDecodeError as exc:
         raise ReferentielError(f"GeoJSON des communes illisible : {exc}") from exc
     if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
         raise ReferentielError("Le fichier des communes n'est pas une FeatureCollection GeoJSON")
+    return data
+
+
+def _aire_et_centre(anneau: list[list[float]]) -> tuple[float, float, float]:
+    """Aire signée et centre de gravité d'un anneau (formule du lacet, en degrés).
+
+    En degrés, l'aire est déformée par la latitude ; à l'échelle d'une commune, le centre
+    reste juste à quelques mètres près.
+    """
+    aire = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in itertools.pairwise(anneau):
+        produit = x0 * y1 - x1 * y0
+        aire += produit
+        cx += (x0 + x1) * produit
+        cy += (y0 + y1) * produit
+    aire /= 2
+    if aire == 0:
+        n = len(anneau)
+        return 0.0, sum(p[0] for p in anneau) / n, sum(p[1] for p in anneau) / n
+    return aire, cx / (6 * aire), cy / (6 * aire)
+
+
+def centre_geometrie(geometrie: dict[str, Any]) -> tuple[float, float]:
+    """Centre (lon, lat) du plus grand polygone d'une commune.
+
+    Pour une commune en plusieurs morceaux (îles), le centre de l'ensemble peut tomber en
+    mer : on prend celui de la partie principale.
+    """
+    polygones = (
+        [geometrie["coordinates"]] if geometrie["type"] == "Polygon" else geometrie["coordinates"]
+    )
+    centres = [_aire_et_centre(p[0]) for p in polygones if p and len(p[0]) >= 3]
+    if not centres:
+        raise ReferentielError("Géométrie de commune vide")
+    _, lon, lat = max(centres, key=lambda c: abs(c[0]))
+    return lon, lat
+
+
+def est_metropole(code_departement: str | None) -> bool:
+    return code_departement is not None and len(code_departement) == 2
+
+
+def centres_communes(data: dict[str, Any]) -> list[tuple[str, str, str, float, float]]:
+    """(code, nom, département, longitude, latitude) de chaque commune de métropole."""
+    centres: dict[str, tuple[str, str, str, float, float]] = {}
+    for feature in data.get("features", []):
+        props = feature.get("properties") or {}
+        code, dep, geometrie = props.get("code"), props.get("departement"), feature.get("geometry")
+        if not code or not est_metropole(dep) or not geometrie:
+            continue
+        if geometrie.get("type") not in {"Polygon", "MultiPolygon"}:
+            continue
+        lon, lat = centre_geometrie(geometrie)
+        centres[code] = (str(code), str(props.get("nom") or ""), str(dep), lon, lat)
+    return list(centres.values())
+
+
+def parse_communes(texte: str, codes: Iterable[str]) -> list[tuple[str, str, str | None, str]]:
+    """Extrait (code, nom, département, géométrie GeoJSON) des communes demandées."""
+    return contours_communes(lire_geojson(texte), codes)
+
+
+def contours_communes(
+    data: dict[str, Any], codes: Iterable[str]
+) -> list[tuple[str, str, str | None, str]]:
+    voulus = set(codes)
     lignes: dict[str, tuple[str, str, str | None, str]] = {}
     for feature in data.get("features", []):
         props = feature.get("properties") or {}
@@ -215,11 +285,17 @@ def charger_communes(
     lignes: Sequence[tuple[str, str, str | None, str]],
     demandees: Iterable[str],
     *,
+    centres: Sequence[tuple[str, str, str, float, float]] = (),
     source_url: str,
     now: datetime,
 ) -> int:
     con.execute("begin transaction")
     try:
+        con.execute("delete from raw.ref_communes_centres")
+        con.executemany(
+            "insert into raw.ref_communes_centres values (?, ?, ?, ?, ?, ?, ?)",
+            [(*c, source_url, now) for c in centres],
+        )
         con.execute("delete from raw.ref_communes")
         con.executemany(
             "insert into raw.ref_communes values (?, ?, ?, ?, ?, ?)",
@@ -269,17 +345,23 @@ def run(
         demandes = {
             r[0] for r in con.execute("select code from raw.ref_communes_demandees").fetchall()
         }
-        if codes - demandes or force:
+        # Les centres de toutes les communes (recherche du site) : téléchargés une fois.
+        sans_centres = not storage.scalaire(con, "select count(*) from raw.ref_communes_centres")
+        if codes - demandes or force or sans_centres:
             log.info("Téléchargement des contours des communes : %s", settings.ref_communes_url)
-            texte = _telecharger_communes(settings.ref_communes_url, http)
-            lignes = parse_communes(texte, codes)
+            data = lire_geojson(_telecharger_communes(settings.ref_communes_url, http))
+            lignes = contours_communes(data, codes)
+            centres = centres_communes(data)
+            del data  # plusieurs centaines de Mo en mémoire
             part = len(lignes) / len(codes) if codes else 1.0
             if part < MIN_PART_COMMUNES_TROUVEES:
                 raise ReferentielError(
                     f"Seulement {len(lignes)} communes trouvées sur {len(codes)} citées "
                     f"({part:.0%})"
                 )
-            charger_communes(con, lignes, codes, source_url=settings.ref_communes_url, now=now)
+            charger_communes(
+                con, lignes, codes, centres=centres, source_url=settings.ref_communes_url, now=now
+            )
         trouvees = storage.scalaire(
             con,
             "select count(*) from raw.ref_communes where code in "
@@ -290,7 +372,13 @@ def run(
             len(codes),
             trouvees,
         )
-        return {"incendies": nb, "communes_citees": len(codes), "communes_trouvees": trouvees}
+        nb_centres = storage.scalaire(con, "select count(*) from raw.ref_communes_centres")
+        return {
+            "incendies": nb,
+            "communes_citees": len(codes),
+            "communes_trouvees": trouvees,
+            "communes_index": nb_centres,
+        }
     finally:
         con.close()
 

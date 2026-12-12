@@ -76,8 +76,12 @@
     Les détections sont croisées avec la Base de données sur les incendies de forêts en France
     (<a href="http://bdiff.agriculture.gouv.fr">BDIFF</a>), qui recense depuis 2006 chaque feu de forêt
     déclaré aux pompiers, avec sa commune, la date de l'alerte et la surface brûlée. La BDIFF ne donne
-    pas de coordonnées : un feu déclaré compte comme « vu » si au moins un feu probable satellite tombe
+    pas de coordonnées : un feu déclaré compte comme « vu » si au moins une détection satellite tombe
     dans sa commune, ou à moins de 2 km de sa limite, entre la veille de l'alerte et trois jours après.
+    Les détections écartées des cartes comme site industriel ou source persistante comptent pour cet
+    appariement (pas celles de confiance faible) : sur les feux de 100 ha et plus, elles font passer
+    les feux vus de 232 à 240 sur 282, sans presque changer le taux de hasard (de 2,0 à 3,4 %, mesuré
+    en décalant les dates d'un an).
     La BDIFF est validée une fois par an : ses exports sont mis à jour à la main
     (<a href="detection.html">résultats</a>).
   </p>

@@ -529,3 +529,45 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
   - la page Santé dit ce que mesure la durée et depuis quand l'historique existe.
 
 **Faux positif de l'audit.** La ligne « ⏳ Incomplète » de la page Santé venait de ma reconstruction locale, qui n'avait pas le bon identifiant d'exécution. En production, l'exécution courante est bien reconnue.
+
+## Étape 11 : filtres, recherche par commune et grands feux (2026-12-12)
+
+**Décision : des fichiers JSON précalculés plutôt qu'une base dans le navigateur.**
+- Le site reste statique. `feux-site` écrit dans `donnees/explorer/` les mailles-jours découpées en tuiles de 1°, les centres des communes, les feux déclarés par département et les plus grands épisodes par année (5,9 Mo en tout sur ma base locale).
+- DuckDB-Wasm aurait permis du SQL dans la page, mais il pèse plusieurs Mo, il faut l'autoriser dans la CSP, et toutes les questions du site sont connues à l'avance.
+- Une recherche ne charge que les tuiles qui touchent le cercle et le fichier BDIFF d'un département.
+
+**Décision : le centre de la commune plutôt que son contour.**
+- Pour chercher « autour de chez moi », un cercle autour du centre suffit, et il se calcule vite dans le navigateur.
+- Les contours de toutes les communes pèseraient des dizaines de Mo. Les centres de toutes les communes de métropole pèsent 1,5 Mo.
+- Le centre est celui du plus grand polygone, calculé avec la formule du lacet, sans l'extension spatiale. Il est rangé dans `raw.ref_communes_centres`, puis exposé par le modèle dbt `dim_communes`.
+
+**Décision : un grand feu est un épisode d'au moins 5 mailles-jours.**
+- Seuil choisi par Titouan parmi plusieurs propositions. Sur 26 ans : 1 646 épisodes et 20 819 mailles-jours, sur 89 196.
+- C'est l'affichage par défaut de l'accueil, des régions, de la carte et de la recherche. Chaque page garde l'option « tous les feux ».
+- Quand une période n'a aucun grand feu (décembre, par exemple), la carte passe d'elle-même sur tous les feux et le dit, au lieu d'afficher une carte vide.
+
+**Décision : appariement BDIFF, modification 1.**
+- J'ai simulé plusieurs assouplissements sur les 282 feux déclarés de 100 ha et plus, en mesurant le hasard (dates décalées d'un an) :
+  - règle de l'étape 10 : 232 vus (82,3 %), hasard 2,0 % ;
+  - avec les détections écartées comme site industriel ou source persistante : 240 vus (85,1 %), hasard 3,4 % ;
+  - fenêtre de ±7 jours : 240, hasard 5,9 % ; rayon de 10 km : 240, hasard 7,6 % ; tout combiné : 256, hasard 22 %.
+- Seule la première gagne des feux sans trop de hasard. Elle est retenue, et retrouve notamment Rognac (2016, 2 663 ha) et Les Pennes-Mirabeau (2025, 616 ha), écartés jusqu'ici par le filtre industriel.
+- Les détections de confiance faible restent exclues. La colonne `nb_detections_ecartees` dit quels feux ne sont vus que grâce aux détections écartées.
+- 26 grands feux n'ont aucune détection à moins de 10 km et 7 jours (13 avant 2012). D'autres sources (EFFIS, Meteosat) seront essayées dans une étape suivante.
+
+**Problème : la politique de sécurité bloquait le formulaire.**
+- Symptôme : la recherche ne partait pas, et la console signalait une violation de CSP.
+- Cause : un `onsubmit` écrit dans le HTML est un script en ligne, interdit par la CSP du site.
+- Résolution : tout le comportement est dans les fichiers `.js`, et le script de la carte est sorti de sa page.
+
+**Problème : `Decimal` n'est pas sérialisable en JSON.**
+- DuckDB rend les surfaces des départements en `Decimal`, que le module `json` refuse. Elles sont converties en `float`.
+
+**Problème : la carte de recherche restait sur la France entière quand on ouvrait un lien partagé.**
+- Symptôme : avec `recherche.html#commune=33225&rayon=10`, les chiffres s'affichaient mais la carte ne montrait ni le cercle ni les points. Une seconde recherche marchait.
+- Cause : la carte avait été dessinée dans la section de résultat encore cachée, donc de taille nulle. Ensuite, la promesse de `Plots.resize` ne se résolvait jamais, et MapLibre ignorait le recadrage.
+- Résolution : la carte est reconstruite (`Plotly.newPlot`) à chaque recherche, avec son centre et son zoom dans la mise en page. Vérifié avec Playwright : zoom 9,6 sur Landiras à l'ouverture du lien, puis bon recadrage sur une deuxième commune.
+
+**Problème : débordement sur mobile.**
+- Les libellés longs des listes déroulantes élargissaient la page de la carte à 401 px pour un écran de 390. Les listes ont maintenant une largeur maximale, et le lien de partage peut se couper n'importe où. Toutes les pages tiennent dans 390 px.

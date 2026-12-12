@@ -749,3 +749,62 @@ def series_capteurs(
         hovermode="x unified",
     )
     return fig
+
+
+def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
+    """Carte vide de la recherche par commune : le navigateur y ajoute les feux trouvés.
+
+    Même fond de nuit que la carte des feux ; le cercle de recherche et les points sont
+    tracés par recherche.js une fois la commune choisie.
+    """
+    fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))
+    couches = []
+    if contours:
+        couches.append(
+            {
+                "sourcetype": "geojson",
+                "source": contours,
+                "type": "line",
+                "color": "#3a4466",
+                "line": {"width": 0.6},
+            }
+        )
+    fig.update_layout(
+        map={
+            "style": STYLE_NUIT,
+            "center": {"lat": 46.6, "lon": 2.4},
+            "zoom": 4.6,
+            "layers": couches,
+        }
+    )
+    fig = _mise_en_page(fig, 460)
+    fig.update_layout(
+        showlegend=True,
+        legend={
+            "x": 0.01,
+            "y": 0.01,
+            "yanchor": "bottom",
+            "bgcolor": "rgba(11,16,32,0.8)",
+            "bordercolor": GRILLE,
+            "borderwidth": 1,
+            "font": {"color": TEXTE},
+        },
+    )
+    return fig
+
+
+def barres_annees(libelle: str) -> go.Figure:
+    """Barres par année, vides : remplies dans le navigateur (recherche par commune)."""
+    fig = go.Figure(
+        go.Bar(
+            x=[],
+            y=[],
+            marker={"color": ORANGE, "line": {"color": SURFACE, "width": 2}},
+            hovertemplate="%{x}<br>" + libelle + " : %{y:,}<extra></extra>",
+        )
+    )
+    fig.update_xaxes(showgrid=False, dtick=2)
+    fig.update_yaxes(
+        title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}}, rangemode="tozero"
+    )
+    return _mise_en_page(fig, 280)

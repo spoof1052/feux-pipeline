@@ -94,6 +94,17 @@ create table if not exists raw.ref_communes (
     loaded_at timestamp
 );
 
+-- Centre de chaque commune de métropole, sans son contour : index de la recherche du site.
+create table if not exists raw.ref_communes_centres (
+    code varchar primary key,
+    nom varchar not null,
+    code_departement varchar not null,
+    longitude double not null,
+    latitude double not null,
+    source_url varchar,
+    loaded_at timestamp
+);
+
 -- Codes demandés au dernier téléchargement des contours (trouvés ou non).
 create table if not exists raw.ref_communes_demandees (code varchar primary key);
 

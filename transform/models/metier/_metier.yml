@@ -21,6 +21,42 @@ models:
       - name: geometrie_geojson
         description: Contour au format GeoJSON, pour les cartes.
 
+  - name: dim_communes
+    description: >
+      Communes de métropole, avec leur centre : index de la recherche par commune du site.
+      Vide si le fichier des communes n'a pas pu être chargé (l'étape BDIFF n'est pas
+      bloquante).
+    columns:
+      - name: code_commune
+        description: Code Insee de la commune.
+        data_tests: [unique, not_null]
+      - name: nom_commune
+        description: Nom de la commune.
+        data_tests: [not_null]
+      - name: code_departement
+        description: Département de la commune.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_departements')
+                field: code_departement
+      - name: nom_departement
+        description: Nom du département.
+      - name: latitude
+        description: Latitude du centre de la commune.
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 41
+                max_value: 51.5
+      - name: longitude
+        description: Longitude du centre de la commune.
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: -5.5
+                max_value: 10
+
   - name: dim_regions
     description: Référentiel des régions, avec leur surface pour normaliser les comparaisons.
     columns:
@@ -344,10 +380,15 @@ models:
         description: Feu en métropole (Corse comprise), la zone interrogée chez FIRMS. Les feux d'outre-mer ne peuvent pas être vus.
         data_tests: [not_null]
       - name: est_vu
-        description: Au moins un feu probable satellite apparié.
+        description: >
+          Au moins une détection appariée : feu probable, ou détection écartée des cartes comme
+          site industriel ou source persistante (un vrai feu déclaré peut brûler près d'une
+          usine). Les détections de confiance faible ne comptent pas.
         data_tests: [not_null]
       - name: est_vu_viirs
         description: Au moins une détection VIIRS appariée (possible depuis 2012).
+      - name: nb_detections_ecartees
+        description: Détections appariées écartées des cartes (site industriel, source persistante).
       - name: delai_detection_jours
         description: Jours entre l'alerte et la première détection appariée (peut être négatif).
 

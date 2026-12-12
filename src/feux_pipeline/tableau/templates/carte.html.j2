@@ -2,90 +2,58 @@
 {% block contenu %}
 <h2>Carte des feux</h2>
 <p class="aide">
-  Chaque détection des {{ jours_carte }} derniers jours, à la précision du satellite. Le rectangle
-  est le <strong>pixel au sol</strong> : le feu est quelque part à l'intérieur, sans que l'on sache où
-  exactement. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du satellite,
-  et s'élargit vers le bord de la zone balayée (les rectangles apparaissent en zoomant).
+  Les feux probables sont regroupés en <strong>épisodes</strong> : des mailles d'environ 1 km en feu,
+  voisines (à 2 mailles près) et le même jour ou le jour suivant, de proche en proche. Par défaut,
+  la carte montre les <strong>grands feux</strong> des {{ jours_carte }} derniers jours : les épisodes
+  d'au moins {{ filtres_carte.seuil }} mailles-jours. Choisissez une année pour revoir un été passé,
+  ou un département pour zoomer.
 </p>
 <p class="aide">
-  Les feux probables sont regroupés en <strong>épisodes</strong> : des mailles d'environ 1 km en feu,
-  voisines (à 2 mailles près) et le même jour ou le jour suivant, de proche en proche. Les
-  {{ episodes | length }} plus grands épisodes de la période ont chacun leur couleur et leur nom sur la
-  carte ; les autres feux probables sont en gris clair, les détections écartées (confiance faible,
-  site industriel, source de chaleur persistante) en gris sombre, sans halo. Zoomez, puis passez en
-  photos aériennes pour voir ce qui brûle.
+  L'option « Toutes les détections » montre chaque détection des {{ jours_carte }} derniers jours à la
+  précision du satellite. Le rectangle est le <strong>pixel au sol</strong> : le feu est quelque part à
+  l'intérieur. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du
+  satellite (les rectangles apparaissent en zoomant). Les {{ episodes | length }} plus grands épisodes
+  ont leur couleur et leur nom, les autres feux probables sont en gris clair, les détections écartées
+  (confiance faible, site industriel, source de chaleur persistante) en gris sombre. Zoomez, puis
+  passez en photos aériennes pour voir ce qui brûle.
 </p>
 {% if carte %}
-<p class="fraicheur">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
+<form class="filtres" id="filtres-carte" aria-label="Choisir la période et le département">
+  <label>Afficher
+    <select id="carte-feux">
+      <option value="grands">Grands feux ({{ filtres_carte.seuil }} mailles-jours et plus)</option>
+      <option value="tous">Tous les feux probables</option>
+      <option value="detections">Toutes les détections, même écartées</option>
+    </select>
+  </label>
+  <label>Période
+    <select id="carte-periode">
+      <option value="">{{ jours_carte }} derniers jours</option>
+      {% for a in filtres_carte.annees %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Saison
+    <select id="carte-saison" disabled>
+      <option value="tout">Toute l'année</option>
+      <option value="ete">Été (juin à octobre)</option>
+      <option value="hors_ete">Hors été (novembre à mai)</option>
+    </select>
+  </label>
+  <label>Département
+    <select id="carte-departement">
+      <option value="">France entière</option>
+      {% for code, nom in filtres_carte.departements | dictsort %}<option value="{{ code }}">{{ code }} {{ nom }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
+<p class="aide cache" id="carte-aide-annee">Chaque point est une maille d'environ 1 km² vue en feu un jour donné, placée au centre de la maille. Les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés. Pour voir chaque détection à la précision du satellite, choisissez « Toutes les détections » sur les {{ jours_carte }} derniers jours.</p>
 <figure class="graphique carte-nuit">{{ carte | safe }}</figure>
-<script>
-  // Grands noms des épisodes, posés en HTML au-dessus de la carte et recalés à chaque
-  // déplacement : MapLibre n'écrit du texte qu'avec des polices hébergées ailleurs.
-  (function () {
-    var etiquettes = {{ etiquettes | tojson }};
-    var graphique = document.getElementById("carte-points");
-    if (!graphique) return;
-    var calque = document.createElement("div");
-    calque.className = "etiquettes-carte";
-    calque.setAttribute("aria-hidden", "true"); // le tableau sous la carte donne les mêmes noms
-    var divs = etiquettes.map(function (e) {
-      var d = document.createElement("div");
-      d.className = "etiquette-episode";
-      d.textContent = e.nom;
-      d.style.setProperty("--lueur", e.couleur);
-      calque.appendChild(d);
-      return d;
-    });
-    function placer() {
-      var sous = graphique._fullLayout && graphique._fullLayout.map && graphique._fullLayout.map._subplot;
-      if (!sous || !sous.map) return;
-      var carte = sous.map, cadre = carte.getContainer();
-      if (calque.parentNode !== cadre) cadre.appendChild(calque);
-      // Du plus grand au plus petit épisode : un nom qui en chevaucherait un autre déjà posé
-      // descend d'une ligne, jusqu'à trouver une place libre.
-      // Du plus grand au plus petit épisode : chaque nom essaie quatre places autour de son
-      // point (à droite puis à gauche, au-dessus puis en dessous) et prend la première libre,
-      // sans sortir du cadre. Faute de place, il descend d'une ligne à la fois.
-      var poses = [], largeur = cadre.clientWidth;
-      function libre(x, y, l, h) {
-        return !poses.some(function (r) {
-          return x < r.x + r.l && r.x < x + l && y < r.y + r.h && r.y < y + h;
-        });
-      }
-      etiquettes.forEach(function (e, i) {
-        var p = carte.project([e.lon, e.lat]);
-        var l = divs[i].offsetWidth, h = divs[i].offsetHeight;
-        var places = [
-          [p.x + 10, p.y - h - 6], [p.x - 10 - l, p.y - h - 6],
-          [p.x + 10, p.y + 6], [p.x - 10 - l, p.y + 6]
-        ].filter(function (c) { return c[0] >= 4 && c[0] + l <= largeur - 4; });
-        if (!places.length) places = [[Math.max(4, Math.min(p.x - l / 2, largeur - l - 4)), p.y - h - 6]];
-        var choix = places.find(function (c) { return libre(c[0], c[1], l, h); });
-        var x = (choix || places[0])[0], y = (choix || places[0])[1];
-        for (var essai = 0; !choix && essai < 8 && !libre(x, y, l, h); essai++) y += h + 2;
-        poses.push({ x: x, y: y, l: l, h: h });
-        divs[i].style.transform = "translate(" + x + "px," + y + "px)";
-      });
-      if (!carte._etiquettesBranchees) {
-        carte.on("move", placer);
-        carte.on("resize", placer);
-        carte._etiquettesBranchees = true;
-      }
-    }
-    // Sur un écran étroit, la légende passe sous la carte au lieu de la recouvrir.
-    if (window.matchMedia("(max-width: 600px)").matches) {
-      Plotly.relayout(graphique, {
-        "legend.orientation": "h", "legend.x": 0, "legend.xanchor": "left",
-        "legend.y": 0, "legend.yanchor": "top", "margin.b": 110, "height": 620
-      });
-    }
-    graphique.on("plotly_afterplot", placer);
-    window.addEventListener("load", placer);
-  })();
-</script>
-{% if episodes %}
+<script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
+<script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
+<section id="section-episodes"{% if not episodes %} class="cache"{% endif %}>
 <h3>Les plus grands épisodes de la période</h3>
-<table>
+<table id="table-episodes">
   <caption class="visuellement-cache">Plus grands épisodes de feu, du plus grand au plus petit</caption>
   <thead><tr><th>Épisode</th><th>Du</th><th>Au</th><th class="nombre">Mailles-jours</th><th class="nombre">Mailles distinctes</th><th class="nombre">Détections</th></tr></thead>
   <tbody>
@@ -101,7 +69,7 @@
   {% endfor %}
   </tbody>
 </table>
-{% endif %}
+</section>
 <p class="aide"><small>
   Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0), le plan IGN passé en niveaux de
   gris et inversé pour la lecture de nuit. Ils sont chargés par votre
@@ -112,3 +80,4 @@
 <p>Aucune détection publiée pour l'instant.</p>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if carte %}<script src="carte.js"></script>{% endif %}{% endblock %}

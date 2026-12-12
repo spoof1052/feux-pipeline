@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from feux_pipeline.tableau import build, carto, graphiques, pages
+from feux_pipeline.tableau import build, carto, exploration, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
 
@@ -132,7 +132,7 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         "agg_episodes",
         """
         select * from (values
-            ('2026-12-01_4350_540', date '2026-12-01', date '2026-12-01', 1, 1, 1, 2, 5.5,
+            ('2026-12-01_4350_540', date '2026-12-01', date '2026-12-01', 1, 1, 6, 2, 5.5,
              43.50005, 5.40005, '13', 'Bouches-du-Rhône', '93',
              'Bouches-du-Rhône, décembre 2026', 1),
             ('2026-12-03_4340_620', date '2026-12-03', date '2026-12-03', 1, 1, 1, 1, 12.0,
@@ -140,6 +140,17 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         ) as t(episode_id, date_debut, date_fin, nb_jours, nb_mailles, nb_mailles_jours,
                nb_detections, frp_total_mw, latitude, longitude, code_departement,
                nom_departement, code_region, libelle, rang)
+        """,
+    )
+    table(
+        "dim_communes",
+        """
+        select * from (values
+            ('13001', 'Aix-en-Provence', '13', 'Bouches-du-Rhône', 43.53, 5.44),
+            ('83001', 'Saint-Étienne-du-Var', '83', 'Var', 43.41, 6.21),
+            ('83002', 'Le Luc', '83', 'Var', 43.39, 6.31)
+        ) as t(code_commune, nom_commune, code_departement, nom_departement, latitude,
+               longitude)
         """,
     )
     # Observabilité : la veille publiée, avant-hier bloquée, et l'exécution courante, encore
@@ -180,6 +191,7 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         """
         select
             '2025-83-' || i as incendie_id, 2025 as annee, i as numero, '83' as code_departement,
+            case when i <= 10 then '83001' else '83002' end as code_insee,
             'Commune ' || i as nom_commune, date '2025-07-01' + cast(i as integer) as date_alerte,
             case when i <= 30 then 0.5 else 150.0 end as surface_ha,
             i <> 56 as commune_trouvee,
@@ -231,6 +243,7 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "agg_episodes": 2,
             "fct_incendies_declares": 56,
             "agg_bdiff_detection": 2,
+            "dim_communes": 3,
             "obs_executions": 3,
             "obs_capteurs_jour": 5,
             "obs_controles": 2,
@@ -606,6 +619,64 @@ def test_sante_du_pipeline(publication: Path):
     assert "VIIRS_SNPP_NRT" not in ctx["capteurs"]
 
 
+def test_donnees_des_filtres_grands_feux_et_tous(publication: Path):
+    pub = ouvrir(publication)
+    f = exploration.donnees_filtres(pub)
+    pub.fermer()
+    assert f["seuil"] == exploration.SEUIL_GRAND_FEU
+    lignes = dict(zip(f["dep"], zip(f["m"], f["g"], f["ete"], strict=True), strict=True))
+    # l'épisode des Bouches-du-Rhône compte 6 mailles-jours : un grand feu ; celui du Var, 1
+    assert lignes == {"13": (1, 1, 0), "83": (1, 0, 0)}
+    assert f["annees"] == [2026]
+    assert f["departements"]["83"]["region"] == "Provence-Alpes-Côte d'Azur"
+
+
+def test_fichiers_de_l_exploration(publication: Path, tmp_path: Path):
+    pub = ouvrir(publication)
+    tailles = exploration.ecrire(pub, tmp_path / "explorer")
+    pub.fermer()
+    dossier = tmp_path / "explorer"
+    # une tuile de 1° par case contenant des mailles en feu
+    assert json.loads((dossier / "mailles" / "index.json").read_text()) == ["43_5", "43_6"]
+    tuile = json.loads((dossier / "mailles" / "43_5.json").read_text())
+    assert tuile["e"] == [6] and tuile["j"] == [(date(2026, 12, 1) - date(2000, 1, 1)).days]
+    communes = json.loads((dossier / "communes.json").read_text())
+    assert communes["nom"][0] == "Aix-en-Provence" and len(communes["code"]) == 3
+    bdiff_var = json.loads((dossier / "bdiff" / "83.json").read_text())
+    assert len(bdiff_var["commune"]) == 56 and set(bdiff_var["commune"]) == {"83001", "83002"}
+    episodes = json.loads((dossier / "episodes.json").read_text())
+    assert [e["nom"] for e in episodes["2026-tout"]] == ["Bouches-du-Rhône", "Var"]
+    assert episodes["2026-hors_ete"] == episodes["2026-tout"] and "2026-ete" not in episodes
+    assert all(t > 0 for t in tailles.values())
+
+
+def test_nom_de_tuile():
+    assert exploration.nom_tuile(44.5, -0.9) == "44_-1"
+    assert exploration.nom_tuile(43.0, 5.99) == "43_5"
+
+
+def test_emprises_des_departements():
+    geo = {"features": [{"id": "13", "geometry": carre(5, 43)}]}
+    assert exploration.emprises_departements(geo) == {"13": [5, 43, 6, 44]}
+
+
+def test_page_de_recherche(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.recherche(pub)
+    pub.fermer()
+    assert ctx["nb_communes"] == 3
+    assert ctx["parametres"]["seuil"] == exploration.SEUIL_GRAND_FEU
+    assert "carte-recherche" in ctx["carte"] and "recherche-annees" in ctx["barres"]
+
+
+def test_page_de_recherche_sans_index(publication: Path, tmp_path: Path):
+    _remplacer(publication, "dim_communes", "delete from t")
+    sortie = tmp_path / "site"
+    build.generer(publication, sortie)
+    html = (sortie / "recherche.html").read_text(encoding="utf-8")
+    assert "Pas encore disponible" in html and "recherche.js" not in html
+
+
 def test_empreinte_du_pixel():
     rect = graphiques.empreinte(45.0, 2.0, 1.0, 0.5)
     assert rect[0] == rect[-1]
@@ -629,6 +700,13 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
         "saison.html",
         "sante.html",
         "methode.html",
+        "recherche.html",
+        "filtres.js",
+        "carte.js",
+        "recherche.js",
+        "donnees/explorer/communes.json",
+        "donnees/explorer/mailles/index.json",
+        "donnees/explorer/episodes.json",
         "style.css",
         "plotly.min.js",
         "world_110m.json",

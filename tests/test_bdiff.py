@@ -109,6 +109,28 @@ def test_parse_communes_ne_garde_que_les_communes_citees():
     assert [(code, nom, dep) for code, nom, dep, _ in lignes] == [("56179", "Pont-Scorff", "56")]
 
 
+def test_centres_de_toutes_les_communes_de_metropole():
+    data = {
+        "type": "FeatureCollection",
+        "features": [
+            commune("56179", "Pont-Scorff", "56", rectangle(-3.5, 47.8, -3.3, 47.9)),
+            # outre-mer : hors de la zone interrogée, pas dans l'index
+            commune("97411", "Saint-Denis", "974", rectangle(55.4, -20.9, 55.5, -20.8)),
+        ],
+    }
+    [(code, nom, dep, lon, lat)] = bdiff.centres_communes(data)
+    assert (code, nom, dep) == ("56179", "Pont-Scorff", "56")
+    assert lon == pytest.approx(-3.4) and lat == pytest.approx(47.85)
+
+
+def test_centre_d_une_commune_en_plusieurs_morceaux():
+    # Une grande partie continentale et une petite île : le centre reste sur le continent.
+    continent = rectangle(0.0, 0.0, 1.0, 1.0)["coordinates"]
+    ile = rectangle(5.0, 5.0, 5.1, 5.1)["coordinates"]
+    lon, lat = bdiff.centre_geometrie({"type": "MultiPolygon", "coordinates": [ile, continent]})
+    assert (lon, lat) == (pytest.approx(0.5), pytest.approx(0.5))
+
+
 def test_parse_communes_rejette_un_fichier_invalide():
     with pytest.raises(ReferentielError):
         parse_communes("pas du json", {"1"})
@@ -136,7 +158,12 @@ def _communes(*codes: str) -> str:
 def test_run_charge_les_feux_et_leurs_communes(settings, tmp_path):
     s = _settings(settings, tmp_path)
     route = respx.get(URL).mock(return_value=httpx.Response(200, text=_communes("56179", "83126")))
-    assert bdiff.run(s) == {"incendies": 2, "communes_citees": 2, "communes_trouvees": 2}
+    assert bdiff.run(s) == {
+        "incendies": 2,
+        "communes_citees": 2,
+        "communes_trouvees": 2,
+        "communes_index": 2,
+    }
     # Second lancement : les communes sont déjà là, pas de nouveau téléchargement.
     bdiff.run(s)
     assert route.call_count == 1
