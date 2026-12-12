@@ -42,6 +42,10 @@ Les 4 feux gagnés : Urrugne et Ascain (20 février 2021, 450 et 350 ha), Saint-
 
 Le feu de Landiras (août 2022) reste manqué. EFFIS a bien tracé sa surface (7 566 ha, du 9 au 11 août), mais à Belin-Béliet, à plus de 2 km de la commune de Landiras. La BDIFF date l'alerte au 12 août, quand le feu brûlait déjà loin de son point de départ.
 
+### Confirmé en production
+
+Après le premier run avec EFFIS (12 décembre 2026, 6 820 contours chargés), la base de production donne exactement les chiffres simulés : 244 feux de 100 ha et plus vus sur 282 (dont 4 par EFFIS seul), 167 sur 181 depuis 2016. Sur tous les feux localisés, 989 sont touchés par un contour EFFIS, et 27 ne sont vus que grâce à lui.
+
 ## 4. Correction des taux de hasard de l'étape 11
 
 En refaisant le calcul pour EFFIS, j'ai trouvé une erreur dans le taux de hasard de l'étape 11. Pour chaque feu, je décalais les dates d'un an en avant et d'un an en arrière, puis je comptais le feu une fois s'il était « vu » dans l'un des deux cas, avant de diviser par deux. Un feu vu par hasard dans les deux cas ne comptait qu'une fois au lieu de deux : le taux était sous-estimé.
