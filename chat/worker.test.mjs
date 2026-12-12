@@ -127,7 +127,8 @@ test("Workers AI : répond, avec le modèle, les consignes et la limite de jeton
   assert.equal(recu.modele, "@cf/modele-test");
   assert.equal(recu.entree.messages[0].role, "system");
   assert.ok(recu.entree.messages[0].content.endsWith("| Région | Mailles-jours |"));
-  assert.equal(recu.entree.max_completion_tokens, 700);
+  assert.equal(recu.entree.max_completion_tokens, 1500);
+  assert.deepEqual(recu.entree.chat_template_kwargs, { enable_thinking: false });
   // Aucun appel HTTP au fournisseur : seul le contexte est lu.
   assert.ok(appels.every((a) => a.url.endsWith("contexte-ia.md")));
 });

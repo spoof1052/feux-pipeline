@@ -12,7 +12,8 @@ const MAX_CORPS = 16 * 1024; // octets
 const MAX_MESSAGES = 8; // historique gardé (questions et réponses)
 const MAX_QUESTION = 1000; // caractères
 const MAX_REPONSE_HISTORIQUE = 4000;
-const MAX_JETONS_REPONSE = 700;
+// Large, car un modèle qui « réfléchit » compte sa réflexion dans ce budget.
+const MAX_JETONS_REPONSE = 1500;
 const DUREE_CACHE_CONTEXTE = 3600; // secondes
 
 export const CONSIGNES = `Tu es l'assistant du site « Feux détectés par satellite en France », un tableau de bord ouvert sur les feux vus par satellite (NASA FIRMS) et les feux de forêt déclarés (BDIFF).
@@ -82,8 +83,14 @@ async function viaWorkersAi(env, conversation) {
       messages: conversation,
       max_completion_tokens: MAX_JETONS_REPONSE,
       temperature: 0.2,
+      // Pas de réflexion préalable : elle épuisait le budget de jetons avant la réponse.
+      chat_template_kwargs: { enable_thinking: false },
     });
-    return { texte: texteDe(resultat) };
+    const texte = texteDe(resultat);
+    if (typeof texte !== "string" || texte.trim() === "") {
+      console.error(`workers-ai réponse vide : ${JSON.stringify(resultat).slice(0, 1500)}`);
+    }
+    return { texte };
   } catch (e) {
     // Les détails restent dans les journaux du Worker (npx wrangler tail).
     console.error(`workers-ai : ${String(e?.message ?? e).slice(0, 500)}`);
