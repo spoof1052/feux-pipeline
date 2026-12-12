@@ -108,3 +108,20 @@ caption { caption-side: top; text-align: left; color: var(--texte-secondaire); f
 .filtres select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 @media (max-width: 600px) { .filtres select { flex: 1 1 auto; width: 0; } }
 #lien-recherche { word-break: break-all; }
+
+/* Chat sur les données (affiché seulement si SITE_CHAT_URL est configurée) */
+.chat-bouton { position: fixed; right: 1rem; bottom: 1rem; z-index: 1001; padding: 0.7rem 1.1rem; border: 0; border-radius: 999px; background: var(--orange); color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); }
+.chat-bouton:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chat { position: fixed; right: 1rem; bottom: 4.5rem; z-index: 1000; width: min(26rem, calc(100vw - 2rem)); max-height: min(34rem, calc(100vh - 6rem)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--bordure); border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.chat[hidden] { display: none; }
+.chat-fil { flex: 1; overflow-y: auto; padding: 0.75rem; }
+.chat-bulle { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-question { margin-left: 2rem; background: #2a1410; }
+.chat-reponse { margin-right: 2rem; background: var(--fond); }
+.chat-attente { color: var(--texte-secondaire); }
+.chat-erreur { margin-right: 2rem; color: var(--accent); border: 1px solid var(--accent); }
+.chat-formulaire { display: flex; gap: 0.5rem; padding: 0.75rem; border-top: 1px solid var(--bordure); }
+.chat-formulaire textarea { flex: 1; resize: none; font: inherit; color: var(--texte); background: var(--fond); border: 1px solid var(--bordure); border-radius: 6px; padding: 0.4rem 0.5rem; }
+.chat-formulaire button { font: inherit; font-weight: 600; color: #fff; background: var(--orange); border: 0; border-radius: 6px; padding: 0 0.9rem; cursor: pointer; }
+.chat-formulaire button:disabled { opacity: 0.5; cursor: wait; }
+.chat-note { margin: 0; padding: 0 0.75rem 0.6rem; font-size: 0.75rem; color: var(--texte-secondaire); }

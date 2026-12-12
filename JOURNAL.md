@@ -714,3 +714,9 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Limites.**
 - Météo observée (réanalyse), pas prévue : pour prédire demain, il faudra les prévisions d'Open-Meteo.
 - La définition d'un grand feu dépend des capteurs FIRMS (VIIRS depuis 2012 voit plus de mailles) : dérive possible entre les premières et les dernières années.
+
+## Étape 18 : un chat sur les données, gratuit (2026-12-12)
+
+**Choix du fournisseur : Mistral, offre gratuite.** Gemini gratuit interdit de servir des utilisateurs européens ; Groq gratuit plafonne à 200 000 jetons par jour, une soixantaine de questions avec le résumé. Mistral : 1 milliard de jetons par mois, hébergé en Europe, mais requêtes utilisables pour l'entraînement (d'où l'avertissement sous le chat).
+
+**Architecture.** Un Cloudflare Worker garde la clé, limite le débit (4/min par IP, 30/min au total) et ajoute un résumé des données (`donnees/contexte-ia.md`, régénéré chaque jour avec le site). Le chat n'apparaît que si la variable `SITE_CHAT_URL` est définie. Détails : [docs/etape-18-chat.md](docs/etape-18-chat.md).

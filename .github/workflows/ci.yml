@@ -28,6 +28,8 @@ jobs:
           uv run ruff format --check .
       - name: Types (mypy)
         run: uv run mypy
+      - name: Tests du proxy du chat (node, sans dépendance)
+        run: node --test chat/worker.test.mjs
       - name: Tests (pytest, dont dbt build de bout en bout)
         env:
           # En CI, le test dbt ne doit jamais être ignoré faute d'extension spatiale.

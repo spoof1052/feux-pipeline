@@ -67,5 +67,20 @@
     }
   </script>
   {% block scripts %}{% endblock %}
+  {% if chat_url %}
+  <section id="chat" class="chat" data-url="{{ chat_url }}" aria-label="Questions sur les données" hidden>
+    <div id="chat-fil" class="chat-fil" aria-live="polite">
+      <p class="chat-bulle chat-reponse">Posez une question sur les feux en France : régions, départements, grands épisodes, saisons, feux déclarés…</p>
+    </div>
+    <form id="chat-formulaire" class="chat-formulaire">
+      <label for="chat-champ" class="visuellement-cache">Votre question</label>
+      <textarea id="chat-champ" rows="2" maxlength="1000" placeholder="Quel département a le plus brûlé en 2022 ?" required></textarea>
+      <button type="submit">Envoyer</button>
+    </form>
+    <p class="chat-note">Réponses générées par un service d'IA tiers à partir des données publiées : elles peuvent être fausses, vérifiez sur les pages du site. N'écrivez pas d'informations personnelles.</p>
+  </section>
+  <button id="chat-bouton" class="chat-bouton" type="button" aria-expanded="false" aria-controls="chat">Poser une question</button>
+  <script src="chat.js"></script>
+  {% endif %}
 </body>
 </html>

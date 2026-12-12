@@ -1,0 +1,30 @@
+# Proxy du chat (Cloudflare Workers, offre gratuite). Déploiement : voir docs/etape-17-chat.md.
+name = "feux-chat"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ORIGINE_AUTORISEE = "https://spoof1052.github.io"
+URL_CONTEXTE = "https://spoof1052.github.io/feux-pipeline/donnees/contexte-ia.md"
+# Toute API compatible « chat completions » d'OpenAI convient (Mistral, Groq...).
+API_URL = "https://api.mistral.ai/v1/chat/completions"
+MODELE = "mistral-small-latest"
+# La clé n'est pas ici : `npx wrangler secret put CLE_API`.
+
+# 4 questions par minute et par visiteur.
+[[ratelimits]]
+name = "LIMITE_IP"
+namespace_id = "17001"
+
+  [ratelimits.simple]
+  limit = 4
+  period = 60
+
+# 30 questions par minute pour tout le site (sous la limite d'une requête par seconde de Mistral).
+[[ratelimits]]
+name = "LIMITE_GLOBALE"
+namespace_id = "17002"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
