@@ -72,6 +72,8 @@ La page « Saison » gagne une section « Les grands feux démarrent quand il n'
 
 Après la fusion, relancer « Pipeline quotidien ». Chaque run charge environ 11 départements d'historique. Pour finir plus vite, le relancer une fois par heure : le rattrapage complet demande environ 9 runs.
 
+Mise à jour : « Pipeline quotidien » tourne aussi deux fois par nuit (01:31 et 03:07 à Paris en hiver, juste après la remise à zéro du quota journalier). Ces deux exécutions ne font rien dès que `feux-meteo --reste` compte zéro département à rattraper : plus besoin de relancer à la main.
+
 ## 7. Limites
 
 - **Un seul point par département**, son centre. C'est grossier pour un grand département de montagne (Pyrénées-Atlantiques, Corse), où la météo de la vallée et celle des crêtes diffèrent.
