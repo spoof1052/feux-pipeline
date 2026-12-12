@@ -538,8 +538,8 @@ unit_tests:
       - input: ref('agg_episodes')
         rows:
           - {code_departement: '33', date_debut: '2026-07-04', nb_mailles_jours: 12}
-          # Trop petit pour un grand feu.
-          - {code_departement: '33', date_debut: '2026-07-09', nb_mailles_jours: 4}
+          # Une seule maille-jour : jamais un grand feu, quel que soit le seuil choisi.
+          - {code_departement: '33', date_debut: '2026-07-09', nb_mailles_jours: 1}
     expect:
       rows:
         - {jour: '2026-07-01', pluie_7j_mm: 5.0, bilan_hydrique_30j_mm: 1.0, jours_sans_pluie: 0, nb_mailles_jours: 0, est_depart_grand_feu: false}
