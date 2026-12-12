@@ -56,6 +56,10 @@ DEFAULT_EFFIS_URL = (
 )
 
 
+# Météo quotidienne historique (Open-Meteo, réanalyse ERA5, CC BY 4.0).
+DEFAULT_METEO_URL = "https://archive-api.open-meteo.com/v1/archive"
+
+
 class ConfigError(ValueError):
     """Configuration absente ou invalide."""
 
@@ -96,6 +100,7 @@ class Settings:
     ref_communes_url: str = DEFAULT_REF_COMMUNES_URL
     bdiff_dir: Path = Path("data/bdiff")
     effis_url: str = DEFAULT_EFFIS_URL
+    meteo_url: str = DEFAULT_METEO_URL
 
     @property
     def bbox_str(self) -> str:
@@ -156,4 +161,5 @@ def load_settings(*, require_key: bool = True) -> Settings:
         ref_communes_url=os.environ.get("REF_COMMUNES_URL", "").strip() or DEFAULT_REF_COMMUNES_URL,
         bdiff_dir=Path(os.environ.get("BDIFF_DIR", "data/bdiff")),
         effis_url=os.environ.get("EFFIS_URL", "").strip() or DEFAULT_EFFIS_URL,
+        meteo_url=os.environ.get("METEO_URL", "").strip() or DEFAULT_METEO_URL,
     )

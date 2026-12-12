@@ -257,6 +257,46 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+  - name: meteo
+    description: >
+      Météo quotidienne au centre de chaque département de métropole, réanalyse ERA5 servie
+      par Open-Meteo (CC BY 4.0), chargée par `feux-meteo`.
+    schema: raw
+    tables:
+      - name: meteo_jour
+        config:
+          meta:
+            dagster:
+              asset_key: ["meteo_departements"]
+        description: "Un département-jour par ligne. Clé : (code_departement, jour)."
+        data_tests:
+          - combinaison_unique:
+              arguments:
+                columns: [code_departement, jour]
+        columns:
+          - name: code_departement
+            description: Code Insee du département.
+          - name: jour
+            description: Jour (UTC).
+          - name: latitude
+            description: Latitude du point demandé (centre du département).
+          - name: longitude
+            description: Longitude du point demandé.
+          - name: temperature_max_c
+            description: Température maximale à 2 m (°C).
+          - name: precipitation_mm
+            description: Cumul de précipitations du jour (mm).
+          - name: vent_max_kmh
+            description: Vent maximal à 10 m (km/h).
+          - name: humidite_min_pct
+            description: Humidité relative minimale à 2 m (%).
+          - name: evapotranspiration_mm
+            description: Évapotranspiration de référence FAO (mm).
+          - name: deficit_vapeur_max_kpa
+            description: Déficit de pression de vapeur maximal (kPa) - plus il est haut, plus l'air assèche la végétation.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: meta
     description: >
       Historique des exécutions, écrit par le code Python : ingestion (`feux-ingest`), étapes

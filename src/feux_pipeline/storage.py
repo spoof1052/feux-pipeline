@@ -120,6 +120,24 @@ create table if not exists raw.effis_surfaces_brulees (
     loaded_at timestamp
 );
 
+-- Météo quotidienne au centre de chaque département de métropole (Open-Meteo, réanalyse
+-- ERA5). Jour en UTC. Une ligne rechargée remplace l'ancienne (les derniers jours sont
+-- provisoires et redemandés à chaque exécution).
+create table if not exists raw.meteo_jour (
+    code_departement varchar not null,
+    jour date not null,
+    latitude double not null,
+    longitude double not null,
+    temperature_max_c double,
+    precipitation_mm double,
+    vent_max_kmh double,
+    humidite_min_pct double,
+    evapotranspiration_mm double,
+    deficit_vapeur_max_kpa double,
+    loaded_at timestamp,
+    primary key (code_departement, jour)
+);
+
 -- Codes demandés au dernier téléchargement des contours (trouvés ou non).
 create table if not exists raw.ref_communes_demandees (code varchar primary key);
 

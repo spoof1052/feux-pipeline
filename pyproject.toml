@@ -28,6 +28,7 @@ feux-rapport = "feux_pipeline.observabilite:main"
 feux-historique = "feux_pipeline.historique:main"
 feux-bdiff = "feux_pipeline.bdiff:main"
 feux-effis = "feux_pipeline.effis:main"
+feux-meteo = "feux_pipeline.meteo:main"
 
 [dependency-groups]
 dev = [

@@ -413,6 +413,38 @@ models:
         description: Identifiant « année-classe ».
         data_tests: [unique, not_null]
 
+  - name: fct_meteo_departement_jour
+    description: >
+      Chaque département de métropole, chaque jour : sa météo (Open-Meteo, ERA5), des cumuls
+      glissants de sécheresse, ses mailles-jours en feu et le départ éventuel d'un grand feu.
+    columns:
+      - name: departement_jour_id
+        description: Identifiant « département-jour ».
+        data_tests: [unique, not_null]
+      - name: pluie_30j_mm
+        description: Pluie des 30 derniers jours (jour compris).
+      - name: bilan_hydrique_30j_mm
+        description: Pluie moins évapotranspiration sur 30 jours. Très négatif, la végétation s'assèche.
+      - name: jours_sans_pluie
+        description: Jours depuis la dernière pluie d'au moins `pluie_min_mm` (0 s'il a plu ce jour-là).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 0
+                max_value: 400
+      - name: est_depart_grand_feu
+        description: Un grand feu (épisode d'au moins `grand_feu_min_mailles_jours` mailles-jours) commence ce jour-là dans ce département.
+        data_tests: [not_null]
+
+  - name: agg_meteo_grands_feux
+    description: >
+      Départs de grands feux pour 1 000 départements-jours, selon le nombre de jours sans pluie,
+      en saison estivale et hors saison.
+    columns:
+      - name: classe_id
+        description: Identifiant « saison-classe ».
+        data_tests: [unique, not_null]
+
 unit_tests:
   - name: test_debut_et_fin_de_saison
     description: >
@@ -481,3 +513,37 @@ unit_tests:
         - {maille_jour_id: 2026-07-07_4300_300, episode_id: 2026-07-07_4300_300, nb_detections: 1}
         - {maille_jour_id: 2026-07-01_4303_300, episode_id: 2026-07-01_4303_300, nb_detections: 1}
 
+
+  - name: test_cumuls_meteo_et_depart_de_grand_feu
+    description: >
+      Les cumuls glissants suivent le calendrier (un jour manquant ne décale rien), les jours
+      sans pluie repartent de zéro à chaque pluie d'au moins 1 mm, et seul le premier jour
+      d'un épisode d'au moins 5 mailles-jours compte comme départ de grand feu.
+    model: fct_meteo_departement_jour
+    given:
+      - input: ref('stg_meteo__jour')
+        rows:
+          - {code_departement: '33', jour: '2026-07-01', precipitation_mm: 5.0, evapotranspiration_mm: 4.0}
+          - {code_departement: '33', jour: '2026-07-02', precipitation_mm: 0.5, evapotranspiration_mm: 5.0}
+          # Le 3 juillet manque.
+          - {code_departement: '33', jour: '2026-07-04', precipitation_mm: 0.0, evapotranspiration_mm: 6.0}
+          - {code_departement: '33', jour: '2026-07-09', precipitation_mm: 2.0, evapotranspiration_mm: 3.0}
+      - input: ref('dim_departements')
+        rows:
+          - {code_departement: '33', code_region: '75'}
+      - input: ref('fct_mailles_jours')
+        rows:
+          - {code_departement: '33', date_acquisition: '2026-07-04', maille_id: a}
+          - {code_departement: '33', date_acquisition: '2026-07-04', maille_id: b}
+      - input: ref('agg_episodes')
+        rows:
+          - {code_departement: '33', date_debut: '2026-07-04', nb_mailles_jours: 12}
+          # Une seule maille-jour : jamais un grand feu, quel que soit le seuil choisi.
+          - {code_departement: '33', date_debut: '2026-07-09', nb_mailles_jours: 1}
+    expect:
+      rows:
+        - {jour: '2026-07-01', pluie_7j_mm: 5.0, bilan_hydrique_30j_mm: 1.0, jours_sans_pluie: 0, nb_mailles_jours: 0, est_depart_grand_feu: false}
+        - {jour: '2026-07-02', pluie_7j_mm: 5.5, bilan_hydrique_30j_mm: -3.5, jours_sans_pluie: 1, nb_mailles_jours: 0, est_depart_grand_feu: false}
+        - {jour: '2026-07-04', pluie_7j_mm: 5.5, bilan_hydrique_30j_mm: -9.5, jours_sans_pluie: 3, nb_mailles_jours: 2, est_depart_grand_feu: true}
+        # Le 1er juillet est sorti de la fenêtre de 7 jours (3 au 9 juillet).
+        - {jour: '2026-07-09', pluie_7j_mm: 2.0, bilan_hydrique_30j_mm: -10.5, jours_sans_pluie: 0, nb_mailles_jours: 0, est_depart_grand_feu: false}

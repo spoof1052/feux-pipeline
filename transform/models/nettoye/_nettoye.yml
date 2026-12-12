@@ -299,6 +299,29 @@ models:
         description: Date de fin, ramenée à la date de début si EFFIS en donne une plus ancienne.
         data_tests: [not_null]
 
+  - name: stg_meteo__jour
+    description: Météo quotidienne au centre de chaque département de métropole (Open-Meteo, ERA5).
+    columns:
+      - name: code_departement
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ref__departements')
+                field: code_departement
+      - name: temperature_max_c
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: -40
+                max_value: 50
+      - name: precipitation_mm
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 0
+                max_value: 1000
+
 unit_tests:
   - name: test_harmonisation_modis_viirs
     description: >

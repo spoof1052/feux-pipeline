@@ -47,6 +47,7 @@ from feux_pipeline import (
     effis,
     industriels,
     ingest,
+    meteo,
     observabilite,
     publish,
     reference,
@@ -226,6 +227,28 @@ def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:
     return MaterializeResult(metadata=dict(suivi.details))
 
 
+@asset(
+    group_name="ingestion",
+    deps=["referentiel_departements"],
+    description=(
+        "Météo quotidienne au centre de chaque département (Open-Meteo, ERA5) : mise à jour "
+        "des derniers jours, puis rattrapage de l'historique dans la limite du quota gratuit "
+        "(raw.meteo_jour). Non bloquant."
+    ),
+)
+def meteo_departements(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "meteo") as suivi:
+        try:
+            suivi.details = dict(meteo.run(settings))
+        except (meteo.MeteoError, OSError) as exc:
+            # Sans météo, seule l'analyse météo reste sur les données déjà chargées.
+            context.log.warning("Météo non chargée : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    return MaterializeResult(metadata=dict(suivi.details))
+
+
 # --- Transformation et qualité (dbt) ------------------------------------------------------
 
 
@@ -323,6 +346,7 @@ defs = Definitions(
         referentiel_industriels,
         feux_declares_bdiff,
         surfaces_brulees_effis,
+        meteo_departements,
         modeles_dbt,
         publication,
     ],

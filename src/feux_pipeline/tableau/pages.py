@@ -291,6 +291,48 @@ def _mois_entre(debut: date, fin: date) -> list[date]:
     return mois
 
 
+def secheresse(pub: Publication) -> dict[str, Any] | None:
+    """Départs de grands feux selon le nombre de jours sans pluie (météo Open-Meteo)."""
+    lignes = pub.lignes(
+        """
+        select est_saison, ordre_classe, classe_jours_sans_pluie, nb_departements_jours,
+            nb_departs_grands_feux, departs_pour_1000_jours
+        from agg_meteo_grands_feux
+        order by est_saison desc, ordre_classe
+        """
+    )
+    if not lignes:
+        return None
+    for ligne in lignes:
+        ligne["departs_pour_1000_jours"] = float(ligne["departs_pour_1000_jours"])
+    saison_ = [ligne for ligne in lignes if ligne["est_saison"]]
+    pluie = next((ligne for ligne in saison_ if ligne["ordre_classe"] == 1), None)
+    sec = max(saison_, key=lambda ligne: ligne["ordre_classe"], default=None)
+    rapport = (
+        round(sec["departs_pour_1000_jours"] / pluie["departs_pour_1000_jours"])
+        if pluie and sec and pluie["departs_pour_1000_jours"]
+        else None
+    )
+    return {
+        "lignes": lignes,
+        "nb_departements_jours": sum(ligne["nb_departements_jours"] for ligne in lignes),
+        "nb_departs": sum(ligne["nb_departs_grands_feux"] for ligne in lignes),
+        "rapport": rapport,
+        "classe_seche": sec["classe_jours_sans_pluie"] if sec else None,
+        "barres": graphiques.html(
+            graphiques.barres_horizontales(
+                [ligne["classe_jours_sans_pluie"] for ligne in saison_],
+                [ligne["departs_pour_1000_jours"] for ligne in saison_],
+                "Départs de grands feux pour 1 000 jours (juin à octobre)",
+                ",.1f",
+            ),
+            "secheresse-grands-feux",
+        )
+        if saison_
+        else None,
+    }
+
+
 def saison(pub: Publication) -> dict[str, Any]:
     """Question 2 : la saison des feux commence-t-elle plus tôt ?
 
@@ -410,6 +452,7 @@ def saison(pub: Publication) -> dict[str, Any]:
                 figures.append({"region": region, "html": graphiques.html(fig, f"saison-{code}")})
     return {
         "periode": periode(pub),
+        "secheresse": secheresse(pub),
         "chaleur": chaleur,
         "mois_couverts": mois_couverts,
         "mois_chronologie": MOIS_CHRONOLOGIE,
