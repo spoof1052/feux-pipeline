@@ -1,4 +1,4 @@
-# Proxy du chat (Cloudflare Workers, offre gratuite). Déploiement : voir docs/etape-17-chat.md.
+# Proxy du chat (Cloudflare Workers, offre gratuite). Déploiement : voir docs/etape-18-chat.md.
 name = "feux-chat"
 main = "worker.js"
 compatibility_date = "2026-12-01"
