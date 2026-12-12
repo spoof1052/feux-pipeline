@@ -20,6 +20,7 @@ import pytest
 
 from feux_pipeline import (
     bdiff,
+    donnees_ouvertes,
     effis,
     industriels,
     meteo,
@@ -471,6 +472,18 @@ def test_publication_when_quality_is_green(pub_settings):
     assert "fail" not in m["controles"]["build"] and "error" not in m["controles"]["build"]
     parquet = (pub_settings.publication_dir / "fct_detections.parquet").as_posix()
     assert query(pub_settings.duckdb_path, f"select count(*) from '{parquet}'") == [(9,)]
+    # Chiffres clés mesurés sur les vrais modèles (les colonnes des indicateurs existent).
+    assert m["chiffres_cles"]["lignes.fct_detections"] == 9
+    assert "part_incendies_declares_vus" in m["chiffres_cles"]
+
+    # Données ouvertes : GeoParquet sur les vraies colonnes, et documentation dbt statique.
+    site = pub_settings.publication_dir.parent / "site"
+    catalogue = donnees_ouvertes.construire(pub_settings.publication_dir, site)
+    assert {c["table"]: c["lignes"] for c in catalogue}["fct_detections"] == 9
+    assert all("geometry" in c["colonnes"] for c in catalogue)
+    doc = (site / "dbt" / "index.html").read_text(encoding="utf-8")
+    assert "fct_mailles_jours" in doc and "agg_episodes" in doc
+    assert "../dbt/index.html" in (site / "donnees" / "index.html").read_text(encoding="utf-8")
 
 
 def test_out_of_bounds_value_blocks_publication(pub_settings):
@@ -576,6 +589,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
         "meteo": "succes",
         "build": "succes",
         "fraicheur": "succes",
+        "non_regression": "succes",
         "publication": "succes",
     }
     assert manifest(pub_settings)["run_id"] == result.run_id

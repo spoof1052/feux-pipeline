@@ -676,3 +676,15 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Problème : la base de la release n'a pas encore l'occupation du sol.**
 - La dernière exécution précède la fusion de l'étape 14 : ni `raw.clc_mailles` ni `type_feu`.
 - Pour mesurer, j'ai recalculé Corine sur une copie de la base. Le code se replie sur le seuil de 5 mailles-jours tant que `type_feu` manque.
+
+## Étape 16 : données ouvertes, documentation dbt et non-régression (2026-12-12)
+
+**Décision : GeoParquet sans l'extension spatiale.**
+- DuckDB 2.0 a un type `GEOMETRY` dans son cœur : il écrit le WKB et les métadonnées `geo`. Cinq couches (détections, mailles-jours, épisodes, feux déclarés au centre de leur commune, contours des départements), fabriquées depuis la publication, donc derrière la porte de qualité.
+
+**Décision : documentation dbt statique sur le site.**
+- `dbt docs generate --static` donne un seul fichier avec la lignée. Son échec n'empêche pas la mise en ligne.
+
+**Décision : non-régression des chiffres clés avant l'export.**
+- Les tests dbt ne voient pas une table cohérente mais amputée. Baisse de plus de 1 % d'un stock : publication bloquée ; hausse de plus de 25 % ou écart de plus d'un point sur une part : alerte. Référence dans `meta.chiffres_cles`. Une baisse voulue passe avec la case « accepter_baisse » du lancement manuel.
+- Limite : le premier passage enregistre les chiffres sans comparer. GeoParquet réel et doc dbt vérifiés seulement en CI (extension spatiale absente du bac à sable).

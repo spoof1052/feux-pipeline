@@ -33,6 +33,7 @@ feux-bdiff = "feux_pipeline.bdiff:main"
 feux-effis = "feux_pipeline.effis:main"
 feux-occupation-sol = "feux_pipeline.occupation_sol:main"
 feux-meteo = "feux_pipeline.meteo:main"
+feux-donnees-ouvertes = "feux_pipeline.donnees_ouvertes:main"
 
 [dependency-groups]
 dev = [

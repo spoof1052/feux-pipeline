@@ -8,7 +8,9 @@ qui n'est remplacé que si tout est au vert. En cas d'échec, l'export précéde
 Séquence :
 1. `dbt source freshness` : l'ingestion a-t-elle tourné récemment ?
 2. `dbt build` : modèles, tests unitaires et tests de données ;
-3. export des tables métier dans un dossier temporaire, puis bascule en une fois.
+3. non-régression : les chiffres clés ne doivent pas chuter depuis la dernière publication
+   (`non_regression.py`) ;
+4. export des tables métier dans un dossier temporaire, puis bascule en une fois.
 
 Les contrôles de sévérité « warn » n'empêchent pas la publication ; ils sont comptés dans
 le manifeste publié avec les données.
@@ -31,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import duckdb
 
-from feux_pipeline import observabilite, storage, transform
+from feux_pipeline import non_regression, observabilite, storage, transform
 from feux_pipeline.config import ConfigError, Settings, load_settings
 
 if TYPE_CHECKING:
@@ -167,15 +169,27 @@ def publier(
     echecs = [s.name for s in steps if not s.success]
     if echecs:
         raise PublicationBloqueeError(f"Contrôles en échec : {', '.join(echecs)}.")
+    with observabilite.etape(settings.duckdb_path, run_id or "?", "non_regression") as suivi:
+        verdict, sortes = non_regression.controler(settings.duckdb_path, tables_publiees())
+        suivi.details = verdict.details()
+        if verdict.bloque:
+            suivi.statut = observabilite.BLOQUE
+            raise PublicationBloqueeError(
+                "Chiffres clés en baisse : " + " ; ".join(verdict.bloquants)
+            )
+        if verdict.alertes:
+            suivi.statut = observabilite.AVERTISSEMENT
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
         "run_id": run_id,
         "controles": {s.name: dict(s.statuses) for s in steps},
-        "alertes": sum(s.statuses.get("warn", 0) for s in steps),
+        "alertes": sum(s.statuses.get("warn", 0) for s in steps) + len(verdict.alertes),
+        "chiffres_cles": verdict.valeurs,
     }
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
+    non_regression.enregistrer(settings.duckdb_path, run_id or "?", verdict, sortes)
     log.info("Publication mise à jour dans %s : %s", settings.publication_dir, rows)
     return rows
 
@@ -222,7 +236,11 @@ def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
     observabilite.enregistrer_resultats_dbt(db, run_id, run_results(result))
     if not build.success:
         return 1
-    publier(settings, [fraicheur, build], started, run_id)
+    try:
+        publier(settings, [fraicheur, build], started, run_id)
+    except PublicationBloqueeError as exc:
+        log.error("Publication BLOQUÉE : %s La publication précédente reste en place.", exc)
+        return 1
     return 0
 
 

@@ -90,6 +90,22 @@
 </section>
 
 <section>
+  <h3>Données ouvertes et documentation</h3>
+  <p>
+    Les tables principales (détections, mailles en feu, épisodes, feux déclarés, départements)
+    sont téléchargeables au format GeoParquet, lisible par QGIS, GeoPandas ou DuckDB :
+    <a href="donnees/index.html">catalogue des données</a>. Chaque modèle, ses colonnes, ses
+    tests et le schéma de lignée des transformations sont décrits dans la
+    <a href="dbt/index.html">documentation dbt</a>.
+  </p>
+  <p>
+    Avant chaque publication, les chiffres clés sont comparés à ceux de la veille : une baisse
+    de plus de 1 % d'un stock (lignes d'une table, feux probables) bloque la mise en ligne, une
+    hausse de plus de 25 % ou un écart de plus d'un point sur une part déclenche une alerte.
+  </p>
+</section>
+
+<section>
   <h3>Limites connues</h3>
   <ul>
     <li>Les satellites passent quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>

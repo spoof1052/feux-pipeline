@@ -71,6 +71,7 @@ def test_publishes_when_all_green(pub_settings):
     assert etapes == [
         ("fraicheur", "succes", True),
         ("build", "succes", True),
+        ("non_regression", "succes", True),
         ("publication", "succes", True),
     ]
     assert duckdb.sql(f"select count(*) from '{out / 'fct_detections.parquet'}'").fetchall() == [
@@ -123,3 +124,28 @@ def test_failed_export_leaves_no_partial_publication(pub_settings):
 def test_main_reports_config_error(monkeypatch):
     monkeypatch.setenv("FIRMS_BBOX", "nimporte")
     assert publish.main([]) == 2
+
+
+def test_chute_des_chiffres_cles_bloque_la_publication(pub_settings, monkeypatch):
+    ok = FakeDbt(source=dbt_result(True, "pass"), build=dbt_result(True, "pass"))
+    assert publish.run(pub_settings, invoke=ok) == 0
+    before = (pub_settings.publication_dir / "manifest.json").read_text(encoding="utf-8")
+    # Une table métier perd la moitié de ses lignes : les tests dbt n'y voient rien.
+    con = duckdb.connect(str(pub_settings.duckdb_path))
+    con.execute("delete from metier.fct_detections where x = 2")
+    con.close()
+    assert publish.run(pub_settings, invoke=ok) == 1
+    after = (pub_settings.publication_dir / "manifest.json").read_text(encoding="utf-8")
+    assert after == before
+    con = duckdb.connect(str(pub_settings.duckdb_path))
+    statut, details = con.execute(
+        "select statut, details from meta.pipeline_etapes where etape = 'non_regression' "
+        "order by debut desc limit 1"
+    ).fetchone()
+    con.close()
+    assert statut == "bloque" and "lignes.fct_detections" in details
+    # Baisse voulue : acceptée une fois, puis elle devient la nouvelle référence.
+    monkeypatch.setenv("FEUX_ACCEPTER_BAISSE", "1")
+    assert publish.run(pub_settings, invoke=ok) == 0
+    monkeypatch.delenv("FEUX_ACCEPTER_BAISSE")
+    assert publish.run(pub_settings, invoke=ok) == 0
