@@ -630,3 +630,18 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 - En saison, un grand feu démarre 1,3 fois pour 1 000 jours le jour d'une pluie, contre 18,7 après plus de 30 jours sans pluie.
 - Le bilan hydrique sur 30 jours sépare mieux encore : 15,4 contre 0,7 entre le cinquième des jours les plus secs et le cinquième des plus humides.
 - C'est une corrélation : les jours secs sont aussi des jours d'été. Le modèle de l'étape 13b devra battre une simple moyenne par mois et par département.
+
+## Incident : le pipeline quotidien coupé au téléchargement de la base (2026-12-12)
+
+**Problème : l'exécution n° 16 échoue en 20 secondes.**
+- Symptôme : l'étape « Restaurer la base depuis la release » s'arrête sur `read: connection reset by peer` pendant `gh release download`.
+- Cause : une coupure réseau passagère entre le runner et GitHub. Le code n'y est pour rien : l'exécution précédente, sur le même commit, avait réussi.
+- Conséquence : aucune. Le pipeline, la sauvegarde et le site ont été sautés, la base de la release et le site de la veille sont intacts.
+
+**Problème caché, trouvé en lisant l'étape : une coupure pouvait effacer l'historique.**
+- `gh release view` échouait de la même façon en cas de coupure ou en l'absence de release. Le script en concluait « premier lancement » et repartait d'une base vide.
+- La sauvegarde, qui ne tourne que si la restauration a réussi, aurait alors remplacé la base de la release par cette base presque vide.
+
+**Résolution.**
+- L'existence de la release passe par l'API : seul un `HTTP 404` explicite veut dire « premier lancement ». Toute autre erreur est réessayée, puis arrête le job.
+- Le téléchargement et l'envoi de la base sont réessayés 4 fois, avec une attente croissante (15, 30, 45 s). L'archive téléchargée est vérifiée (`gunzip -t`) avant d'être décompressée.
