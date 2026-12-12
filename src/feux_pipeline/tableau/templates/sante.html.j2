@@ -57,7 +57,10 @@
 </table>
 <p class="aide"><small>
   Les contrôles de l'exécution en cours sont comptés après la construction de ce tableau : pour la
-  dernière ligne, voir les tuiles ci-dessus.
+  dernière ligne, voir les tuiles ci-dessus. La durée est celle du pipeline quotidien, de la collecte
+  à la publication ; le chargement initial de l'archive (26 ans, une seule fois, hors du pipeline)
+  n'y figure pas.{% if premiere_execution %} L'historique des exécutions commence le
+  {{ premiere_execution | date_fr }}, à la mise en place de ce suivi.{% endif %}
 </small></p>
 
 {% if capteurs %}

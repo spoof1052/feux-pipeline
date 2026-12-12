@@ -5,14 +5,17 @@
 <section>
   <h3>D'où viennent les données</h3>
   <p>
-    Chaque matin, un pipeline automatisé (GitHub Actions) interroge l'API de NASA FIRMS sur un rectangle
-    englobant la France métropolitaine, pour les capteurs VIIRS (satellites NOAA-20 et NOAA-21, résolution
-    375 m) et MODIS (1 km). Chaque détection est rattachée à un département par jointure spatiale, puis les
-    tables sont reconstruites avec dbt et DuckDB.
+    Les détections viennent de NASA FIRMS, sur un rectangle englobant la France métropolitaine,
+    pour deux instruments : MODIS (satellites Terra et Aqua, pixels de 1 km, depuis novembre 2000)
+    et VIIRS (Suomi NPP depuis 2012, NOAA-20 depuis 2018, NOAA-21 depuis 2024, pixels de 375 m).
+    L'historique a été chargé une fois depuis l'archive de la NASA ; chaque jour, un pipeline
+    automatisé (GitHub Actions) y ajoute les détections en temps quasi réel. Chaque détection est
+    rattachée à un département par jointure spatiale, puis les tables sont reconstruites avec dbt
+    et DuckDB.
   </p>
   <table>
-    <thead><tr><th scope="col">Satellite</th><th scope="col">Instrument</th><th scope="col" class="nombre">Détections en France</th></tr></thead>
-    <tbody>{% for c in capteurs %}<tr><td>{{ c.plateforme }}</td><td>{{ c.instrument }}</td><td class="nombre">{{ c.nb | nombre }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">Satellite</th><th scope="col">Instrument</th><th scope="col">Première détection</th><th scope="col" class="nombre">Détections en France</th></tr></thead>
+    <tbody>{% for c in capteurs %}<tr><td>{{ c.plateforme }}</td><td>{{ c.instrument }}</td><td>{{ c.depuis | date_fr }}</td><td class="nombre">{{ c.nb | nombre }}</td></tr>{% endfor %}</tbody>
   </table>
 </section>
 
@@ -27,15 +30,16 @@
   </p>
   <aside class="limite">
     <strong>Ces deux règles ont besoin de recul.</strong> Elles reconnaissent une source de chaleur
-    fixe à ce qu'elle revient plusieurs jours. Au début de la collecte, elles sont donc incomplètes :
-    {% if periode.nb_jours < 30 %}avec {{ periode.nb_jours }} jours de données, la règle des sites
-    persistants ne peut encore rien écarter (il faut 30 jours), et{% else %}de même,{% endif %}
-    un site industriel vu chaud un seul jour reste compté comme feu probable. Les deux règles
-    comptent les jours année par année : sur un long historique, une parcelle écobuée chaque hiver
+    fixe à ce qu'elle revient plusieurs jours.
+    {% if periode.nb_jours < 30 %}Avec {{ periode.nb_jours }} jours de données, la règle des sites
+    persistants ne peut encore rien écarter (il faut 30 jours).{% endif %}
+    Elles comptent les jours année par année : sur un long historique, une parcelle écobuée chaque hiver
     ou une prairie brûlée près d'un élevage du registre ne devient pas une « source persistante ».
+    En contrepartie, un site industriel vu chaud un seul jour dans l'année reste compté comme feu probable.
     Le registre utilisé date de 2019 (dernière année publiée).
   </aside>
   <table>
+    <caption>Toutes les détections reçues, avant tri : seuls les « feux probables » entrent dans les autres pages.</caption>
     <thead><tr><th scope="col">Statut</th><th scope="col" class="nombre">Détections</th></tr></thead>
     <tbody>{% for e in exclusions %}<tr><td>{{ e.motif }}</td><td class="nombre">{{ e.nb | nombre }}</td></tr>{% endfor %}</tbody>
   </table>
@@ -85,7 +89,8 @@
     <li>Les satellites passent quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>
     <li>Une détection ne donne pas la surface brûlée : la maille dit qu'il y a un feu, pas son étendue.</li>
     <li>Les données « temps quasi réel » des derniers mois sont provisoires ; elles sont remplacées par l'archive consolidée de la NASA quand elle est chargée.</li>
-    <li>Les outre-mer ne sont pas encore couverts par la zone interrogée.</li>
+    <li>Les outre-mer ne sont pas couverts par la zone interrogée. La BDIFF recense aussi leurs feux, mais ils sont exclus des taux de détection.</li>
+    <li>Les satellites voient tous les feux, quelle qu'en soit la cause : écobuage, brûlage agricole, incendie. Seuls les feux déclarés de la BDIFF sont des incendies de forêt.</li>
   </ul>
 </section>
 {% endblock %}

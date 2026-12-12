@@ -22,7 +22,7 @@ le site (aucune requête vers un service tiers, rien n'est chargé depuis un CDN
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import plotly.graph_objects as go
@@ -50,7 +50,14 @@ POLICE = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui
 # indique un fichier local, vide, copié dans le site : aucune requête vers l'extérieur.
 FOND_CARTE_VIDE = {"type": "Topology", "objects": {}, "arcs": []}
-CONFIG = {"displaylogo": False, "responsive": True, "locale": "fr", "topojsonURL": "./"}
+CONFIG = {
+    "displaylogo": False,
+    "responsive": True,
+    "locale": "fr",
+    "topojsonURL": "./",
+    # Outils de sélection inutiles ici ; la barre entière est masquée sur mobile (style.css).
+    "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"],
+}
 
 
 def _mise_en_page(fig: go.Figure, hauteur: int) -> go.Figure:
@@ -74,27 +81,83 @@ def html(fig: go.Figure, ident: str) -> str:
     return fig.to_html(full_html=False, include_plotlyjs=False, config=CONFIG, div_id=ident)
 
 
+# Classes de la carte des départements : du bleu nuit (peu) à l'orange clair (beaucoup).
+COULEURS_CLASSES = ("#2a1f2e", "#5a2614", "#9a3a12", "#ee6a1c", "#ffd08a")
+
+
+def _arrondi_lisible(v: float) -> int:
+    """Arrondit une borne de classe à 2 chiffres significatifs (1 234 -> 1 200)."""
+    if v < 100:
+        return round(v)
+    puissance = 10 ** (len(str(int(v))) - 2)
+    return int(round(v / puissance) * puissance)
+
+
+def bornes_classes(valeurs: list[float], nb: int = len(COULEURS_CLASSES)) -> list[int]:
+    """Bornes des classes par quantiles (autant de départements dans chaque classe).
+
+    Une échelle linéaire laisserait un département très au-dessus des autres (les
+    Pyrénées-Atlantiques et leurs écobuages) écraser toute la carte dans la même teinte.
+    """
+    triees = sorted(v for v in valeurs if v > 0)
+    if not triees:
+        return []
+    bornes: list[int] = []
+    for k in range(1, nb):
+        b = _arrondi_lisible(triees[min(len(triees) - 1, k * len(triees) // nb)])
+        if b > 0 and (not bornes or b > bornes[-1]):
+            bornes.append(b)
+    return bornes
+
+
+def _fmt(v: float) -> str:
+    return f"{int(v):,}".replace(",", "\u202f")
+
+
 def carte_departements(
     geojson: dict[str, Any], valeurs: dict[str, float], libelle: str
 ) -> go.Figure:
-    """Carte choroplèthe : une valeur par département (0 si aucun feu)."""
+    """Carte choroplèthe en classes de quantiles : une valeur par département (0 si aucun)."""
     codes = [f["id"] for f in geojson["features"]]
     noms = [f["properties"]["nom"] for f in geojson["features"]]
-    z = [valeurs.get(c, 0) for c in codes]
+    brutes = [valeurs.get(c, 0) for c in codes]
+    bornes = bornes_classes(brutes)
+    nb = len(bornes) + 1
+    couleurs = COULEURS_CLASSES[len(COULEURS_CLASSES) - nb :]
+    classe = [sum(1 for b in bornes if v >= b) for v in brutes]
+    # Échelle en paliers : chaque classe occupe une bande de couleur unie.
+    echelle = []
+    for k, couleur in enumerate(couleurs):
+        echelle += [[k / nb, couleur], [(k + 1) / nb, couleur]]
+    limites = [0, *bornes, max([*brutes, 1]) + 1]
+    textes = [
+        f"moins de {_fmt(limites[1])}"
+        if k == 0 and nb > 1
+        else f"{_fmt(limites[k])} et plus"
+        if k == nb - 1
+        else f"{_fmt(limites[k])} à {_fmt(limites[k + 1] - 1)}"
+        for k in range(nb)
+    ]
     fig = go.Figure(
         go.Choropleth(
             geojson=geojson,
             locations=codes,
-            z=z,
+            z=classe,
             featureidkey="id",
-            colorscale=RAMPE,
-            zmin=0,
+            colorscale=echelle,
+            zmin=-0.5,
+            zmax=nb - 0.5,
             marker={"line": {"color": GRILLE, "width": 0.6}},
-            customdata=noms,
-            hovertemplate="<b>%{customdata}</b> (%{location})<br>"
+            customdata=list(zip(noms, brutes, strict=True)),
+            hovertemplate="<b>%{customdata[0]}</b> (%{location})<br>"
             + libelle
-            + " : %{z:,}<extra></extra>",
-            colorbar={"title": {"text": libelle, "side": "right"}, "thickness": 12},
+            + " : %{customdata[1]:,}<extra></extra>",
+            colorbar={
+                "title": {"text": libelle, "side": "right"},
+                "thickness": 14,
+                "tickvals": list(range(nb)),
+                "ticktext": textes,
+            },
         )
     )
     fig.update_geos(
@@ -165,52 +228,196 @@ def _legende_en_haut(fig: go.Figure) -> None:
     )
 
 
-def debut_saison(series: dict[str, tuple[list[int], list[int]]], region: str) -> go.Figure:
-    """Jour de l'année où la saison démarre, par année et par instrument : « plus tôt ? »."""
+MOIS_AXE = (
+    *("janv.", "févr.", "mars", "avr.", "mai", "juin"),
+    *("juil.", "août", "sept.", "oct.", "nov.", "déc."),
+)
+
+
+def graduations_jours(bas: int, haut: int) -> tuple[list[int], list[str]]:
+    """Graduations d'un axe en jour de l'année, en dates lisibles (« 1er juil. »)."""
+    positions, textes = [], []
+    # Le 15 seulement sur une plage courte : sinon les libellés s'entassent.
+    jours_du_mois = (1, 15) if haut - bas <= 75 else (1,)
+    for mois in range(1, 13):
+        for jour in jours_du_mois:
+            j = date(2001, mois, jour).timetuple().tm_yday  # année non bissextile
+            if bas <= j <= haut:
+                positions.append(j)
+                textes.append(f"{'1er' if jour == 1 else jour} {MOIS_AXE[mois - 1]}")
+    return positions, textes
+
+
+def droite_tendance(annees: list[int], jours: list[int]) -> tuple[list[int], list[float]]:
+    """Extrémités de la droite des moindres carrés (pour la tracer)."""
+    n = len(annees)
+    mx, my = sum(annees) / n, sum(jours) / n
+    sxx = sum((x - mx) ** 2 for x in annees)
+    pente = sum((x - mx) * (y - my) for x, y in zip(annees, jours, strict=True)) / sxx
+    x = [min(annees), max(annees)]
+    return x, [my + pente * (xi - mx) for xi in x]
+
+
+def debut_saison(
+    series: dict[str, tuple[list[int], list[int]]],
+    region: str,
+    plage: tuple[int, int] | None = None,
+    annees: tuple[int, int] | None = None,
+    min_tendance: int = 10,
+) -> go.Figure:
+    """Jour où la saison démarre, par année et par instrument : « plus tôt ? ».
+
+    `plage` (jours de l'année) et `annees` sont les mêmes pour toutes les régions : les
+    petits graphiques se comparent alors d'un coup d'œil. La droite de tendance n'est
+    tracée qu'à partir de `min_tendance` saisons, comme la pente du tableau.
+    """
     fig = go.Figure()
-    for instrument, (annees, jours) in series.items():
+    for instrument, (les_annees, jours) in series.items():
         couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
         fig.add_trace(
             go.Scatter(
-                x=annees,
+                x=les_annees,
                 y=jours,
                 name=instrument,
                 mode="lines+markers",
-                line={"color": couleur, "width": 2},
+                line={"color": couleur, "width": 1},
+                opacity=0.85,
                 marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
-                hovertemplate="%{x}<br>Début de saison : jour %{y}<extra>"
+                customdata=[
+                    f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
+                    for d in (date(2001, 1, 1) + timedelta(days=j - 1) for j in jours)
+                ],
+                hovertemplate="%{x}<br>Début de saison : %{customdata}<extra>"
                 + f"{region}, {instrument}</extra>",
             )
         )
-    fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(title={"text": "Jour de l'année (1 = 1er janvier)"})
-    _mise_en_page(fig, 320)
+        if len(les_annees) >= min_tendance:
+            x, y = droite_tendance(les_annees, jours)
+            fig.add_trace(
+                go.Scatter(
+                    x=x,
+                    y=y,
+                    mode="lines",
+                    line={"color": couleur, "width": 3, "dash": "dash"},
+                    name=f"Tendance {instrument}",
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
+    tous = [j for _, jours in series.values() for j in jours]
+    bas, haut = plage or (min(tous), max(tous))
+    bas, haut = bas - 4, haut + 4
+    positions, textes = graduations_jours(bas, haut)
+    # Les dates les plus tardives en haut : « plus tôt » se lit comme une pente descendante.
+    fig.update_yaxes(range=[bas, haut], tickvals=positions, ticktext=textes)
+    fig.update_xaxes(showgrid=False, dtick=5)
+    if annees:
+        fig.update_xaxes(range=[annees[0] - 0.5, annees[1] + 0.5])
+    _mise_en_page(fig, 260)
     if len(series) > 1:
         _legende_en_haut(fig)
     return fig
 
 
-def series_mensuelles(
-    mois: list[date], series: dict[str, list[float | None]], libelle: str
-) -> go.Figure:
-    """Une ligne par instrument, un point par mois : pour les longues périodes."""
+def points_pentes(pentes: list[dict[str, Any]]) -> go.Figure:
+    """Pente du début de saison par région : un point par instrument, sur la même ligne.
+
+    Les deux points proches : les instruments disent la même chose. À gauche du zéro, la
+    saison commence plus tôt.
+    """
+    regions = sorted(
+        {p["region"] for p in pentes},
+        key=lambda r: min(p["pente"] for p in pentes if p["region"] == r),
+    )
     fig = go.Figure()
-    for instrument, valeurs in series.items():
+    fig.add_vline(x=0, line={"color": TEXTE_SECONDAIRE, "width": 1})
+    for instrument in ("MODIS", "VIIRS"):
+        points = [p for p in pentes if p["instrument"] == instrument]
+        if not points:
+            continue
+        couleur = COULEURS_INSTRUMENTS[instrument]
         fig.add_trace(
             go.Scatter(
-                x=mois,
-                y=valeurs,
+                x=[p["pente"] for p in points],
+                y=[p["region"] for p in points],
                 name=instrument,
-                mode="lines",
-                line={"color": COULEURS_INSTRUMENTS.get(instrument, ORANGE), "width": 2},
-                hovertemplate="%{x|%m/%Y}<br>"
-                + libelle
-                + " : %{y:,}<extra>"
-                + instrument
-                + "</extra>",
+                mode="markers",
+                marker={"size": 11, "color": couleur, "line": {"color": SURFACE, "width": 2}},
+                customdata=[
+                    f"{p['nb_saisons']} saisons, {p['premiere']}-{p['derniere']}" for p in points
+                ],
+                hovertemplate="<b>%{y}</b><br>%{x:+.1f} jours par décennie<br>%{customdata}"
+                "<extra>" + instrument + "</extra>",
             )
         )
-    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(categoryorder="array", categoryarray=regions, showgrid=True)
+    fig.update_xaxes(
+        title={
+            "text": "Jours par décennie (négatif : plus tôt)",
+            "font": {"color": TEXTE_SECONDAIRE},
+        },
+        zeroline=False,
+    )
+    _mise_en_page(fig, max(260, 30 * len(regions) + 90))
+    _legende_en_haut(fig)
+    return fig
+
+
+def taux_par_annee(
+    annees: list[int], taux: list[float | None], effectifs: list[int], libelle: str
+) -> go.Figure:
+    """Taux annuel, un point par année ; la taille du point suit le nombre de feux.
+
+    Un taux calculé sur peu de feux saute d'une année à l'autre : le petit point le dit.
+    """
+    plus_grand = max([*effectifs, 1])
+    fig = go.Figure(
+        go.Scatter(
+            x=annees,
+            y=taux,
+            mode="lines+markers",
+            line={"color": ORANGE, "width": 1},
+            marker={
+                "size": [8 + 14 * math.sqrt(n / plus_grand) for n in effectifs],
+                "color": ORANGE,
+                "line": {"color": SURFACE, "width": 2},
+            },
+            customdata=effectifs,
+            hovertemplate="%{x}<br>" + libelle + " : %{y:.1f} %<br>sur %{customdata:,} feux"
+            "<extra></extra>",
+        )
+    )
+    fig.update_xaxes(showgrid=False, dtick=2)
+    fig.update_yaxes(
+        title={"text": libelle + " (%)", "font": {"color": TEXTE_SECONDAIRE}},
+        range=[0, 100],
+    )
+    return _mise_en_page(fig, 300)
+
+
+def series_annuelles(
+    annees: list[int], series: dict[str, list[float | None]], libelle: str
+) -> go.Figure:
+    """Une ligne par instrument, un point par année : pour les longues périodes.
+
+    Un point par mois sur 26 ans fait 300 pics illisibles ; l'année lisse les saisons et
+    laisse voir les années exceptionnelles. La dernière année, incomplète, est signalée.
+    """
+    fig = go.Figure()
+    for instrument, valeurs in series.items():
+        couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
+        fig.add_trace(
+            go.Scatter(
+                x=annees,
+                y=valeurs,
+                name=instrument,
+                mode="lines+markers",
+                line={"color": couleur, "width": 2},
+                marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
+                hovertemplate="%{x}<br>" + libelle + " : %{y:,}<extra>" + instrument + "</extra>",
+            )
+        )
+    fig.update_xaxes(showgrid=False, dtick=2)
     fig.update_yaxes(
         title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}}, rangemode="tozero"
     )

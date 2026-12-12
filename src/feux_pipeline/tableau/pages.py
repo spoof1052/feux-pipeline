@@ -79,7 +79,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
     )
 
     if per["nb_jours"] > JOURS_MAX_SERIE_QUOTIDIENNE:
-        serie, jours, mois_serie = _serie_longue(pub)
+        serie, jours, annees_serie = _serie_longue(pub)
     else:
         par_jour = {
             r["date_acquisition"]: r["mailles"]
@@ -96,53 +96,116 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
             "serie-quotidienne",
         )
         jours = [{"jour": j, "mailles": par_jour.get(j, 0)} for j in les_jours]
-        mois_serie = []
+        annees_serie = []
     nb_departements_touches = sum(1 for d in par_dep if d["mailles"] > 0)
     return {
         "periode": per,
         "nb_departements_touches": nb_departements_touches,
+        # Sur 26 ans, tous les départements ont brûlé au moins une fois : le chiffre utile
+        # est celui des derniers jours.
+        "nb_departements_recents": pub.valeur(
+            f"""
+            select count(distinct code_departement) from agg_feux_jour_departement
+            where nb_mailles_feu > 0 and date_acquisition >
+                (select max(date_acquisition) from agg_feux_jour_departement) - {JOURS_CARTE}
+            """
+        ),
+        "jours_recents": min(JOURS_CARTE, per["nb_jours"]),
         # La zone interrogée couvre la métropole : les 5 départements d'outre-mer, présents
         # dans le référentiel, ne doivent pas grossir le dénominateur.
         "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
         "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
+        "premier_departement": premier_departement(pub),
+        "bdiff": resume_bdiff(pub),
         "carte": graphiques.html(carte, "carte-departements"),
         "serie": serie,
         "jours": jours,
-        "mois_serie": mois_serie,
+        "annees_serie": annees_serie,
+    }
+
+
+# Saison estivale (juin à octobre), comme dans agg_saison_region_annee.
+MOIS_ETE = (6, 10)
+
+
+def premier_departement(pub: Publication) -> dict[str, Any] | None:
+    """Le département aux plus nombreuses mailles-jours, et sa part hors saison estivale.
+
+    En tête de tous les classements, les Pyrénées-Atlantiques brûlent surtout en hiver
+    (écobuage pastoral) : sans cette précision, on les prendrait pour le département le
+    plus touché par les incendies de forêt.
+    """
+    lignes = pub.lignes(
+        f"""
+        select d.nom_departement, d.code_departement, sum(a.nb_mailles_feu) as mailles,
+            sum(a.nb_mailles_feu) filter (
+                where month(a.date_acquisition) not between {MOIS_ETE[0]} and {MOIS_ETE[1]}
+            ) as mailles_hors_ete
+        from agg_feux_jour_departement as a
+        join dim_departements as d using (code_departement)
+        group by all
+        order by mailles desc, d.code_departement
+        limit 1
+        """
+    )
+    if not lignes or not lignes[0]["mailles"]:
+        return None
+    d = lignes[0]
+    return {**d, "part_hors_ete": round(100 * (d["mailles_hors_ete"] or 0) / d["mailles"])}
+
+
+def resume_bdiff(pub: Publication) -> dict[str, Any] | None:
+    """Réponse courte à « quelle part des feux déclarés est vue ? », pour l'accueil."""
+    t = pub.lignes(
+        """
+        select count(*) filter (where commune_trouvee and est_metropole) as nb_localises,
+            count(*) filter (where est_vu) as nb_vus,
+            sum(surface_ha) filter (where commune_trouvee and est_metropole) as surface_ha,
+            sum(surface_ha) filter (where est_vu) as surface_vue_ha,
+            min(annee) as premiere_annee
+        from fct_incendies_declares
+        """
+    )[0]
+    if not t["nb_localises"]:
+        return None
+    return {
+        "taux": _taux(t["nb_vus"], t["nb_localises"]),
+        "part_surface": _taux(t["surface_vue_ha"] or 0, t["surface_ha"] or 0),
+        "premiere_annee": t["premiere_annee"],
     }
 
 
 def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-    """Mailles-jours en feu par mois, une ligne par instrument.
+    """Mailles-jours en feu par an, une ligne par instrument.
 
-    Sur plusieurs années, une barre par jour devient illisible ; et additionner MODIS et
-    VIIRS ferait croire à une hausse en 2012, quand VIIRS (qui voit des feux plus petits)
-    arrive. Chaque instrument a donc sa ligne.
+    Sur plusieurs années, une barre par jour (ou un point par mois) devient illisible ; et
+    additionner MODIS et VIIRS ferait croire à une hausse en 2012, quand VIIRS (qui voit
+    des feux plus petits) arrive. Chaque instrument a donc sa ligne.
     """
     lignes = pub.lignes(
         """
-        select cast(date_trunc('month', date_acquisition) as date) as mois, instrument,
+        select year(date_acquisition) as annee, instrument,
             count(distinct (maille_id, date_acquisition)) as mailles
         from fct_detections
         where est_feu_probable and instrument in ('MODIS', 'VIIRS')
         group by all
-        order by mois
+        order by annee
         """
     )
     if not lignes:
         return "", [], []
-    mois = _mois_entre(lignes[0]["mois"], lignes[-1]["mois"])
-    valeurs = {(r["mois"], r["instrument"]): r["mailles"] for r in lignes}
+    annees = list(range(lignes[0]["annee"], lignes[-1]["annee"] + 1))
+    valeurs = {(r["annee"], r["instrument"]): r["mailles"] for r in lignes}
     instruments = [i for i in ("MODIS", "VIIRS") if any(r["instrument"] == i for r in lignes)]
-    # Avant le premier mois d'un instrument (VIIRS avant 2012), pas de point : il n'existait
-    # pas encore, ce n'est pas un zéro.
-    debuts = {i: min(r["mois"] for r in lignes if r["instrument"] == i) for i in instruments}
+    # Avant la première année d'un instrument (VIIRS avant 2012), pas de point : il
+    # n'existait pas encore, ce n'est pas un zéro.
+    debuts = {i: min(r["annee"] for r in lignes if r["instrument"] == i) for i in instruments}
     series: dict[str, list[float | None]] = {
-        i: [valeurs.get((m, i), 0) if m >= debuts[i] else None for m in mois] for i in instruments
+        i: [valeurs.get((a, i), 0) if a >= debuts[i] else None for a in annees] for i in instruments
     }
-    figure = graphiques.series_mensuelles(mois, series, "Mailles-jours en feu")
-    tableau = [{"mois": m, **{i: series[i][k] for i in instruments}} for k, m in enumerate(mois)]
-    return graphiques.html(figure, "serie-mensuelle"), [], tableau
+    figure = graphiques.series_annuelles(annees, series, "Mailles-jours en feu")
+    tableau = [{"annee": a, **{i: series[i][k] for i in instruments}} for k, a in enumerate(annees)]
+    return graphiques.html(figure, "serie-annuelle"), [], tableau
 
 
 def regions(pub: Publication) -> dict[str, Any]:
@@ -172,7 +235,10 @@ def regions(pub: Publication) -> dict[str, Any]:
             sum(a.nb_mailles_feu) as mailles,
             sum(a.nb_detections) as detections,
             round(sum(a.nb_mailles_feu) * 10000 / d.superficie_km2, 2) as densite,
-            max(a.frp_max_mw) as frp_max_mw
+            max(a.frp_max_mw) as frp_max_mw,
+            round(100 * coalesce(sum(a.nb_mailles_feu) filter (
+                where month(a.date_acquisition) between 6 and 10), 0)
+                / sum(a.nb_mailles_feu)) as part_ete
         from agg_feux_jour_departement as a
         join dim_departements as d using (code_departement)
         group by d.nom_departement, d.code_departement, d.nom_region, d.superficie_km2
@@ -196,7 +262,6 @@ def regions(pub: Publication) -> dict[str, Any]:
                 [r["nom_region"] for r in par_densite],
                 [r["densite"] for r in par_densite],
                 "Mailles-jours pour 10 000 km²",
-                ",.2f",
             ),
             "regions-densite",
         ),
@@ -297,6 +362,15 @@ def saison(pub: Publication) -> dict[str, Any]:
     )
     saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
     figures, pentes = [], []
+    # Même échelle pour toutes les régions : sinon l'œil compare des pentes qui ne sont pas
+    # à la même échelle.
+    retenus = [r for r in lignes if r["est_saison_complete"] and r["jour_debut_saison"] is not None]
+    plage = (
+        (min(r["jour_debut_saison"] for r in retenus), max(r["jour_debut_saison"] for r in retenus))
+        if retenus
+        else None
+    )
+    etendue = (saisons_completes[0], saisons_completes[-1]) if saisons_completes else None
     if len(saisons_completes) >= MIN_ANNEES_TENDANCE:
         for region in sorted({r["nom_region"] for r in lignes}):
             series: dict[str, tuple[list[int], list[int]]] = {}
@@ -326,7 +400,9 @@ def saison(pub: Publication) -> dict[str, Any]:
                         }
                     )
             if series:
-                fig = graphiques.debut_saison(series, region)
+                fig = graphiques.debut_saison(
+                    series, region, plage, etendue, min_tendance=MIN_ANNEES_PENTE
+                )
                 code = next(r["code_region"] for r in lignes if r["nom_region"] == region)
                 figures.append({"region": region, "html": graphiques.html(fig, f"saison-{code}")})
     return {
@@ -341,6 +417,9 @@ def saison(pub: Publication) -> dict[str, Any]:
         "min_annees_pente": MIN_ANNEES_PENTE,
         "figures": figures,
         "pentes": sorted(pentes, key=lambda p: (p["instrument"], p["pente"])),
+        "points_pentes": graphiques.html(graphiques.points_pentes(pentes), "pentes-regions")
+        if pentes
+        else None,
     }
 
 
@@ -538,8 +617,8 @@ def methode(pub: Publication) -> dict[str, Any]:
     )
     capteurs = pub.lignes(
         """
-        select plateforme, instrument, count(*) as nb
-        from fct_detections group by all order by plateforme
+        select plateforme, instrument, min(date_acquisition) as depuis, count(*) as nb
+        from fct_detections group by all order by depuis
         """
     )
     return {
@@ -577,6 +656,7 @@ def sante(pub: Publication) -> dict[str, Any]:
             e["est_courante"] = True
         e["libelle_statut"] = STATUTS_EXECUTION.get(e["statut"], e["statut"])
     courante = next((e for e in executions if e.get("est_courante")), None)
+    premiere = pub.valeur("select min(debut) from obs_executions")
 
     par_capteur = pub.lignes(
         f"""
@@ -617,6 +697,7 @@ def sante(pub: Publication) -> dict[str, Any]:
         "courante": courante,
         "nb_publiees": sum(1 for e in executions if e["statut"] == "publiee"),
         "jours_sante": JOURS_SANTE,
+        "premiere_execution": premiere,
         "capteurs": figure_capteurs,
         "controles_a_surveiller": controles,
         "nb_controles": pub.valeur("select count(*) from obs_controles"),
@@ -697,12 +778,13 @@ def detection(pub: Publication) -> dict[str, Any]:
             i.nom_commune, i.code_departement, i.date_alerte, i.surface_ha, i.est_vu,
             i.nb_detections, i.delai_detection_jours
         from fct_incendies_declares as i
-        where i.surface_ha is not null
+        where i.surface_ha is not null and i.est_metropole
         order by i.surface_ha desc
         limit 15
         """
     )
     fiables = [c for c in classes if c["fiable"]]
+    annees_grands = [a for a in annees if a["nb_grands"]]
     return {
         "periode": periode(pub),
         "total": total,
@@ -711,6 +793,17 @@ def detection(pub: Publication) -> dict[str, Any]:
         "classes": classes,
         "annees": annees,
         "grands_feux": grands_feux,
+        "courbe_annees": graphiques.html(
+            graphiques.taux_par_annee(
+                [a["annee"] for a in annees_grands],
+                [a["taux_grands"] for a in annees_grands],
+                [a["nb_grands"] for a in annees_grands],
+                "Feux de 10 ha et plus vus",
+            ),
+            "detection-annees",
+        )
+        if annees_grands
+        else None,
         "barres_classes": graphiques.html(
             graphiques.barres_horizontales(
                 [c["classe_surface"] for c in fiables],

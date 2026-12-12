@@ -49,6 +49,24 @@ MOIS = [
 ]
 
 
+# Noms lisibles des tables publiées, pour le pied de page (le nom technique reste en infobulle).
+LIBELLES_TABLES = {
+    "fct_detections": "détections",
+    "fct_mailles_jours": "mailles en feu par jour",
+    "agg_feux_jour_departement": "feux par jour et département",
+    "agg_feux_mois_region": "feux par mois et région",
+    "agg_saison_region_annee": "saisons par région",
+    "agg_episodes": "épisodes",
+    "fct_incendies_declares": "feux déclarés (BDIFF)",
+    "agg_bdiff_detection": "taux de détection",
+    "dim_departements": "départements",
+    "dim_regions": "régions",
+    "obs_executions": "exécutions",
+    "obs_capteurs_jour": "capteurs par jour",
+    "obs_controles": "contrôles",
+}
+
+
 def nombre(valeur: Any, decimales: int = 0) -> str:
     """1234567.8 -> « 1 234 567,8 » (typographie française)."""
     if valeur is None:
@@ -150,6 +168,7 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
             "pages": PAGES,
             "manifeste": pub.manifeste,
             "depot": url_depot(),
+            "libelles_tables": LIBELLES_TABLES,
         }
         ecrites = []
         for page in PAGES:
