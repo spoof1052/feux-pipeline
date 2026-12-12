@@ -132,6 +132,7 @@ uv run feux-occupation-sol   # occupation du sol de chaque maille (Corine Land C
 uv run feux-meteo            # météo quotidienne par département (rattrapage par morceaux, quota Open-Meteo)
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/
+uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
 uv run feux-historique --simulation   # historique : plan et durée, sans rien télécharger
@@ -140,7 +141,7 @@ uv run feux-historique       # charge l'archive FIRMS, aussi loin qu'elle remont
 
 Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeline.orchestration`, puis ouvrir http://127.0.0.1:3000.
 
-Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`.
+Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : en ligne sur [spoof1052.github.io/feux-pipeline/dbt](https://spoof1052.github.io/feux-pipeline/dbt/) (avec le schéma de lignée), ou en local avec `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`. Données ouvertes en GeoParquet : [catalogue](https://spoof1052.github.io/feux-pipeline/donnees/).
 
 Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages. Pour charger l'historique en production : Actions, « Pipeline quotidien », « Run workflow », avec `max` (ou une date) dans le champ du rattrapage ([détails](docs/etape-9-historique.md)).
 
@@ -241,6 +242,7 @@ uv run feux-occupation-sol   # land cover of each grid cell (Corine Land Cover 2
 uv run feux-meteo            # daily weather per department (backfilled in chunks, Open-Meteo quota)
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/
+uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) and dbt docs (site/dbt)
 python -m http.server 8000 --directory site   # then open http://localhost:8000 (filters read JSON files)
 uv run feux-rapport          # summary of the last run
 uv run feux-historique --simulation   # history: plan and duration, downloads nothing
