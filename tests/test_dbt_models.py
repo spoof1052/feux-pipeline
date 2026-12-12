@@ -580,6 +580,8 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
     # Le registre IREP n'est pas téléchargé en test : « succes » s'il est déjà chargé,
     # « avertissement » sinon (étape non bloquante).
     assert etapes.pop("sites_industriels") in {"succes", "avertissement"}
+    # Trop peu de données de test pour entraîner le modèle de risque : étape non bloquante.
+    assert etapes.pop("prediction") == "avertissement"
     assert etapes == {
         "ingestion": "succes",
         "departements": "succes",

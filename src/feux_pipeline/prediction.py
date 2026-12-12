@@ -1,0 +1,449 @@
+"""Risque de départ d'un grand feu, par département et par jour : features, modèle, évaluation.
+
+Cible : un grand feu (épisode d'au moins `grand_feu_min_mailles_jours` mailles-jours) démarre
+ce jour-là dans le département (`metier.fct_meteo_departement_jour.est_depart_grand_feu`).
+
+Features, toutes connues le jour même ou avant (rien du jour J côté feux) :
+- météo du jour et cumuls (pluie 7 et 30 jours, bilan hydrique, jours sans pluie...) ;
+- saison : jour de l'année ;
+- occupation du sol du département (part de forêt et lande, part agricole), calculée en
+  rastérisant les contours des départements sur la grille des mailles CLC ;
+- historique : taux de départs de grands feux du département les années précédentes, et
+  mailles-jours en feu des 7 jours précédents.
+
+Modèle : gradient boosting sur arbres (scikit-learn), qui gère les valeurs manquantes.
+Validation temporelle : pour chaque année de test, entraînement sur les années antérieures
+seulement ; les prédictions de toutes les années de test sont évaluées ensemble. Le modèle
+doit battre la référence climatologique : le taux de départs par département et par mois,
+appris sur les mêmes années d'entraînement.
+
+Réentraînement : le modèle final (toutes les années complètes) est enregistré dans
+`meta.modele_risque` avec ses scores. Il n'est réentraîné que lorsque le nombre de départements
+dont la météo est complète change (ou avec --force) : le rattrapage météo terminé, il
+l'est une dernière fois sur les 96 départements.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import pickle
+import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import duckdb
+import numpy as np
+from rasterio import features
+from rasterio.transform import from_origin
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import average_precision_score, roc_auc_score
+
+from feux_pipeline import storage
+from feux_pipeline.bdiff import est_metropole
+from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.meteo import DEBUT
+
+log = logging.getLogger("feux_pipeline.prediction")
+
+PAS_DEG = 0.01  # grille des mailles CLC (`occupation_sol.TAILLE_MAILLE_DEG`)
+PREMIERE_ANNEE_TEST = 2016
+# Part des départements-jours les plus risqués retenue pour mesurer le rappel.
+PART_ALERTE = 0.05
+# Lissage de la référence climatologique : taux national, poids en jours.
+LISSAGE_JOURS = 300
+# Moins de départs que ça dans l'entraînement : évaluation trop bruitée, on n'entraîne pas.
+MIN_DEPARTS = 50
+
+FEATURES = (
+    "temperature_max_c",
+    "precipitation_mm",
+    "vent_max_kmh",
+    "humidite_min_pct",
+    "evapotranspiration_mm",
+    "deficit_vapeur_max_kpa",
+    "pluie_7j_mm",
+    "pluie_30j_mm",
+    "evapotranspiration_30j_mm",
+    "bilan_hydrique_30j_mm",
+    "jours_sans_pluie",
+    "jour_annee",
+    "part_vegetation_naturelle",
+    "part_agricole",
+    "taux_departs_annees_precedentes",
+    "mailles_jours_7j_precedents",
+)
+
+DDL = """
+create schema if not exists meta;
+create table if not exists meta.modele_risque (
+    entraine_le timestamp,
+    nb_departements_complets integer,
+    nb_departements integer,
+    premiere_annee integer,
+    derniere_annee integer,
+    nb_lignes bigint,
+    nb_departs integer,
+    scores json,
+    modele blob
+);
+"""
+
+# Une ligne par département-jour. Le taux des années précédentes ne voit que les années
+# strictement antérieures ; l'activité récente s'arrête la veille.
+SQL_FEATURES = """
+with base as (
+    select
+        m.*,
+        year(m.jour) as annee,
+        dayofyear(m.jour) as jour_annee,
+        sum(m.nb_mailles_jours) over (
+            partition by m.code_departement order by m.jour
+            range between interval 7 day preceding and interval 1 day preceding
+        ) as mailles_jours_7j_precedents
+    from metier.fct_meteo_departement_jour as m
+),
+annees as (
+    select code_departement, annee, sum(nb_departs_grands_feux) as departs, count(*) as jours
+    from base
+    group by all
+),
+historique as (
+    select
+        code_departement,
+        annee,
+        1000 * sum(departs) over w / sum(jours) over w as taux_departs_annees_precedentes
+    from annees
+    window w as (
+        partition by code_departement order by annee
+        rows between unbounded preceding and 1 preceding
+    )
+)
+select
+    b.code_departement,
+    b.jour,
+    b.annee,
+    b.mois,
+    {colonnes},
+    b.est_depart_grand_feu::int as cible
+from base as b
+left join historique as h using (code_departement, annee)
+left join occupation as o using (code_departement)
+where b.annee >= {premiere_annee}
+order by b.jour, b.code_departement
+"""
+
+
+class PredictionError(RuntimeError):
+    """Données insuffisantes pour entraîner ou évaluer le modèle."""
+
+
+@dataclass
+class JeuDonnees:
+    x: np.ndarray
+    y: np.ndarray
+    annees: np.ndarray
+    mois: np.ndarray
+    departements: np.ndarray
+
+
+# --- Occupation du sol par département ------------------------------------------------------
+
+
+def maille_par_departement(
+    con: duckdb.DuckDBPyConnection,
+) -> tuple[np.ndarray, list[str], int, int]:
+    """Raster des départements de métropole sur la grille des mailles (0 = hors métropole).
+
+    Renvoie (raster, codes, i_haut, j_gauche) : la maille « i_j » est au pixel
+    (i_haut - i, j - j_gauche), et la valeur k > 0 désigne codes[k - 1].
+    """
+    lignes = [
+        (code, json.loads(geo))
+        for code, geo in con.execute(
+            "select code, geometrie_geojson from raw.ref_departements order by code"
+        ).fetchall()
+        if est_metropole(code)
+    ]
+    if not lignes:
+        raise PredictionError("Aucun département de métropole dans raw.ref_departements")
+    i_bas, i_haut, j_gauche, j_droite = 4100, 5120, -520, 980  # métropole et Corse
+    raster = features.rasterize(
+        ((geo, k) for k, (_, geo) in enumerate(lignes, start=1)),
+        out_shape=(i_haut - i_bas + 1, j_droite - j_gauche + 1),
+        # Le pixel (0, 0) couvre la maille i_haut_j_gauche ; rasterize teste son centre.
+        transform=from_origin(j_gauche * PAS_DEG, (i_haut + 1) * PAS_DEG, PAS_DEG, PAS_DEG),
+        fill=0,
+        dtype="uint8",
+    )
+    return raster, [code for code, _ in lignes], i_haut, j_gauche
+
+
+def occupation_departements(con: duckdb.DuckDBPyConnection) -> list[tuple[str, float, float]]:
+    """(département, part de forêt et lande, part agricole), moyenne de ses mailles CLC."""
+    raster, codes, i_haut, j_gauche = maille_par_departement(con)
+    sommes: dict[str, list[float]] = {}
+    for maille_id, vegetation, agricole in con.execute(
+        "select maille_id, part_foret + part_lande, part_agricole from raw.clc_mailles"
+    ).fetchall():
+        i, j = (int(v) for v in maille_id.split("_"))
+        lig, col = i_haut - i, j - j_gauche
+        if not (0 <= lig < raster.shape[0] and 0 <= col < raster.shape[1]):
+            continue
+        k = int(raster[lig, col])
+        if k:
+            s = sommes.setdefault(codes[k - 1], [0.0, 0.0, 0.0])
+            s[0] += vegetation
+            s[1] += agricole
+            s[2] += 1
+    return [(code, v / n, a / n) for code, (v, a, n) in sorted(sommes.items())]
+
+
+# --- Jeu de données ---------------------------------------------------------------------------
+
+
+def charger_features(con: duckdb.DuckDBPyConnection) -> JeuDonnees:
+    occupation = occupation_departements(con)
+    if not occupation:
+        raise PredictionError("Occupation du sol absente (raw.clc_mailles vide)")
+    con.execute(
+        "create or replace temp table occupation "
+        "(code_departement varchar, part_vegetation_naturelle double, part_agricole double)"
+    )
+    con.executemany("insert into occupation values (?, ?, ?)", occupation)
+    colonnes = ",\n    ".join(FEATURES)
+    # Première année entière de FIRMS : 2001 (MODIS commence le 1er novembre 2000).
+    sql = SQL_FEATURES.format(colonnes=colonnes, premiere_annee=DEBUT.year + 1)
+    lignes = con.execute(sql).fetchall()
+    if not lignes:
+        raise PredictionError("Aucune ligne de features (météo pas encore chargée ?)")
+    dep, _, annee, mois, *_ = zip(*lignes, strict=True)
+    x = np.array([ligne[4:-1] for ligne in lignes], dtype=float)  # None -> nan
+    y = np.array([ligne[-1] for ligne in lignes], dtype=int)
+    return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep))
+
+
+# --- Modèles et évaluation --------------------------------------------------------------------
+
+
+def nouveau_modele() -> HistGradientBoostingClassifier:
+    # Peu de départs (quelques centaines) : arbres petits, feuilles larges, pour ne pas
+    # apprendre par cœur. Graine fixe : l'arrêt anticipé tire un jeu de validation au hasard.
+    return HistGradientBoostingClassifier(
+        learning_rate=0.05,
+        max_iter=300,
+        max_leaf_nodes=15,
+        min_samples_leaf=200,
+        l2_regularization=1.0,
+        random_state=0,
+    )
+
+
+def reference_climatologique(
+    dep: np.ndarray,
+    mois: np.ndarray,
+    y: np.ndarray,
+    dep_test: np.ndarray,
+    mois_test: np.ndarray,
+) -> np.ndarray:
+    """Taux de départs du département pour ce mois, lissé vers le taux national du mois."""
+    taux: dict[tuple[str, int], float] = {}
+    national: dict[int, float] = {}
+    for m in np.unique(mois):
+        sel = mois == m
+        national[int(m)] = float(y[sel].mean())
+    cles = np.char.add(dep.astype(str), np.char.mod("-%02d", mois))
+    uniques, inverse = np.unique(cles, return_inverse=True)
+    departs = np.bincount(inverse, weights=y)
+    jours = np.bincount(inverse)
+    for cle, d, n in zip(uniques, departs, jours, strict=True):
+        code, m = str(cle).rsplit("-", 1)
+        taux[(code, int(m))] = (d + LISSAGE_JOURS * national[int(m)]) / (n + LISSAGE_JOURS)
+    return np.array(
+        [
+            taux.get((str(c), int(m)), national.get(int(m), float(y.mean())))
+            for c, m in zip(dep_test, mois_test, strict=True)
+        ]
+    )
+
+
+def rappel_au_sommet(y: np.ndarray, score: np.ndarray, part: float = PART_ALERTE) -> float:
+    """Part des départs tombés dans la fraction `part` des départements-jours les mieux notés."""
+    if y.sum() == 0:
+        return float("nan")
+    k = max(1, round(part * len(y)))
+    sommet = np.argsort(-score, kind="stable")[:k]
+    return float(y[sommet].sum() / y.sum())
+
+
+def scores(y: np.ndarray, score: np.ndarray) -> dict[str, float]:
+    return {
+        "precision_moyenne": round(float(average_precision_score(y, score)), 4),
+        "auc_roc": round(float(roc_auc_score(y, score)), 4),
+        f"rappel_top_{round(PART_ALERTE * 100)}pct": round(rappel_au_sommet(y, score), 4),
+    }
+
+
+def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> dict[str, Any]:
+    """Validation temporelle : chaque année de test est prédite par les années d'avant."""
+    annees_test = [int(a) for a in np.unique(jeu.annees) if a >= premiere_annee_test]
+    y_tous, p_modele, p_ref, saison = [], [], [], []
+    par_annee = {}
+    for annee in annees_test:
+        entr, test = jeu.annees < annee, jeu.annees == annee
+        if jeu.y[entr].sum() < MIN_DEPARTS or jeu.y[test].sum() == 0:
+            continue
+        modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
+        p = modele.predict_proba(jeu.x[test])[:, 1]
+        r = reference_climatologique(
+            jeu.departements[entr],
+            jeu.mois[entr],
+            jeu.y[entr],
+            jeu.departements[test],
+            jeu.mois[test],
+        )
+        y_tous.append(jeu.y[test])
+        p_modele.append(p)
+        p_ref.append(r)
+        saison.append((jeu.mois[test] >= 6) & (jeu.mois[test] <= 10))
+        par_annee[annee] = {
+            "departs": int(jeu.y[test].sum()),
+            "precision_moyenne_modele": round(float(average_precision_score(jeu.y[test], p)), 4),
+            "precision_moyenne_reference": round(float(average_precision_score(jeu.y[test], r)), 4),
+        }
+    if not y_tous:
+        raise PredictionError("Aucune année de test avec assez de départs pour évaluer")
+    y, pm, pr, s = (np.concatenate(v) for v in (y_tous, p_modele, p_ref, saison))
+    return {
+        "annees_test": sorted(par_annee),
+        "departs_test": int(y.sum()),
+        "taux_base": round(float(y.mean()), 5),
+        "modele": scores(y, pm),
+        "reference_mois_departement": scores(y, pr),
+        "modele_saison": scores(y[s], pm[s]),
+        "reference_saison": scores(y[s], pr[s]),
+        "par_annee": par_annee,
+    }
+
+
+# --- Réentraînement -------------------------------------------------------------------------
+
+
+def departements_complets(con: duckdb.DuckDBPyConnection) -> int:
+    """Départements dont la météo couvre au moins 99 % des jours depuis le début."""
+    return int(
+        storage.scalaire(
+            con,
+            """
+            select count(*) from (
+                select code_departement
+                from raw.meteo_jour
+                group by all
+                having count(*) >= 0.99 * (current_date - ?::date)
+            )
+            """,
+            [DEBUT],
+        )
+    )
+
+
+def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> int | None:
+    ligne = con.execute(
+        "select nb_departements_complets from meta.modele_risque order by entraine_le desc limit 1"
+    ).fetchone()
+    return None if ligne is None else int(ligne[0])
+
+
+def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -> dict[str, Any]:
+    jeu = charger_features(con)
+    if jeu.y.sum() < MIN_DEPARTS:
+        raise PredictionError(f"Seulement {int(jeu.y.sum())} départs de grands feux : trop peu")
+    evaluation = evaluer(jeu)
+    # Modèle final : toutes les années complètes (l'année en cours est partielle).
+    complet = jeu.annees < now.year
+    modele = nouveau_modele().fit(jeu.x[complet], jeu.y[complet])
+    resume = {
+        "nb_departements_complets": nb_complets,
+        "nb_departements": int(np.unique(jeu.departements).size),
+        "premiere_annee": int(jeu.annees.min()),
+        "derniere_annee": int(jeu.annees[complet].max()),
+        "nb_lignes": int(complet.sum()),
+        "nb_departs": int(jeu.y[complet].sum()),
+    }
+    con.execute(
+        "insert into meta.modele_risque values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            now,
+            *resume.values(),
+            json.dumps({"features": list(FEATURES), **evaluation}),
+            pickle.dumps(modele),
+        ],
+    )
+    return {**resume, **evaluation}
+
+
+def run(settings: Settings, *, force: bool = False, now: datetime | None = None) -> dict[str, Any]:
+    """Réentraîne si la couverture météo a changé depuis le dernier entraînement."""
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+    con = storage.connect(settings.duckdb_path)
+    try:
+        con.execute(DDL)
+        nb = departements_complets(con)
+        precedent = dernier_entrainement(con)
+        if not force and precedent == nb:
+            log.info("Modèle déjà entraîné sur %d départements complets : rien à faire", nb)
+            return {"entraine": False, "nb_departements_complets": nb}
+        resultat = entrainer(con, now, nb)
+        log.info(
+            "Modèle entraîné (%d départements, %d départs). Précision moyenne %.3f "
+            "(référence mois x département %.3f)",
+            resultat["nb_departements"],
+            resultat["nb_departs"],
+            resultat["modele"]["precision_moyenne"],
+            resultat["reference_mois_departement"]["precision_moyenne"],
+        )
+        return {"entraine": True, **resultat}
+    finally:
+        con.close()
+
+
+def charger_modele(con: duckdb.DuckDBPyConnection) -> HistGradientBoostingClassifier:
+    """Dernier modèle enregistré (écrit par ce module uniquement)."""
+    ligne = con.execute(
+        "select modele from meta.modele_risque order by entraine_le desc limit 1"
+    ).fetchone()
+    if ligne is None:
+        raise PredictionError("Aucun modèle entraîné dans meta.modele_risque")
+    modele = pickle.loads(ligne[0])  # blob écrit par `entrainer`, jamais externe
+    if not isinstance(modele, HistGradientBoostingClassifier):
+        raise PredictionError("meta.modele_risque ne contient pas un modèle attendu")
+    return modele
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Entraîne et évalue le modèle de risque de grands feux par département"
+    )
+    parser.add_argument("--force", action="store_true", help="réentraîner même sans nouveauté")
+    args = parser.parse_args(argv)
+    try:
+        settings = load_settings(require_key=False)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
+    )
+    try:
+        resultat = run(settings, force=args.force)
+    except (PredictionError, OSError) as exc:
+        log.error("Échec de l'entraînement : %s", exc)
+        return 1
+    print(json.dumps(resultat, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
