@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from feux_pipeline.tableau import carto, exploration, graphiques
+from feux_pipeline.tableau import alertes, carto, exploration, graphiques
 from feux_pipeline.tableau.donnees import Publication
 
 # Nombre minimal d'années complètes pour tracer le début de saison d'une région.
@@ -671,6 +671,17 @@ def carte(pub: Publication) -> dict[str, Any]:
     }
 
 
+def feux_en_cours(pub: Publication) -> dict[str, Any]:
+    return {
+        "periode": periode(pub),
+        **alertes.en_cours(pub),
+        "seuils": {"vegetation": alertes.SEUIL_VEGETATION, "tous": alertes.SEUIL_TOUS},
+        "jours_flux": alertes.JOURS_FLUX,
+        "flux": alertes.FICHIER_FLUX,
+        "lien_carte": alertes.lien_carte,
+    }
+
+
 def methode(pub: Publication) -> dict[str, Any]:
     exclusions = pub.lignes(
         """
@@ -944,6 +955,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
 PAGES: tuple[Page, ...] = (
     Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
     Page("carte.html", "Carte des feux", "carte.html.j2", carte),
+    Page("en-cours.html", "Feux en cours", "en_cours.html.j2", feux_en_cours, menu="En cours"),
     Page(
         "recherche.html",
         "Des feux près de chez moi ?",
