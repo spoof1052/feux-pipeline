@@ -589,6 +589,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
         "meteo": "succes",
         "build": "succes",
         "fraicheur": "succes",
+        "non_regression": "succes",
         "publication": "succes",
     }
     assert manifest(pub_settings)["run_id"] == result.run_id
