@@ -2,6 +2,8 @@
 name = "feux-chat"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+# Une seule adresse publique : pas d'adresse de prévisualisation par version.
+preview_urls = false
 
 [vars]
 ORIGINE_AUTORISEE = "https://spoof1052.github.io"
