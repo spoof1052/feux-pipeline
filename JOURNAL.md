@@ -713,4 +713,29 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 
 **Limites.**
 - Météo observée (réanalyse), pas prévue : pour prédire demain, il faudra les prévisions d'Open-Meteo.
-- La définition d'un grand feu dépend des capteurs FIRMS (VIIRS depuis 2012 voit plus de mailles) : dérive possible entre les premières et les dernières années.
+- La définition d'un grand feu dépend des capteurs FIRMS (VIIRS depuis 2012 voit plus de mailles) : dérive possible entre les premières et les dernières années. Corrigé à l'étape 17b.
+
+## Étape 17b : un seuil de grand feu par satellite (2026-12-12)
+
+Demande de Titouan : corriger l'effet satellite sur la cible du modèle. Trois options comparées (MODIS seul, seuil par satellite, surfaces BDIFF/EFFIS) ; choix du seuil par satellite.
+
+**Constat (métropole, base du 10/12/2026).**
+- Avec un seuil unique de 5 mailles-jours, tous satellites confondus : 20,1 grands feux par an en 2001-2011, 89,6 en 2012-2025 (×4,5). L'arrivée de VIIRS, puis de NOAA-20 et NOAA-21, gonfle les épisodes.
+- MODIS seul resterait homogène, mais Terra a cessé ses observations scientifiques le 1er décembre 2026.
+
+**Décision : un satellite de référence par période, avec son seuil.**
+- Un épisode est un grand feu s'il compte au moins N mailles-jours vues par le satellite de référence de sa date de début : MODIS (Terra + Aqua) jusqu'en 2011, Suomi NPP de 2012 à 2025, NOAA-20 depuis 2026 (Suomi NPP n'est plus produit depuis novembre 2026).
+- Seuils calibrés pour donner autant de grands feux que MODIS à 5 sur les années pleines communes (`feux-calibrage`) : Suomi NPP à 7 (253 contre 240 en 2013-2025), NOAA-20 à 8 (132 contre 138 en 2019-2025).
+- Un seul satellite à la fois, pas « au moins un des satellites » : chaque satellite ajouté ferait encore grossir les épisodes.
+- Résultat : 20,1 grands feux par an en 2001-2011, 20,4 en 2012-2025.
+- Variable dbt `grand_feu_capteurs` ; colonnes `capteur_reference`, `nb_mailles_jours_reference` et `est_grand_feu` dans `agg_episodes`.
+
+**Effet sur le modèle (35 départements dont la météo était chargée, 2016-2026).**
+- Cible plus rare : 81 départs testés au lieu de 372 (taux de base 0,07 % au lieu de 0,27 %).
+- Précision moyenne 0,024 contre 0,0038 pour la référence (×6,4, contre ×3,9 avant) ; AUC 0,892 contre 0,740 ; les 5 % les plus risqués contiennent 59 % des départs (40 % pour la référence).
+
+**Limites.**
+- Les épisodes eux-mêmes sont construits avec tous les satellites : seule leur taille est mesurée par un seul.
+- Le site (filtre « grands feux », alertes) garde le seuil de 5 mailles-jours tous satellites confondus : il décrit ce qu'on voit aujourd'hui, pas une série dans le temps.
+- 2024 n'a aucun départ de grand feu dans ces 35 départements : l'année sort de l'évaluation.
+

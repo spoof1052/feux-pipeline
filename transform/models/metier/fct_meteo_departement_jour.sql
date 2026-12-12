@@ -7,9 +7,9 @@
 --   - évapotranspiration des 30 derniers jours, et le bilan hydrique (pluie moins
 --     évapotranspiration) : très négatif, le sol et la végétation s'assèchent ;
 --   - jours depuis la dernière pluie d'au moins `pluie_min_mm`.
--- Puis les feux du même jour : mailles-jours en feu, et départ d'un grand feu (épisode d'au
--- moins `grand_feu_min_mailles_jours` mailles-jours, dont c'est le premier jour, attribué au
--- département principal de l'épisode).
+-- Puis les feux du même jour : mailles-jours en feu, et départ d'un grand feu (épisode
+-- `est_grand_feu` d'agg_episodes, dont c'est le premier jour, attribué au département
+-- principal de l'épisode).
 
 {{ config(materialized='table') }}
 
@@ -49,7 +49,7 @@ grands_feux as (
 
     select code_departement, date_debut as jour, count(*) as nb_departs_grands_feux
     from {{ ref('agg_episodes') }}
-    where nb_mailles_jours >= {{ var('grand_feu_min_mailles_jours') }}
+    where est_grand_feu
     group by all
 
 )
