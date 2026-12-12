@@ -64,13 +64,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p data
-          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data
-            gunzip data/feux.duckdb.gz
-            echo "Base restaurée : $(du -h data/feux.duckdb | cut -f1)"
-          else
-            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
+          # Une coupure réseau ne doit jamais être prise pour « pas de release » :
+          # on repartirait d'une base vide, puis la sauvegarde écraserait l'historique.
+          # Seul un 404 explicite de l'API veut dire « premier lancement ».
+          release_existe=""
+          for essai in 1 2 3 4; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > /dev/null 2> erreur.txt; then
+              release_existe=oui; break
+            elif grep -q "HTTP 404" erreur.txt; then
+              release_existe=non; break
+            fi
+            echo "Essai $essai : impossible de joindre l'API ($(head -c 200 erreur.txt)), nouvel essai."
+            sleep $((15 * essai))
+          done
+          if [ -z "$release_existe" ]; then
+            echo "::error::API GitHub injoignable : arrêt plutôt que de repartir d'une base vide."
+            exit 1
           fi
+          if [ "$release_existe" = non ]; then
+            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
+            exit 0
+          fi
+          for essai in 1 2 3 4; do
+            rm -f data/feux.duckdb.gz
+            if gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data \
+               && gunzip -t data/feux.duckdb.gz; then
+              gunzip data/feux.duckdb.gz
+              echo "Base restaurée : $(du -h data/feux.duckdb | cut -f1)"
+              exit 0
+            fi
+            echo "Essai $essai : téléchargement interrompu, nouvel essai."
+            sleep $((15 * essai))
+          done
+          echo "::error::Téléchargement de la base impossible après 4 essais."
+          exit 1
 
       # Lancement manuel avec une date seulement. La valeur passe par une variable
       # d'environnement, jamais directement dans le script (pas d'injection de commande).
@@ -108,7 +135,17 @@ jobs:
               --title "Données du pipeline (mises à jour chaque jour)" \
               --notes "Base DuckDB du pipeline, remplacée à chaque exécution quotidienne. Données : NASA FIRMS ; contours : data.gouv.fr (ODbL)."
           fi
-          gh release upload "$RELEASE_TAG" feux.duckdb.gz --clobber
+          for essai in 1 2 3 4; do
+            if gh release upload "$RELEASE_TAG" feux.duckdb.gz --clobber; then
+              break
+            fi
+            if [ "$essai" = 4 ]; then
+              echo "::error::Envoi de la base impossible après 4 essais."
+              exit 1
+            fi
+            echo "Essai $essai : envoi interrompu, nouvel essai."
+            sleep $((15 * essai))
+          done
           echo "Sauvegarde : $(du -h feux.duckdb.gz | cut -f1)"
 
       # Le site n'est construit que si tout a réussi : il lit uniquement la publication,
