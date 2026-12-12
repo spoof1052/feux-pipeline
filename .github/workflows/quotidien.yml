@@ -17,6 +17,13 @@ on:
           ou « max » pour remonter au plus loin. Laisser vide pour une exécution normale.
         required: false
         default: ""
+      accepter_baisse:
+        description: >-
+          Accepter une baisse des chiffres clés (changement de règle voulu) : la publication
+          passe, et ces chiffres deviennent la nouvelle référence.
+        type: boolean
+        required: false
+        default: false
 
 # Moindre privilège : rien par défaut, chaque job déclare ce dont il a besoin.
 permissions: {}
@@ -118,6 +125,7 @@ jobs:
         id: pipeline
         env:
           FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+          FEUX_ACCEPTER_BAISSE: ${{ inputs.accepter_baisse && '1' || '' }}
         run: uv run dagster job execute -m feux_pipeline.orchestration -j pipeline_quotidien
 
       # Toujours sauvegarder, même si un contrôle a bloqué la publication : les nouvelles
@@ -154,6 +162,12 @@ jobs:
       - name: Générer le tableau de bord
         if: success()
         run: uv run feux-site --publication data/publication --sortie site
+
+      # Données ouvertes : tables principales en GeoParquet et documentation dbt (avec le
+      # schéma de lignée), ajoutées au site. Un échec de la documentation ne bloque pas le site.
+      - name: Données ouvertes et documentation dbt
+        if: success()
+        run: uv run feux-donnees-ouvertes --publication data/publication --sortie site
 
       - name: Préparer le site pour GitHub Pages
         if: success()
