@@ -738,4 +738,10 @@ Demande de Titouan : corriger l'effet satellite sur la cible du modèle. Trois o
 - Les épisodes eux-mêmes sont construits avec tous les satellites : seule leur taille est mesurée par un seul.
 - Le site (filtre « grands feux », alertes) garde le seuil de 5 mailles-jours tous satellites confondus : il décrit ce qu'on voit aujourd'hui, pas une série dans le temps.
 - 2024 n'a aucun départ de grand feu dans ces 35 départements : l'année sort de l'évaluation.
+- La définition d'un grand feu dépend des capteurs FIRMS (VIIRS depuis 2012 voit plus de mailles) : dérive possible entre les premières et les dernières années.
 
+## Étape 18 : un chat sur les données, gratuit (2026-12-12)
+
+**Choix du fournisseur : Mistral, offre gratuite.** Gemini gratuit interdit de servir des utilisateurs européens ; Groq gratuit plafonne à 200 000 jetons par jour, une soixantaine de questions avec le résumé. Mistral : 1 milliard de jetons par mois, hébergé en Europe, mais requêtes utilisables pour l'entraînement (d'où l'avertissement sous le chat).
+
+**Architecture.** Un Cloudflare Worker garde la clé, limite le débit (4/min par IP, 30/min au total) et ajoute un résumé des données (`donnees/contexte-ia.md`, régénéré chaque jour avec le site). Le chat n'apparaît que si la variable `SITE_CHAT_URL` est définie. Détails : [docs/etape-18-chat.md](docs/etape-18-chat.md).

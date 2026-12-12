@@ -20,13 +20,14 @@ from datetime import date, datetime
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 from plotly.offline import get_plotlyjs
 
 from feux_pipeline.publish import TABLES
-from feux_pipeline.tableau import alertes, exploration
+from feux_pipeline.tableau import alertes, contexte_ia, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
 from feux_pipeline.tableau.pages import PAGES
@@ -108,7 +109,7 @@ def empreintes_scripts(html: str) -> list[str]:
     return list(vues)
 
 
-def politique_csp(html: str) -> str:
+def politique_csp(html: str, chat_url: str | None = None) -> str:
     """Politique de la page : tout est interdit, sauf ce dont le site a besoin."""
     directives = {
         "default-src": ["'none'"],
@@ -117,7 +118,8 @@ def politique_csp(html: str) -> str:
         # de les lister par empreinte. Un style ne peut pas exécuter de code.
         "style-src": ["'self'", "'unsafe-inline'"],
         "img-src": ["'self'", "data:", "blob:", HOTE_TUILES],
-        "connect-src": ["'self'", HOTE_TUILES],
+        # Le proxy du chat, s'il est configuré, est la seule autre adresse joignable.
+        "connect-src": ["'self'", HOTE_TUILES, *([origine(chat_url)] if chat_url else [])],
         "font-src": ["'self'", "data:"],
         # MapLibre (la carte des feux) découpe son travail dans un « worker » créé en mémoire.
         "worker-src": ["blob:"],
@@ -129,11 +131,13 @@ def politique_csp(html: str) -> str:
     return "; ".join(f"{nom} {' '.join(valeurs)}" for nom, valeurs in directives.items())
 
 
-def securiser(html: str) -> str:
+def securiser(html: str, chat_url: str | None = None) -> str:
     """Remplace le repère du gabarit par la balise CSP propre à cette page."""
     if html.count(BALISE_CSP) != 1:
         raise ValueError("Le gabarit doit contenir le repère CSP une seule fois.")
-    balise = f'<meta http-equiv="Content-Security-Policy" content="{politique_csp(html)}">'
+    balise = (
+        f'<meta http-equiv="Content-Security-Policy" content="{politique_csp(html, chat_url)}">'
+    )
     return html.replace(BALISE_CSP, balise)
 
 
@@ -159,6 +163,22 @@ def url_depot() -> str | None:
     return None
 
 
+def url_chat() -> str | None:
+    """Adresse du proxy du chat (SITE_CHAT_URL). Sans elle, le site n'a pas de chat."""
+    url = os.environ.get("SITE_CHAT_URL", "").strip()
+    if not url:
+        return None
+    if urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
+        raise ValueError(f"SITE_CHAT_URL doit être une adresse https : {url!r}")
+    return url
+
+
+def origine(url: str) -> str:
+    """https://a.b/c?d -> https://a.b (forme attendue par la CSP)."""
+    morceaux = urlsplit(url)
+    return f"{morceaux.scheme}://{morceaux.netloc}"
+
+
 def url_site() -> str:
     """Adresse publique du site (liens absolus du flux RSS), déduite de GitHub Actions ou de
     SITE_URL. Vide en local : le flux garde alors des liens relatifs."""
@@ -179,17 +199,20 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         if tmp.exists():
             shutil.rmtree(tmp)
         (tmp / "donnees").mkdir(parents=True)
+        chat_url = url_chat()
         commun = {
             "pages": PAGES,
             "manifeste": pub.manifeste,
             "depot": url_depot(),
             "libelles_tables": LIBELLES_TABLES,
+            "chat_url": chat_url,
         }
         ecrites = []
         for page in PAGES:
             contexte = page.contexte(pub)
             html = securiser(
-                env.get_template(page.gabarit).render({**commun, **contexte, "page": page})
+                env.get_template(page.gabarit).render({**commun, **contexte, "page": page}),
+                chat_url,
             )
             (tmp / page.fichier).write_text(html, encoding="utf-8")
             ecrites.append(sortie / page.fichier)
@@ -197,6 +220,10 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
 
         (tmp / alertes.FICHIER_FLUX).write_text(
             alertes.flux_rss(pub, url_site(), pub.manifeste.get("publie_le")), encoding="utf-8"
+        )
+        # Résumé des données lu par le proxy du chat (publié même sans chat : il est court).
+        (tmp / "donnees" / contexte_ia.FICHIER).write_text(
+            contexte_ia.resume(pub), encoding="utf-8"
         )
         tailles = exploration.ecrire(pub, tmp / "donnees" / "explorer")
         log.info(

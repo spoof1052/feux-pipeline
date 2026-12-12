@@ -926,6 +926,39 @@ def test_flux_rss(publication: Path):
     assert racine.findtext("channel/lastBuildDate") == "Fri, 04 Dec 2026 05:30:00 +0000"
 
 
+def test_site_sans_chat_par_defaut(publication: Path, tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("SITE_CHAT_URL", raising=False)
+    sortie = tmp_path / "site"
+    build.generer(publication, sortie)
+    html = (sortie / "index.html").read_text(encoding="utf-8")
+    assert 'id="chat"' not in html and "chat.js" not in html
+    # Le résumé lu par le proxy est publié quand même.
+    contexte = (sortie / "donnees" / "contexte-ia.md").read_text(encoding="utf-8")
+    assert "Bouches-du-Rhône, décembre 2026" in contexte
+    assert "| 2025 | 55 | 23 | 41.8 |" in contexte
+
+
+def test_site_avec_chat(publication: Path, tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("SITE_CHAT_URL", "https://feux-chat.exemple.workers.dev/")
+    sortie = tmp_path / "site"
+    build.generer(publication, sortie)
+    for page in pages.PAGES:
+        html = (sortie / page.fichier).read_text(encoding="utf-8")
+        assert 'data-url="https://feux-chat.exemple.workers.dev/"' in html, page.fichier
+        [csp] = re.findall(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html)
+        connect = dict(d.strip().split(" ", 1) for d in csp.split(";"))["connect-src"]
+        assert "https://feux-chat.exemple.workers.dev" in connect.split(), page.fichier
+    assert (sortie / "chat.js").exists()
+
+
+def test_url_chat_refuse_http(monkeypatch):
+    monkeypatch.setenv("SITE_CHAT_URL", "http://feux-chat.exemple/")
+    with pytest.raises(ValueError, match="https"):
+        build.url_chat()
+    monkeypatch.setenv("SITE_CHAT_URL", " ")
+    assert build.url_chat() is None
+
+
 def test_url_site(monkeypatch):
     monkeypatch.delenv("SITE_URL", raising=False)
     monkeypatch.setenv("GITHUB_REPOSITORY", "Spoof/feux-pipeline")

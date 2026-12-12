@@ -210,6 +210,9 @@ jobs:
       # Sinon, le site de la veille reste en ligne.
       - name: Générer le tableau de bord
         if: success()
+        env:
+          # Adresse du proxy du chat (variable du dépôt). Vide : site sans chat.
+          SITE_CHAT_URL: ${{ vars.SITE_CHAT_URL }}
         run: uv run feux-site --publication data/publication --sortie site
 
       # Données ouvertes : tables principales en GeoParquet et documentation dbt (avec le
