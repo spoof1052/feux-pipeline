@@ -571,3 +571,31 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 
 **Problème : débordement sur mobile.**
 - Les libellés longs des listes déroulantes élargissaient la page de la carte à 401 px pour un écran de 390. Les listes ont maintenant une largeur maximale, et le lien de partage peut se couper n'importe où. Toutes les pages tiennent dans 390 px.
+
+## Étape 12 : une seconde source, les surfaces brûlées EFFIS (2026-12-12)
+
+**Décision : EFFIS plutôt que Meteosat (LSA SAF).**
+- EFFIS (Copernicus) publie les contours des surfaces brûlées en Europe dans un seul fichier, sans compte, sous CC BY 4.0.
+- LSA SAF demande un compte (un secret de plus dans la CI), des centaines de milliers de fichiers HDF5, et ses pixels de 3 km sont trop grossiers pour situer un feu dans une commune.
+
+**Décision : intégrer EFFIS malgré un gain modeste.**
+- Simulation sur les 282 feux de 100 ha et plus : 244 vus au lieu de 240 (86,5 % au lieu de 85,1 %), et 92,3 % au lieu de 90,1 % depuis 2016. Le taux de hasard ne bouge pas (4,3 %).
+- Le gain est faible parce qu'EFFIS part en bonne partie des mêmes images MODIS que FIRMS. Titouan a choisi de l'intégrer quand même : une seconde source indépendante du traitement FIRMS rend le résultat plus solide, et un gain mesuré faible reste un résultat.
+- Landiras (août 2022) reste manqué : EFFIS a tracé la surface, mais à Belin-Béliet, à plus de 2 km de la commune déclarée.
+
+**Décision : un chargement par semaine.**
+- Le fichier pèse 260 Mo pour toute l'Europe. EFFIS ne sert qu'à apparier les feux déclarés, dont les exports BDIFF changent une fois par an. Le recharger chaque jour ne servirait à rien.
+- Seuls les contours français sont gardés, coordonnées arrondies à 5 décimales : 21 Mo.
+
+**Problème : mes taux de hasard de l'étape 11 étaient sous-estimés.**
+- Symptôme : en refaisant le calcul pour EFFIS avec une formule plus simple, je trouvais 4,3 % de hasard pour la règle actuelle, et non 3,4 %.
+- Cause : je décalais les dates d'un an dans les deux sens et comptais un feu une seule fois s'il était « vu » dans l'un ou l'autre cas, avant de diviser par deux. Un feu vu par hasard dans les deux cas ne comptait que pour moitié.
+- Résolution : chaque décalage compte séparément. Corrigé : 2,3 % (étape 10), 4,3 % (règle actuelle), 6,9 % (±7 jours), 9,4 % (10 km), 30 % (tout combiné). Le classement ne change pas. Les chiffres sont corrigés dans le README, la doc de l'étape 11, la page Méthode et le commentaire du modèle dbt.
+
+**Problème : le téléchargement renvoyait une page HTML de 329 octets.**
+- Cause : le lien publié redirige vers un autre domaine (`data.effis.emergency.copernicus.eu`), que le proxy de mon bac à sable bloquait.
+- Résolution : le client suit les redirections, et les deux domaines ont été autorisés dans le bac à sable. Une archive illisible lève une erreur claire au lieu de charger une table vide.
+
+**Problème : pyshp ne trouvait pas le shapefile.**
+- Cause : le fichier s'appelle `modis.ba.poly.shp`, et pyshp coupe le nom au premier point.
+- Résolution : le code ouvre lui-même les fichiers .shp, .shx et .dbf et les passe à pyshp.

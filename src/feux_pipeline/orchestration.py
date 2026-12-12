@@ -44,6 +44,7 @@ from dotenv import load_dotenv
 
 from feux_pipeline import (
     bdiff,
+    effis,
     industriels,
     ingest,
     observabilite,
@@ -204,6 +205,27 @@ def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeR
     yield MaterializeResult(asset_key="communes_centres")
 
 
+@asset(
+    group_name="ingestion",
+    description=(
+        "Surfaces brûlées en France cartographiées par EFFIS (raw.effis_surfaces_brulees), "
+        "rechargées une fois par semaine. Non bloquant : en cas d'échec, les contours déjà "
+        "chargés sont gardés."
+    ),
+)
+def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "effis") as suivi:
+        try:
+            suivi.details = dict(effis.run(settings))
+        except (effis.EffisError, OSError) as exc:
+            # Sans EFFIS, l'appariement des feux déclarés se fait avec FIRMS seul.
+            context.log.warning("Surfaces brûlées EFFIS non chargées : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    return MaterializeResult(metadata=dict(suivi.details))
+
+
 # --- Transformation et qualité (dbt) ------------------------------------------------------
 
 
@@ -300,6 +322,7 @@ defs = Definitions(
         referentiel_departements,
         referentiel_industriels,
         feux_declares_bdiff,
+        surfaces_brulees_effis,
         modeles_dbt,
         publication,
     ],

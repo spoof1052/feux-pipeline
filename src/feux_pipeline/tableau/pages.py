@@ -734,6 +734,11 @@ def _taux(vus: int, total: int) -> float | None:
     return round(100 * vus / total, 1) if total else None
 
 
+# EFFIS vise les feux d'environ 30 ha et plus : on mesure son apport sur les feux de 100 ha et
+# plus, ceux qu'il est censé voir à coup sûr.
+SEUIL_EFFIS_HA = 100
+
+
 def detection(pub: Publication) -> dict[str, Any]:
     """Question 3 : quelle part des feux déclarés (BDIFF) les satellites détectent-ils ?"""
     total = pub.lignes(
@@ -743,6 +748,7 @@ def detection(pub: Publication) -> dict[str, Any]:
             count(*) filter (where commune_trouvee and est_metropole) as nb_localises,
             count(*) filter (where not est_metropole) as nb_outre_mer,
             count(*) filter (where est_vu) as nb_vus,
+            count(*) filter (where est_vu_effis and not est_vu_firms) as nb_vus_effis_seul,
             min(annee) as premiere_annee,
             max(annee) as derniere_annee,
             coalesce(sum(surface_ha) filter (where commune_trouvee and est_metropole), 0)
@@ -761,7 +767,8 @@ def detection(pub: Publication) -> dict[str, Any]:
             sum(nb_vus) as nb_vus,
             sum(nb_vus_modis) as nb_vus_modis,
             sum(nb_vus_viirs) as nb_vus_viirs,
-            sum(nb_feux_periode_viirs) as nb_feux_periode_viirs
+            sum(nb_feux_periode_viirs) as nb_feux_periode_viirs,
+            sum(nb_vus_effis_seul) as nb_vus_effis_seul
         from agg_bdiff_detection
         where classe_surface <> 'inconnue'
         group by classe_surface, ordre_classe_surface
@@ -796,6 +803,7 @@ def detection(pub: Publication) -> dict[str, Any]:
         """
         select
             i.nom_commune, i.code_departement, i.date_alerte, i.surface_ha, i.est_vu,
+            i.est_vu_firms, i.est_vu_effis, i.surface_effis_max_ha,
             i.nb_detections, i.delai_detection_jours
         from fct_incendies_declares as i
         where i.surface_ha is not null and i.est_metropole
@@ -803,6 +811,27 @@ def detection(pub: Publication) -> dict[str, Any]:
         limit 15
         """
     )
+    for f in grands_feux:
+        f["vu_par"] = " et ".join(
+            nom for nom, vu in (("FIRMS", f["est_vu_firms"]), ("EFFIS", f["est_vu_effis"])) if vu
+        )
+    # Ce qu'apporte EFFIS, là où il couvre la France (depuis 2016), sur les grands feux.
+    effis = pub.lignes(
+        f"""
+        select
+            count(*) as nb_feux,
+            count(*) filter (where est_vu_firms) as nb_vus_firms,
+            count(*) filter (where est_vu_effis) as nb_vus_effis,
+            count(*) filter (where est_vu) as nb_vus
+        from fct_incendies_declares
+        where commune_trouvee and est_metropole and effis_disponible
+            and surface_ha >= {SEUIL_EFFIS_HA}
+        """
+    )[0]
+    for cle in ("firms", "effis"):
+        effis[f"taux_{cle}"] = _taux(effis[f"nb_vus_{cle}"], effis["nb_feux"])
+    effis["taux"] = _taux(effis["nb_vus"], effis["nb_feux"])
+    effis["seuil_ha"] = SEUIL_EFFIS_HA
     fiables = [c for c in classes if c["fiable"]]
     annees_grands = [a for a in annees if a["nb_grands"]]
     return {
@@ -813,6 +842,7 @@ def detection(pub: Publication) -> dict[str, Any]:
         "classes": classes,
         "annees": annees,
         "grands_feux": grands_feux,
+        "effis": effis if effis["nb_feux"] else None,
         "courbe_annees": graphiques.html(
             graphiques.taux_par_annee(
                 [a["annee"] for a in annees_grands],

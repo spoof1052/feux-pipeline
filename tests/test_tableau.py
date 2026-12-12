@@ -199,7 +199,12 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             (i <= 3) or (i > 30 and i <= 50) as est_vu,
             case when (i <= 3) or (i > 30 and i <= 50) then 2 else 0 end as nb_detections,
             case when (i <= 3) or (i > 30 and i <= 50) then i % 3 - 1 end
-                as delai_detection_jours
+                as delai_detection_jours,
+            -- Grands feux : 31 à 49 vus par FIRMS, 50 par EFFIS seulement, 49 et 50 par EFFIS.
+            (i <= 3) or (i > 30 and i < 50) as est_vu_firms,
+            i in (49, 50) as est_vu_effis,
+            true as effis_disponible,
+            case when i in (49, 50) then 140.0 end as surface_effis_max_ha
         from range(1, 57) as t(i)
         """,
     )
@@ -207,10 +212,11 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         "agg_bdiff_detection",
         """
         select * from (values
-            ('2025-1', 2025, 'moins de 1 ha', 1, 30, 3, 1, 3, 30, 15.0, 1.5),
-            ('2025-4', 2025, '100 ha et plus', 4, 25, 20, 18, 20, 25, 3750.0, 3000.0)
+            ('2025-1', 2025, 'moins de 1 ha', 1, 30, 3, 1, 3, 30, 15.0, 1.5, 0),
+            ('2025-4', 2025, '100 ha et plus', 4, 25, 20, 18, 20, 25, 3750.0, 3000.0, 1)
         ) as t(annee_classe_id, annee, classe_surface, ordre_classe_surface, nb_feux, nb_vus,
-               nb_vus_modis, nb_vus_viirs, nb_feux_periode_viirs, surface_ha, surface_vue_ha)
+               nb_vus_modis, nb_vus_viirs, nb_feux_periode_viirs, surface_ha, surface_vue_ha,
+               nb_vus_effis_seul)
         """,
     )
     table(
@@ -542,6 +548,22 @@ def test_detection_des_feux_declares(publication: Path):
     ]
     assert ctx["annees"][0]["taux_grands"] == 80.0
     assert ctx["grands_feux"][0]["surface_ha"] == 150.0
+    attendu = {(True, False): "FIRMS", (True, True): "FIRMS et EFFIS", (False, True): "EFFIS"}
+    for f in ctx["grands_feux"]:
+        assert f["vu_par"] == attendu.get((f["est_vu_firms"], f["est_vu_effis"]), "")
+    # Apport d'EFFIS sur les 25 feux de 100 ha et plus (un sans commune localisée) : 19 vus par
+    # FIRMS, 1 de plus par EFFIS.
+    assert ctx["effis"] == {
+        "nb_feux": 25,
+        "nb_vus_firms": 19,
+        "nb_vus_effis": 2,
+        "nb_vus": 20,
+        "taux_firms": 76.0,
+        "taux_effis": 8.0,
+        "taux": 80.0,
+        "seuil_ha": 100,
+    }
+    assert ctx["total"]["nb_vus_effis_seul"] == 1
     assert ctx["barres_classes"]
     assert ctx["courbe_annees"]
 

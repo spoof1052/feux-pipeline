@@ -13,6 +13,9 @@
   « vu » si au moins une détection satellite tombe dans sa commune, ou à moins de 2 km de sa limite,
   entre la veille de l'alerte et trois jours après. Les détections écartées des cartes comme site
   industriel ou source persistante comptent ici : un vrai feu peut brûler près d'une usine.
+  Un feu est aussi « vu » si une surface brûlée cartographiée par
+  <a href="https://forest-fire.emergency.copernicus.eu/">EFFIS</a> (Copernicus, depuis 2016) est à
+  moins de 2 km de sa commune et a grandi pendant cette même fenêtre de dates.
 </p>
 
 <div class="tuiles">
@@ -25,12 +28,30 @@
   <p class="aide">Les petits feux échappent presque tous aux satellites : un pixel couvre 14 ha (VIIRS) à 100 ha (MODIS), et un feu vite éteint peut se dérouler entre deux passages.</p>
   {% if barres_classes %}<figure class="graphique">{{ barres_classes | safe }}</figure>{% endif %}
   <table>
-    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th></tr></thead>
+    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th><th scope="col" class="nombre">Vus par EFFIS seulement</th></tr></thead>
     <tbody>
-      {% for c in classes %}<tr><td>{{ c.classe_surface }}</td><td class="nombre">{{ c.nb_feux | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.fiable %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.fiable %}{{ c.taux_modis | nombre(1) }} %{% endif %}</td><td class="nombre">{% if c.fiable and c.taux_viirs is not none %}{{ c.taux_viirs | nombre(1) }} %{% endif %}</td></tr>{% endfor %}
+      {% for c in classes %}<tr><td>{{ c.classe_surface }}</td><td class="nombre">{{ c.nb_feux | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.fiable %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.fiable %}{{ c.taux_modis | nombre(1) }} %{% endif %}</td><td class="nombre">{% if c.fiable and c.taux_viirs is not none %}{{ c.taux_viirs | nombre(1) }} %{% endif %}</td><td class="nombre">{{ (c.nb_vus_effis_seul or 0) | nombre }}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
+
+{% if effis %}
+<section aria-labelledby="titre-effis">
+  <h3 id="titre-effis">Ce qu'apporte une seconde source : EFFIS</h3>
+  <p class="aide">
+    EFFIS, le service feux de forêt de Copernicus, trace les contours des surfaces brûlées à partir des
+    images satellites, pour les feux d'environ 30 ha et plus. Il peut retrouver un feu passé entre deux
+    survols, puisqu'il voit la cicatrice après coup. Mais il part des mêmes images MODIS que FIRMS : il
+    voit surtout les mêmes feux.
+  </p>
+  <div class="tuiles">
+    <div class="tuile"><span class="valeur">{{ effis.nb_feux | nombre }}</span><span class="libelle">feux déclarés de {{ effis.seuil_ha }} ha et plus depuis 2016</span></div>
+    <div class="tuile"><span class="valeur">{{ effis.taux_firms | nombre(1) }} %</span><span class="libelle">vus par FIRMS (points chauds)</span></div>
+    <div class="tuile"><span class="valeur">{{ effis.taux_effis | nombre(1) }} %</span><span class="libelle">vus par EFFIS (surfaces brûlées)</span></div>
+    <div class="tuile"><span class="valeur">{{ effis.taux | nombre(1) }} %</span><span class="libelle">vus par l'un ou l'autre</span></div>
+  </div>
+</section>
+{% endif %}
 
 <section aria-labelledby="titre-annees">
   <h3 id="titre-annees">Année par année</h3>
@@ -50,9 +71,9 @@
 <section aria-labelledby="titre-grands">
   <h3 id="titre-grands">Les 15 plus grands feux déclarés en métropole</h3>
   <table>
-    <thead><tr><th scope="col">Commune</th><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu ?</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Première détection</th></tr></thead>
+    <thead><tr><th scope="col">Commune</th><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu par</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Première détection</th></tr></thead>
     <tbody>
-      {% for f in grands_feux %}<tr><td>{{ f.nom_commune }} ({{ f.code_departement }})</td><td>{{ f.date_alerte | date_fr }}</td><td class="nombre">{{ f.surface_ha | nombre }}</td><td>{{ "oui" if f.est_vu else "non" }}</td><td class="nombre">{{ f.nb_detections | nombre }}</td><td class="nombre">{% if f.delai_detection_jours is not none %}{% if f.delai_detection_jours == 0 %}le jour même{% elif f.delai_detection_jours > 0 %}{{ f.delai_detection_jours }} j après{% else %}{{ -f.delai_detection_jours }} j avant{% endif %}{% endif %}</td></tr>{% endfor %}
+      {% for f in grands_feux %}<tr><td>{{ f.nom_commune }} ({{ f.code_departement }})</td><td>{{ f.date_alerte | date_fr }}</td><td class="nombre">{{ f.surface_ha | nombre }}</td><td>{{ f.vu_par or "personne" }}</td><td class="nombre">{{ f.nb_detections | nombre }}</td><td class="nombre">{% if f.delai_detection_jours is not none %}{% if f.delai_detection_jours == 0 %}le jour même{% elif f.delai_detection_jours > 0 %}{{ f.delai_detection_jours }} j après{% else %}{{ -f.delai_detection_jours }} j avant{% endif %}{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
@@ -62,7 +83,8 @@
   un feu satellite voisin, sans rapport, peut être pris pour lui, surtout dans les grandes communes en été.
   À l'inverse, un grand feu peut être manqué : la BDIFF date l'alerte et place le départ, mais le
   feu peut s'être déplacé à plusieurs kilomètres, ou avoir brûlé entre deux passages de satellite. La BDIFF ne recense que les feux de forêt (et de maquis ou garrigue),
-  pas les feux agricoles, qui font une grande part des détections satellites.
+  pas les feux agricoles, qui font une grande part des détections satellites. EFFIS ne distingue pas un
+  incendie d'un brûlage dirigé, et ses dates encadrent le feu sans donner l'heure de départ.
 </aside>
 {% endif %}
 {% endblock %}

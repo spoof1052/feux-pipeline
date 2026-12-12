@@ -35,6 +35,7 @@ flowchart LR
         DEP["🗺️ <b>data.gouv.fr</b><br/><small>contours des départements</small>"]
         IREP["🏭 <b>Registre IREP</b><br/><small>9 526 sites industriels</small>"]
         BDIFF["🚒 <b>BDIFF</b><br/><small>52 811 feux déclarés · 2006-2025</small>"]
+        EFFIS["🔥 <b>EFFIS</b><br/><small>surfaces brûlées · Copernicus</small>"]
     end
 
     subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
@@ -47,11 +48,11 @@ flowchart LR
             MET[("<b>metier</b><br/><small>feux · épisodes</small>")]
             OBS[("<b>observabilite</b><br/><small>runs · contrôles</small>")]
         end
-        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>124 contrôles dbt</small>"}}
+        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>132 contrôles dbt</small>"}}
     end
 
     REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 103 Mo</small>")]
-    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 7 pages</small>"]
+    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 8 pages</small>"]
     ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
 
   end
@@ -60,6 +61,7 @@ flowchart LR
     DEP --> ING
     IREP --> ING
     BDIFF --> ING
+    EFFIS --> ING
     ING --> RAW
     RAW -- "dbt" --> NET
     NET -- "dbt" --> MET
@@ -76,7 +78,7 @@ flowchart LR
     classDef gate fill:#ee6a1c,stroke:#ffd08a,stroke-width:2px,color:#0b1020
     classDef ok fill:#0d2a2f,stroke:#18a9bb,stroke-width:2px,color:#e8e6e3
     classDef alert fill:#2a1020,stroke:#d9468a,stroke-width:2px,color:#e8e6e3
-    class FIRMS,DEP,IREP source
+    class FIRMS,DEP,IREP,BDIFF,EFFIS source
     class ING step
     class RAW,NET,MET,OBS,REL store
     class GATE gate
@@ -87,11 +89,11 @@ flowchart LR
     style RUN fill:#0b1020,stroke:#3a4466,color:#9aa3b5
     style DUCK fill:#120f14,stroke:#4a2316,color:#ffd08a
 
-    linkStyle 0,1,2,3 stroke:#18a9bb,stroke-width:1.6px
-    linkStyle 4,5,6,7,8 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
-    linkStyle 9 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 10 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 11 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
+    linkStyle 0,1,2,3,4 stroke:#18a9bb,stroke-width:1.6px
+    linkStyle 5,6,7,8,9 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
+    linkStyle 10 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 11 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 12 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
 ```
 
 | Couche | Rôle | Outils |
@@ -121,6 +123,7 @@ cp .env.example .env         # puis renseigner FIRMS_MAP_KEY
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
 uv run feux-ref              # contours des départements et sites industriels (une fois)
 uv run feux-bdiff            # feux déclarés (exports BDIFF de data/bdiff/) et contours de leurs communes
+uv run feux-effis            # surfaces brûlées EFFIS en France (fichier de 260 Mo, rechargé chaque semaine)
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
@@ -151,13 +154,14 @@ Ces chiffres sont mesurés dans la base de production après le rattrapage de to
 | Grands feux (épisodes d'au moins 5 mailles-jours, affichés par défaut) | 1 646 épisodes, 20 819 mailles-jours, dans 83 départements |
 | Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (744) et février 2019 (603) ; Gironde, juillet 2022 (542) |
 | Début de saison (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
-| Feux déclarés vus par satellite (BDIFF 2006-2025, métropole, 50 946 feux localisés) | 9,1 % des feux, mais 71 % de la surface brûlée : 4,4 % des feux de moins de 1 ha, 16,3 % de 1 à 10 ha, 51,6 % de 10 à 100 ha, 82,3 % des feux de 100 ha et plus (règle de l'étape 10). En comptant aussi les détections écartées comme industrielles ou persistantes, la simulation donne 85,1 %, pour un hasard qui passe de 2,0 à 3,4 % : c'est la règle depuis l'étape 11 |
+| Feux déclarés vus par satellite (BDIFF 2006-2025, métropole, 50 946 feux localisés) | 9,1 % des feux, mais 71 % de la surface brûlée : 4,4 % des feux de moins de 1 ha, 16,3 % de 1 à 10 ha, 51,6 % de 10 à 100 ha, 82,3 % des feux de 100 ha et plus (règle de l'étape 10). En comptant aussi les détections écartées comme industrielles ou persistantes, la simulation donne 85,1 %, pour un hasard qui passe de 2,3 à 4,3 % : c'est la règle depuis l'étape 11 |
+| Apport d'EFFIS (surfaces brûlées Copernicus), simulé sur les 282 feux de 100 ha et plus | 244 vus au lieu de 240 (86,5 %) ; depuis 2016, où EFFIS couvre la France, 92,3 % au lieu de 90,1 %. Aucune hausse du hasard (4,3 %). Le gain est faible car EFFIS part des mêmes images MODIS |
 | Effet de VIIRS sur les feux de 10 ha et plus | 40,0 % vus avant 2012 (MODIS seul), 61,2 % depuis |
 | Robustesse de l'appariement (feux de 10 ha et plus) | 55,5 % à 2 km ; 50,4 % à 0 km, 58,0 % à 5 km. Avec les dates décalées d'un an, 1,8 % des feux seraient « vus » par hasard |
 | Rattrapage de l'historique (GitHub Actions) | 3 343 fenêtres de 5 jours, 0 échec, 794 772 lignes nouvelles, 1 h 22 dont 40 min de pauses imposées par le quota de l'API |
 | Pipeline complet sur toute l'archive | 1 min 41 s (dont 97 s de dbt), plus 37 s au premier chargement de la BDIFF |
 | Base sauvegardée | 299 Mo, 135 Mo compressée |
-| Tests | 187 tests pytest, plus 124 tests de données et 6 tests unitaires dbt |
+| Tests | 197 tests pytest, plus 132 tests de données et 6 tests unitaires dbt |
 | Coût | 0 € : GitHub Actions, GitHub Pages et des données ouvertes |
 
 Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 jours que sa documentation annonce, puis elle a coupé le deuxième run au quota. Les deux échecs et leurs correctifs sont dans le [journal](JOURNAL.md).
@@ -169,12 +173,13 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
 - **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)). Sur les 31 feux de plus de 1 000 ha, 3 n'étaient pas appariés à l'étape 10 : le feu de Landiras d'août 2022 (repris le 9 août, mais déclaré le 12, quand il brûlait à 4 km de la commune), celui de Rognac en 2016 (détections proches écartées comme industrielles, retrouvé depuis l'étape 11) et celui de Vendémian en 2009.
 - **La recherche par commune part du centre de la commune**, pas de ses limites : dans une grande commune, un rayon de 2 km n'en couvre qu'une partie.
+- **EFFIS ne couvre la France que depuis 2016**, ne vise que les feux d'environ 30 ha et plus, et ne distingue pas un incendie d'un brûlage dirigé. Ses dates encadrent le feu sans donner l'heure de départ.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
 - **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
 ### Pour aller plus loin
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Journal](JOURNAL.md)
 
 ## English
 
@@ -222,6 +227,7 @@ cp .env.example .env         # then set FIRMS_MAP_KEY
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # department boundaries and industrial sites (once)
 uv run feux-bdiff            # declared fires (BDIFF exports in data/bdiff/) and their municipalities
+uv run feux-effis            # EFFIS burnt areas in France (260 MB file, reloaded weekly)
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/
 python -m http.server 8000 --directory site   # then open http://localhost:8000 (filters read JSON files)
@@ -252,13 +258,14 @@ These figures are measured in the production database after the backfill of the 
 | Large fires (episodes of at least 5 cell-days, shown by default) | 1,646 episodes, 20,819 cell-days, in 83 departments |
 | Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (744) and February 2019 (603); Gironde, July 2022 (542) |
 | Season start (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
-| Declared fires seen by satellite (BDIFF 2006–2025, mainland, 50,946 located fires) | 9.1 % of fires, but 71 % of the burned area: 4.4 % of fires under 1 ha, 16.3 % at 1–10 ha, 51.6 % at 10–100 ha, 82.3 % of fires of 100 ha or more (step 10 rule). Also counting detections excluded as industrial or persistent, the simulation gives 85.1 %, with chance matches rising from 2.0 to 3.4 %: this is the rule since step 11 |
+| Declared fires seen by satellite (BDIFF 2006–2025, mainland, 50,946 located fires) | 9.1 % of fires, but 71 % of the burned area: 4.4 % of fires under 1 ha, 16.3 % at 1–10 ha, 51.6 % at 10–100 ha, 82.3 % of fires of 100 ha or more (step 10 rule). Also counting detections excluded as industrial or persistent, the simulation gives 85.1 %, with chance matches rising from 2.3 to 4.3 %: this is the rule since step 11 |
+| Contribution of EFFIS (Copernicus burnt areas), simulated on the 282 fires of 100 ha or more | 244 seen instead of 240 (86.5 %); since 2016, when EFFIS covers France, 92.3 % instead of 90.1 %. No increase in chance matches (4.3 %). The gain is small because EFFIS starts from the same MODIS images |
 | Effect of VIIRS on fires of 10 ha or more | 40.0 % seen before 2012 (MODIS only), 61.2 % since |
 | Robustness of the matching (fires of 10 ha or more) | 55.5 % at 2 km; 50.4 % at 0 km, 58.0 % at 5 km. With dates shifted by one year, 1.8 % of fires would be "seen" by chance |
 | History backfill (GitHub Actions) | 3,343 five-day windows, 0 failures, 794,772 new rows, 1 h 22 min including 40 min of pauses forced by the API quota |
 | Full pipeline on the whole archive | 1 min 41 s (97 s of dbt), plus 37 s the first time BDIFF is loaded |
 | Backed-up database | 299 MB, 135 MB compressed |
-| Tests | 187 pytest tests, plus 124 dbt data tests and 6 dbt unit tests |
+| Tests | 197 pytest tests, plus 132 dbt data tests and 6 dbt unit tests |
 | Cost | €0: GitHub Actions, GitHub Pages and open data |
 
 The backfill succeeded on the third attempt. The API refused the 10-day windows its documentation advertises, then cut the second run off at the quota. Both failures and their fixes are in the [journal](JOURNAL.md).
@@ -270,13 +277,14 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
 - **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)). Of the 31 fires over 1,000 ha, 3 were not matched at step 10: the Landiras fire of August 2022 (restarted on 9 August but declared on the 12th, when it was burning 4 km from the municipality), Rognac in 2016 (nearby detections excluded as industrial, matched since step 11) and Vendémian in 2009.
 - **The municipality search starts from the municipality's centre**, not its boundary: in a large municipality, a 2 km radius only covers part of it.
+- **EFFIS only covers France since 2016**, targets fires of about 30 ha or more, and does not tell a wildfire from a prescribed burn. Its dates bracket the fire without giving the start time.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
 - **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
 
 ### Further reading (French)
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Journal](JOURNAL.md)
 
 ---
 
-*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements et des communes / Department and municipality boundaries : data.gouv.fr (ODbL). Feux de forêt déclarés / Declared forest fires : BDIFF, http://bdiff.agriculture.gouv.fr (droits de reproduction réservés et strictement limités / reproduction rights reserved). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*
+*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements et des communes / Department and municipality boundaries : data.gouv.fr (ODbL). Feux de forêt déclarés / Declared forest fires : BDIFF, http://bdiff.agriculture.gouv.fr (droits de reproduction réservés et strictement limités / reproduction rights reserved). Surfaces brûlées / Burnt areas : EFFIS, Copernicus (© European Union, 1995-2026, CC BY 4.0). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*
