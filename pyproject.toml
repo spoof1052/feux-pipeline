@@ -19,6 +19,7 @@ dependencies = [
     "pyshp>=3.1.14",
     "python-dotenv>=1.0",
     "rasterio>=1.5.2",
+    "scikit-learn>=1.6",
 ]
 
 [project.scripts]
@@ -34,6 +35,7 @@ feux-effis = "feux_pipeline.effis:main"
 feux-occupation-sol = "feux_pipeline.occupation_sol:main"
 feux-meteo = "feux_pipeline.meteo:main"
 feux-donnees-ouvertes = "feux_pipeline.donnees_ouvertes:main"
+feux-prediction = "feux_pipeline.prediction:main"
 
 [dependency-groups]
 dev = [
@@ -72,5 +74,5 @@ no_implicit_optional = true
 
 [[tool.mypy.overrides]]
 # Bibliothèques sans annotations publiées.
-module = ["plotly.*", "rasterio.*"]
+module = ["plotly.*", "rasterio.*", "sklearn.*"]
 ignore_missing_imports = true

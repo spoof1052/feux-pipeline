@@ -50,6 +50,7 @@ from feux_pipeline import (
     meteo,
     observabilite,
     occupation_sol,
+    prediction,
     publish,
     reference,
     storage,
@@ -339,6 +340,35 @@ def publication(context: AssetExecutionContext) -> MaterializeResult:
     )
 
 
+# --- Modèle de risque ---------------------------------------------------------------------
+
+
+@asset(
+    group_name="prediction",
+    deps=[AssetKey(["metier", "fct_meteo_departement_jour"])],
+    description=(
+        "Modèle de risque de départ d'un grand feu par département et par jour, évalué en "
+        "validation temporelle (meta.modele_risque). Réentraîné seulement quand le nombre de "
+        "départements à météo complète change. Non bloquant."
+    ),
+)
+def modele_risque(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "prediction") as suivi:
+        try:
+            resultat = prediction.run(settings)
+            suivi.details = {
+                k: resultat[k]
+                for k in ("entraine", "nb_departements_complets", "nb_departs", "modele")
+                if k in resultat
+            }
+        except (prediction.PredictionError, OSError) as exc:
+            context.log.warning("Modèle de risque non entraîné : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    return MaterializeResult(metadata={k: str(v) for k, v in suivi.details.items()})
+
+
 # --- Job et planification -----------------------------------------------------------------
 
 # Exécution dans un seul processus : DuckDB n'accepte qu'un écrivain à la fois, et
@@ -371,6 +401,7 @@ defs = Definitions(
         meteo_departements,
         modeles_dbt,
         publication,
+        modele_risque,
     ],
     jobs=[pipeline_quotidien],
     schedules=[planification_quotidienne],

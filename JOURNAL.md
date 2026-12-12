@@ -688,3 +688,29 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Décision : non-régression des chiffres clés avant l'export.**
 - Les tests dbt ne voient pas une table cohérente mais amputée. Baisse de plus de 1 % d'un stock : publication bloquée ; hausse de plus de 25 % ou écart de plus d'un point sur une part : alerte. Référence dans `meta.chiffres_cles`. Une baisse voulue passe avec la case « accepter_baisse » du lancement manuel.
 - Limite : le premier passage enregistre les chiffres sans comparer. GeoParquet réel et doc dbt vérifiés seulement en CI (extension spatiale absente du bac à sable).
+
+## Étape 17a : premier modèle de risque de grands feux (2026-12-12)
+
+**Décision : un département-jour, une cible, un modèle simple.**
+- Cible : départ d'un grand feu (épisode d'au moins 5 mailles-jours) ce jour-là dans le département.
+- 16 features connues le jour même ou avant : météo et cumuls, jour de l'année, part de forêt et lande et part agricole du département (Corine rastérisé sur les contours des départements, sans extension spatiale), taux de départs des années précédentes, mailles-jours en feu des 7 jours précédents.
+- Gradient boosting sur arbres (scikit-learn), qui gère les valeurs manquantes. Arbres petits : quelques centaines de départs seulement.
+
+**Décision : validation temporelle, contre une référence climatologique.**
+- Chaque année de 2016 à 2026 est prédite par un modèle entraîné sur les années d'avant uniquement.
+- Référence : taux de départs du département pour ce mois, lissé vers le taux national.
+
+**Résultat sur 24 départements complets (25 avec la Drôme partielle, 2001-2026, 231 départs testés, taux de base 0,24 %).**
+- Précision moyenne 0,065 contre 0,011 pour la référence (×5,7) ; AUC 0,895 contre 0,796.
+- Les 5 % de départements-jours les plus risqués contiennent 53 % des départs (34 % pour la référence).
+- En saison (juin-octobre) : précision moyenne 0,021 contre 0,010, rappel au sommet 35 % contre 28 %.
+- Météo seule (sans occupation du sol ni historique) : précision moyenne 0,027, déjà ×2,4 la référence.
+- Le modèle bat la référence 10 années sur 11 ; 2018 (4 départs) est l'exception.
+
+**Décision : réentraîner seulement quand la couverture météo change.**
+- Asset Dagster `modele_risque` après dbt, non bloquant. Il compte les départements dont la météo couvre 99 % des jours ; si ce nombre a changé depuis le dernier entraînement, il réentraîne et enregistre scores et modèle dans `meta.modele_risque` (sauvegardée avec la base dans la release).
+- Le rattrapage météo terminé, il réentraîne une dernière fois sur les 96 départements, puis ne fait plus rien. `feux-prediction --force` pour réentraîner à la main.
+
+**Limites.**
+- Météo observée (réanalyse), pas prévue : pour prédire demain, il faudra les prévisions d'Open-Meteo.
+- La définition d'un grand feu dépend des capteurs FIRMS (VIIRS depuis 2012 voit plus de mailles) : dérive possible entre les premières et les dernières années.
