@@ -68,6 +68,10 @@ vars:
   # Grand feu : un épisode d'au moins N mailles-jours (choix de l'étape 11, le même que le
   # site). Sert à relier la météo au départ des grands feux.
   grand_feu_min_mailles_jours: 5
+  # Feu de végétation naturelle : épisode dont les mailles sont en moyenne au moins pour
+  # cette part en forêt ou en lande (Corine Land Cover). Feu agricole : idem pour les
+  # cultures et prairies. Mesuré à l'étape 14 face à la BDIFF.
+  vegetation_naturelle_min_part: 0.5
   # Un jour « de pluie » : au moins N mm. En dessous, la pluie ne mouille pas la végétation.
   pluie_min_mm: 1
 

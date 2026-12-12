@@ -120,6 +120,19 @@ create table if not exists raw.effis_surfaces_brulees (
     loaded_at timestamp
 );
 
+-- Occupation du sol de chaque maille de 0,01° de métropole (Corine Land Cover 2018) : part
+-- de la maille dans chaque grand type de milieu. Données statiques, chargées une fois.
+create table if not exists raw.clc_mailles (
+    maille_id varchar primary key,
+    part_foret double not null,
+    part_lande double not null,
+    part_agricole double not null,
+    part_artificiel double not null,
+    part_autre double not null,
+    source_url varchar,
+    loaded_at timestamp
+);
+
 -- Météo quotidienne au centre de chaque département de métropole (Open-Meteo, réanalyse
 -- ERA5). Jour en UTC. Une ligne rechargée remplace l'ancienne (les derniers jours sont
 -- provisoires et redemandés à chaque exécution).

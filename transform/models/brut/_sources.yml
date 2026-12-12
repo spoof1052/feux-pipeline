@@ -257,6 +257,37 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+  - name: clc
+    description: >
+      Occupation du sol Corine Land Cover 2018 (SDES, Licence Ouverte), résumée par maille
+      de 0,01° par `feux-occupation-sol`. Données statiques, chargées une fois.
+    schema: raw
+    tables:
+      - name: clc_mailles
+        config:
+          meta:
+            dagster:
+              asset_key: ["occupation_sol_clc"]
+        description: "Une maille de métropole par ligne. Clé : maille_id."
+        columns:
+          - name: maille_id
+            description: Maille (floor(lat / 0,01) || '_' || floor(lon / 0,01)), comme les détections.
+            data_tests: [unique, not_null]
+          - name: part_foret
+            description: Part de la maille en forêt (postes CLC 311 à 313), de 0 à 1.
+          - name: part_lande
+            description: Part en pelouses, landes, maquis, garrigues, forêt en mutation et zones incendiées (321 à 324, 334).
+          - name: part_agricole
+            description: Part en terres agricoles (postes 2xx, prairies comprises).
+          - name: part_artificiel
+            description: Part en territoires artificialisés (postes 1xx).
+          - name: part_autre
+            description: Part en roches, plages, zones humides et eau. Le reste (mer, étranger) n'est pas compté.
+          - name: source_url
+            description: Adresse du fichier téléchargé.
+          - name: loaded_at
+            description: Horodatage (UTC) du chargement.
+
   - name: meteo
     description: >
       Météo quotidienne au centre de chaque département de métropole, réanalyse ERA5 servie

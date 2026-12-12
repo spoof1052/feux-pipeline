@@ -285,6 +285,29 @@ models:
         description: Code Insee de la commune.
         data_tests: [unique, not_null]
 
+  - name: stg_clc__mailles
+    description: >
+      Occupation du sol de chaque maille de métropole (Corine Land Cover 2018), en parts de
+      cinq milieux, avec le milieu dominant.
+    columns:
+      - name: maille_id
+        description: Maille de la grille de 0,01°.
+        data_tests: [unique, not_null]
+      - name: part_vegetation_naturelle
+        description: Forêt + lande, de 0 à 1.
+        data_tests:
+          - not_null
+          - valeur_entre:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: milieu_dominant
+        description: Milieu qui couvre la plus grande part de la maille.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['forêt', 'lande', 'agricole', 'artificiel', 'autre']
+
   - name: stg_effis__surfaces_brulees
     description: >
       Surfaces brûlées EFFIS en France, en Lambert-93 (mètres), avec leur rectangle englobant

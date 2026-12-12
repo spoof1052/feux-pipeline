@@ -645,3 +645,21 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Résolution.**
 - L'existence de la release passe par l'API : seul un `HTTP 404` explicite veut dire « premier lancement ». Toute autre erreur est réessayée, puis arrête le job.
 - Le téléchargement et l'envoi de la base sont réessayés 4 fois, avec une attente croissante (15, 30, 45 s). L'archive téléchargée est vérifiée (`gunzip -t`) avant d'être décompressée.
+
+## Étape 14 : feux agricoles ou feux de végétation naturelle (2026-12-12)
+
+**Décision : Corine Land Cover 2018 du SDES, résumé par maille de 0,01°.**
+- Licence Ouverte, un seul fichier pour la métropole, hôte déjà autorisé. Une table statique `raw.clc_mailles` (746 604 mailles) calculée une fois : pas de téléchargement quotidien.
+- Cinq milieux. La lande (maquis, garrigues, landes, zones incendiées) est regroupée avec la forêt : la BDIFF recense les deux.
+
+**Problème : l'index spatial était trop lent.**
+- Symptôme : 6 minutes pour un million de points (et plus de 15 minutes pour 4 × 4 points par maille dans l'ancienne discussion).
+- Cause : des polygones géants (jusqu'à 214 568 sommets) ; chaque test de point les parcourt.
+- Résolution : rastérisation à 100 m avec rasterio (28 s), puis lecture directe de 5 × 5 points par maille. 46 s au total.
+
+**Problème : l'extension spatiale de DuckDB ne se télécharge pas dans mon bac à sable.**
+- Les modèles dbt ont été vérifiés en rendant leur SQL à la main sur une copie de la base de production ; le build complet est laissé à la CI.
+
+**Résultat (épisodes 2006-2025, métropole).**
+- 59 % des épisodes FIRMS sont agricoles ; 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle et 9,0 % de l'ensemble.
+- Face au seuil de taille (≥ 5 mailles-jours) : la végétation naturelle garde 75 % des épisodes liés à un feu déclaré de 10 ha ou plus, contre 25 % pour le seuil. Le seuil reste plus précis (28,8 % de déclarés) mais rate la plupart des feux moyens.

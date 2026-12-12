@@ -353,6 +353,26 @@ models:
       - name: libelle
         description: Nom lisible de l'épisode, « Département, mois année » du premier jour.
         data_tests: [not_null]
+      - name: part_vegetation_naturelle
+        description: >
+          Part moyenne des mailles-jours de l'épisode en forêt ou en lande (Corine Land Cover
+          2018). NULL hors de la couche (outre-mer).
+        data_tests:
+          - valeur_entre:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: part_agricole
+        description: Part moyenne en terres agricoles (cultures, vignes, vergers, prairies).
+      - name: type_feu
+        description: >
+          « végétation naturelle » si part_vegetation_naturelle atteint
+          `vegetation_naturelle_min_part`, « agricole » si part_agricole l'atteint, sinon
+          « mixte ou autre ». NULL hors de la couche CLC.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['végétation naturelle', 'agricole', 'mixte ou autre']
       - name: rang
         description: 1 pour le plus grand épisode.
         data_tests: [unique, not_null]
