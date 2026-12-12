@@ -599,3 +599,11 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 **Problème : pyshp ne trouvait pas le shapefile.**
 - Cause : le fichier s'appelle `modis.ba.poly.shp`, et pyshp coupe le nom au premier point.
 - Résolution : le code ouvre lui-même les fichiers .shp, .shx et .dbf et les passe à pyshp.
+
+## Chiffres de production après les étapes 11 et 12 (2026-12-12)
+
+- Le run de production confirme les simulations : 244 feux de 100 ha et plus vus sur 282 (86,5 %), dont 4 par EFFIS seul ; 167 sur 181 depuis 2016.
+- Sur les 50 946 feux localisés, 10,7 % sont vus (9,1 % avec la règle de l'étape 10), pour 74,3 % de la surface brûlée (71 %). Par classe : 6,0 % des moins de 1 ha, 17,7 % de 1 à 10 ha, 53,1 % de 10 à 100 ha.
+- La hausse chez les petits feux (de 4,4 à 6,0 %) vient surtout des détections écartées comme industrielles ou persistantes, que l'appariement compte maintenant. Une partie peut être due au hasard, plus fort pour les petits feux, qui sont nombreux dans les communes proches des usines. Je ne l'ai pas mesuré classe par classe.
+- Sur les 31 feux de plus de 1 000 ha, il n'en manque plus que 2 : Landiras (2022) et Vendémian (2009). Rognac (2016) est retrouvé.
+- Vérification du taux de hasard de l'étape 10 pour les feux de 10 ha et plus : 2,9 % avec la formule corrigée, ce qui confirme les « 3 % » notés à l'étape 10. Le README attribuait par erreur le 1,8 % (qui vaut pour tous les feux) aux feux de 10 ha et plus : corrigé. Avec la règle actuelle, ce hasard est de 3,9 %.
