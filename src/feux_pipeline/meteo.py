@@ -59,6 +59,9 @@ RECOUVREMENT_JOURS = 10
 TRANCHE_JOURS = 366
 # Sous le quota horaire de 5 000 appels, avec de la marge pour les autres exécutions.
 BUDGET = 4500.0
+# Limite de 600 appels par minute : Open-Meteo répond 429 « Minutely API request limit
+# exceeded » ; on attend la minute suivante au lieu d'arrêter le run.
+PAUSE_MINUTE_S = 61.0
 
 
 class MeteoError(RuntimeError):
@@ -197,7 +200,12 @@ class ClientMeteo:
                 error: Exception = exc
             else:
                 if resp.status_code == 429:
-                    raise QuotaAtteintError(f"Quota Open-Meteo atteint : {resp.text[:200]}")
+                    motif = resp.text[:300]
+                    if "minut" not in motif.lower() or attempt == self.attempts:
+                        raise QuotaAtteintError(f"Quota Open-Meteo atteint : {motif}")
+                    log.warning("Limite par minute (%s), pause de %.0f s", motif, PAUSE_MINUTE_S)
+                    self.sleep(PAUSE_MINUTE_S)
+                    continue
                 if resp.status_code < 500:
                     if resp.status_code >= 400:
                         raise MeteoError(

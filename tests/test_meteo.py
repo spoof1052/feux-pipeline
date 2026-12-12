@@ -196,6 +196,47 @@ def test_client_requete_refusee():
         client.recuperer(Requete(Point("33", 44.5, -0.5), date(2026, 1, 1), date(2026, 1, 2)))
 
 
+MINUTE = {
+    "error": True,
+    "reason": "Minutely API request limit exceeded. Please try again in one minute.",
+}
+HEURE = {
+    "error": True,
+    "reason": "Hourly API request limit exceeded. Please try again in the next hour.",
+}
+REQ = Requete(Point("33", 44.5, -0.5), date(2026, 1, 1), date(2026, 1, 2))
+
+
+@respx.mock
+def test_client_attend_apres_la_limite_par_minute():
+    route = respx.get(URL).mock(
+        side_effect=[
+            httpx.Response(429, json=MINUTE),
+            httpx.Response(200, json=reponse(date(2026, 1, 1), date(2026, 1, 2))),
+        ]
+    )
+    pauses: list[float] = []
+    meteo.ClientMeteo(URL, sleep=pauses.append).recuperer(REQ)
+    assert route.call_count == 2 and pauses == [meteo.PAUSE_MINUTE_S]
+
+
+@respx.mock
+def test_client_limite_par_minute_persistante_arrete():
+    route = respx.get(URL).mock(return_value=httpx.Response(429, json=MINUTE))
+    with pytest.raises(QuotaAtteintError, match="Minutely"):
+        meteo.ClientMeteo(URL, sleep=lambda _: None).recuperer(REQ)
+    assert route.call_count == 3
+
+
+@respx.mock
+def test_client_limite_horaire_arrete_sans_attendre():
+    respx.get(URL).mock(return_value=httpx.Response(429, json=HEURE))
+    pauses: list[float] = []
+    with pytest.raises(QuotaAtteintError, match="Hourly"):
+        meteo.ClientMeteo(URL, sleep=pauses.append).recuperer(REQ)
+    assert pauses == []
+
+
 def test_quota_est_une_erreur_meteo():
     assert issubclass(QuotaAtteintError, MeteoError)
 
