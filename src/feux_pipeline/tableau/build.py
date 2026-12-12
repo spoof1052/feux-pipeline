@@ -61,6 +61,8 @@ LIBELLES_TABLES = {
     "fct_incendies_declares": "feux déclarés (BDIFF)",
     "agg_bdiff_detection": "taux de détection",
     "dim_communes": "communes",
+    "fct_meteo_departement_jour": "météo par département et jour",
+    "agg_meteo_grands_feux": "sécheresse et grands feux",
     "dim_departements": "départements",
     "dim_regions": "régions",
     "obs_executions": "exécutions",

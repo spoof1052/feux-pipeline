@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from feux_pipeline import bdiff, effis, industriels, publish, reference, storage, transform
+from feux_pipeline import bdiff, effis, industriels, meteo, publish, reference, storage, transform
 from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
@@ -208,6 +208,17 @@ def db(tmp_path, monkeypatch) -> Path:
     )
     con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
+    # Météo de la Gironde autour du feu des 12-13 juillet : sèche depuis le 5.
+    con = storage.connect(path)
+    meteo.charger(
+        con,
+        [
+            ("33", date(2026, 7, j), 44.75, -0.75, 30.0, 4.0 if j <= 5 else 0.0, 20, 25, 6.0, 2.5)
+            for j in range(1, 15)
+        ],
+        now=datetime(2026, 7, 14),
+    )
+    con.close()
     # Une ingestion réussie il y a une heure : la fraîcheur est bonne.
     con = storage.connect(path)
     recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
@@ -339,6 +350,27 @@ def test_feux_declares_vus_par_satellite(db):
     assert query(
         db, "select code_commune, nom_departement from metier.dim_communes order by 1"
     ) == [("33001", "Gironde"), ("33002", "Gironde")]
+
+
+def test_meteo_et_depart_des_grands_feux(db, monkeypatch):
+    # Le seuil de grand feu abaissé à 2 mailles-jours : l'épisode de Gironde (12-13 juillet) en a 2.
+    assert transform.main(["build", "--vars", "{grand_feu_min_mailles_jours: 2}"]) == 0
+    assert query(
+        db,
+        "select jour, jours_sans_pluie, pluie_7j_mm, nb_mailles_jours, est_depart_grand_feu "
+        "from metier.fct_meteo_departement_jour where jour >= '2026-07-11' order by jour",
+    ) == [
+        (date(2026, 7, 11), 6, 4.0, 0, False),
+        (date(2026, 7, 12), 7, 0.0, 1, True),
+        (date(2026, 7, 13), 8, 0.0, 1, False),
+        (date(2026, 7, 14), 9, 0.0, 0, False),
+    ]
+    # Le départ tombe dans la classe « 4 à 7 jours sans pluie », en saison.
+    assert query(
+        db,
+        "select classe_id, nb_departements_jours, nb_departs_grands_feux "
+        "from metier.agg_meteo_grands_feux where nb_departs_grands_feux > 0",
+    ) == [("saison-3", 4, 1)]
 
 
 def test_incremental_only_processes_new_rows(db):
@@ -483,6 +515,8 @@ def _job_quotidien(monkeypatch, pub_settings):
     monkeypatch.setattr(
         orchestration.ingest, "run", lambda settings: ingest.RunReport("test", windows_ok=1)
     )
+    # Pas d'appel à Open-Meteo en test : la météo est déjà chargée par la fixture.
+    monkeypatch.setattr(orchestration.meteo, "run", lambda settings: {"requetes": 0})
     job = orchestration.defs.resolve_job_def("pipeline_quotidien")
     return job.execute_in_process(raise_on_error=False)
 
@@ -510,6 +544,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
         "departements": "succes",
         "bdiff": "succes",
         "effis": "succes",
+        "meteo": "succes",
         "build": "succes",
         "fraicheur": "succes",
         "publication": "succes",

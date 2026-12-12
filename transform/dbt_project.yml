@@ -65,6 +65,11 @@ vars:
   bdiff_distance_km: 2
   bdiff_jours_avant: 1
   bdiff_jours_apres: 3
+  # Grand feu : un épisode d'au moins N mailles-jours (choix de l'étape 11, le même que le
+  # site). Sert à relier la météo au départ des grands feux.
+  grand_feu_min_mailles_jours: 5
+  # Un jour « de pluie » : au moins N mm. En dessous, la pluie ne mouille pas la végétation.
+  pluie_min_mm: 1
 
 models:
   feux:

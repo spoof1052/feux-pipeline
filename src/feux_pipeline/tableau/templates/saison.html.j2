@@ -100,4 +100,35 @@
   </details>
   {% endif %}
 </section>
+
+<section aria-labelledby="titre-secheresse">
+  <h3 id="titre-secheresse">Les grands feux démarrent quand il n'a pas plu</h3>
+  {% if secheresse %}
+  <p class="aide">
+    Chaque jour, la météo au centre de chaque département (réanalyse ERA5, servie par
+    <a href="https://open-meteo.com/">Open-Meteo</a>) est comparée aux départs de grands feux
+    (épisodes d'au moins 5 mailles-jours). On compte combien de grands feux démarrent pour 1 000
+    départements-jours, selon le nombre de jours écoulés depuis la dernière pluie d'au moins 1 mm.
+    {% if secheresse.rapport %}De juin à octobre, un grand feu démarre environ {{ secheresse.rapport }} fois plus souvent après {{ secheresse.classe_seche }} sans pluie que le jour d'une pluie.{% endif %}
+  </p>
+  {% if secheresse.barres %}<figure class="graphique">{{ secheresse.barres | safe }}</figure>{% endif %}
+  <details>
+    <summary>Voir le tableau, en saison et hors saison</summary>
+    <table>
+      <thead><tr><th scope="col">Période</th><th scope="col">Jours sans pluie</th><th scope="col" class="nombre">Départements-jours</th><th scope="col" class="nombre">Départs de grands feux</th><th scope="col" class="nombre">Pour 1 000 jours</th></tr></thead>
+      <tbody>
+        {% for l in secheresse.lignes %}<tr><td>{{ "juin à octobre" if l.est_saison else "reste de l'année" }}</td><td>{{ l.classe_jours_sans_pluie }}</td><td class="nombre">{{ l.nb_departements_jours | nombre }}</td><td class="nombre">{{ l.nb_departs_grands_feux | nombre }}</td><td class="nombre">{{ l.departs_pour_1000_jours | nombre(2) }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+  <aside class="limite">
+    <strong>Une corrélation, pas encore une prévision.</strong> Un seul point météo par département,
+    et des jours sans pluie qui comptent aussi les jours où il n'y avait rien à brûler. Calculé sur
+    {{ secheresse.nb_departements_jours | nombre }} départements-jours et {{ secheresse.nb_departs | nombre }}
+    départs de grands feux ; l'historique météo se charge par morceaux (quota gratuit d'Open-Meteo).
+  </aside>
+  {% else %}
+  <p class="aide">La météo n'est pas encore chargée : cette section apparaîtra d'elle-même.</p>
+  {% endif %}
+</section>
 {% endblock %}

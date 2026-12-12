@@ -607,3 +607,26 @@ Demande de Titouan : récupérer les 3 dernières années, puis « remonte le pl
 - La hausse chez les petits feux (de 4,4 à 6,0 %) vient surtout des détections écartées comme industrielles ou persistantes, que l'appariement compte maintenant. Une partie peut être due au hasard, plus fort pour les petits feux, qui sont nombreux dans les communes proches des usines. Je ne l'ai pas mesuré classe par classe.
 - Sur les 31 feux de plus de 1 000 ha, il n'en manque plus que 2 : Landiras (2022) et Vendémian (2009). Rognac (2016) est retrouvé.
 - Vérification du taux de hasard de l'étape 10 pour les feux de 10 ha et plus : 2,9 % avec la formule corrigée, ce qui confirme les « 3 % » notés à l'étape 10. Le README attribuait par erreur le 1,8 % (qui vaut pour tous les feux) aux feux de 10 ha et plus : corrigé. Avec la règle actuelle, ce hasard est de 3,9 %.
+
+## Étape 13a : la météo de chaque département (2026-12-12)
+
+**Décision : Open-Meteo (réanalyse ERA5), un point par département.**
+- Gratuit sans clé pour un usage non commercial, données sous CC BY 4.0, depuis 1940. Les variables utiles au risque de feu sont toutes là : température, pluie, vent, humidité, évapotranspiration, déficit de vapeur.
+- Un seul point, le centre du département : 96 séries au lieu de milliers. C'est grossier en montagne, et noté dans les limites.
+
+**Décision : un rattrapage par morceaux, avec un budget d'appels.**
+- Coût mesuré avec l'en-tête `X-RateLimit-Cost` : 408 appels pour 26 ans et un point, environ 39 000 pour la France. Le quota gratuit est de 5 000 par heure et 10 000 par jour.
+- Chaque exécution dépense au plus 4 500 appels et reprend après le dernier jour chargé de chaque département. Les mises à jour passent avant le rattrapage.
+
+**Problème : le quota horaire est atteint avant 5 000 appels.**
+- Symptôme : pendant l'aperçu, Open-Meteo a répondu « Hourly API request limit exceeded » au bout d'environ 3 300 appels.
+- Cause probable : le quota est compté par adresse IP, et mon bac à sable partage la sienne. Les runners GitHub aussi.
+- Résolution : un refus pour quota (HTTP 429) arrête l'exécution sans erreur. Ce qui est chargé est gardé, et la suite viendra au prochain run.
+
+**Décision : des cumuls sur le calendrier, pas sur les lignes.**
+- Les fenêtres dbt utilisent `range between interval 29 day preceding` : si un jour manque (rattrapage en cours, jour pas encore publié), les cumuls restent justes. Un test unitaire dbt le vérifie, avec un jour manquant.
+
+**Premier aperçu (13 départements, 2012-2026).**
+- En saison, un grand feu démarre 1,3 fois pour 1 000 jours le jour d'une pluie, contre 18,7 après plus de 30 jours sans pluie.
+- Le bilan hydrique sur 30 jours sépare mieux encore : 15,4 contre 0,7 entre le cinquième des jours les plus secs et le cinquième des plus humides.
+- C'est une corrélation : les jours secs sont aussi des jours d'été. Le modèle de l'étape 13b devra battre une simple moyenne par mois et par département.

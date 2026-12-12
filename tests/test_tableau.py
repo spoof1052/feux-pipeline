@@ -153,6 +153,26 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
                longitude)
         """,
     )
+    table(
+        "fct_meteo_departement_jour",
+        """
+        select '13-2026-07-01' as departement_jour_id, '13' as code_departement,
+            date '2026-07-01' as jour, 7 as mois, 31.0 as temperature_max_c,
+            0.0 as precipitation_mm, 12 as jours_sans_pluie, 0 as nb_mailles_jours,
+            false as est_depart_grand_feu
+        """,
+    )
+    table(
+        "agg_meteo_grands_feux",
+        """
+        select * from (values
+            ('saison-1', true, 1, 'pluie le jour même', 4000, 2, 0.5),
+            ('saison-6', true, 6, 'plus de 30 jours', 1000, 10, 10.0),
+            ('hors_saison-1', false, 1, 'pluie le jour même', 9000, 1, 0.111)
+        ) as t(classe_id, est_saison, ordre_classe, classe_jours_sans_pluie,
+               nb_departements_jours, nb_departs_grands_feux, departs_pour_1000_jours)
+        """,
+    )
     # Observabilité : la veille publiée, avant-hier bloquée, et l'exécution courante, encore
     # « incomplete » au moment où dbt a construit la table.
     table(
@@ -250,6 +270,8 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             "fct_incendies_declares": 56,
             "agg_bdiff_detection": 2,
             "dim_communes": 3,
+            "fct_meteo_departement_jour": 1,
+            "agg_meteo_grands_feux": 3,
             "obs_executions": 3,
             "obs_capteurs_jour": 5,
             "obs_controles": 2,
@@ -401,6 +423,20 @@ def test_regions_volume_et_densite(publication: Path):
     assert ctx["regions"][1]["mailles"] == 0  # une région sans feu reste listée
     assert ctx["regions"][0]["densite"] == round(2 * 10000 / 11060.0, 2)
     assert [d["code_departement"] for d in ctx["top_departements"]] == ["13", "83"]
+
+
+def test_secheresse_et_grands_feux(publication: Path):
+    ctx = pages.saison(ouvrir(publication))
+    sec = ctx["secheresse"]
+    assert sec["rapport"] == 20
+    assert sec["classe_seche"] == "plus de 30 jours"
+    assert (sec["nb_departements_jours"], sec["nb_departs"]) == (14000, 13)
+    assert sec["barres"]
+
+
+def test_secheresse_sans_meteo(publication: Path):
+    _remplacer(publication, "agg_meteo_grands_feux", "delete from t")
+    assert pages.saison(ouvrir(publication))["secheresse"] is None
 
 
 def test_saison_sans_historique_ne_trace_rien(publication: Path):
