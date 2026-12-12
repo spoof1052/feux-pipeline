@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from feux_pipeline.tableau import carto, graphiques
+from feux_pipeline.tableau import carto, exploration, graphiques
 from feux_pipeline.tableau.donnees import Publication
 
 # Nombre minimal d'années complètes pour tracer le début de saison d'une région.
@@ -116,6 +116,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
         "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
         "premier_departement": premier_departement(pub),
+        "filtres": exploration.donnees_filtres(pub),
         "bdiff": resume_bdiff(pub),
         "carte": graphiques.html(carte, "carte-departements"),
         "serie": serie,
@@ -235,7 +236,8 @@ def regions(pub: Publication) -> dict[str, Any]:
             sum(a.nb_mailles_feu) as mailles,
             sum(a.nb_detections) as detections,
             round(sum(a.nb_mailles_feu) * 10000 / d.superficie_km2, 2) as densite,
-            max(a.frp_max_mw) as frp_max_mw,
+            (select max(m.frp_total_mw) from fct_mailles_jours as m
+                where m.code_departement = d.code_departement) as frp_max_mw,
             round(100 * coalesce(sum(a.nb_mailles_feu) filter (
                 where month(a.date_acquisition) between 6 and 10), 0)
                 / sum(a.nb_mailles_feu)) as part_ete
@@ -266,6 +268,7 @@ def regions(pub: Publication) -> dict[str, Any]:
             "regions-densite",
         ),
         "top_departements": top_departements,
+        "filtres": exploration.donnees_filtres(pub),
     }
 
 
@@ -583,6 +586,23 @@ def carte(pub: Publication) -> dict[str, Any]:
     per = periode(pub)
     return {
         "periode": per,
+        "filtres_carte": {
+            "annees": sorted(
+                {
+                    r["annee"]
+                    for r in pub.lignes(
+                        "select distinct year(date_acquisition) as annee from fct_mailles_jours"
+                    )
+                },
+                reverse=True,
+            ),
+            "emprises": exploration.emprises_departements(contours),
+            "departements": {f["id"]: f["properties"]["nom"] for f in contours["features"]},
+            "jour_zero": exploration.JOUR_ZERO.isoformat(),
+            "couleurs": list(graphiques.COULEURS_EPISODES),
+            "seuil": exploration.SEUIL_GRAND_FEU,
+            "jours_carte": JOURS_CARTE,
+        },
         # Au début de la collecte, la fenêtre de 30 jours n'est pas remplie : on annonce les
         # jours réellement montrés.
         "jours_carte": min(JOURS_CARTE, per["nb_jours"]),
@@ -818,9 +838,46 @@ def detection(pub: Publication) -> dict[str, Any]:
     }
 
 
+RAYONS_KM = (2, 5, 10, 20)  # choix proposés pour la recherche autour d'une commune
+
+
+def recherche(pub: Publication) -> dict[str, Any]:
+    """Question 4 : y a-t-il eu des feux près de chez moi ?"""
+    contours = carto.collection_departements(
+        pub.lignes(
+            "select code_departement, nom_departement, geometrie_geojson from dim_departements "
+            "where est_metropole"
+        )
+    )
+    return {
+        "periode": periode(pub),
+        "nb_communes": pub.valeur("select count(*) from dim_communes"),
+        "rayons": RAYONS_KM,
+        "rayon_defaut": 5,
+        "parametres": {
+            "jour_zero": exploration.JOUR_ZERO.isoformat(),
+            "taille_tuile": exploration.TAILLE_TUILE,
+            "mois_ete": list(exploration.MOIS_ETE),
+            "seuil": exploration.SEUIL_GRAND_FEU,
+            "couleurs": {"recent": graphiques.ORANGE, "ancien": graphiques.AUTRES_EPISODES},
+        },
+        "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
+        "barres": graphiques.html(
+            graphiques.barres_annees("Mailles-jours en feu"), "recherche-annees"
+        ),
+    }
+
+
 PAGES: tuple[Page, ...] = (
     Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
     Page("carte.html", "Carte des feux", "carte.html.j2", carte),
+    Page(
+        "recherche.html",
+        "Des feux près de chez moi ?",
+        "recherche.html.j2",
+        recherche,
+        menu="Ma commune",
+    ),
     Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
     Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),
     Page(

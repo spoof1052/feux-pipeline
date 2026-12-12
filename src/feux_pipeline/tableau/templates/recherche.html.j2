@@ -1,0 +1,81 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Des feux près de chez moi ?</h2>
+<p class="aide">
+  Tapez le nom d'une commune de métropole : la page cherche les feux vus par satellite autour de
+  son centre depuis {{ periode.debut.year }}, année par année, et les feux de forêt déclarés aux
+  pompiers dans la commune (base BDIFF, depuis 2006). Par défaut, seuls les grands feux comptent
+  (épisodes d'au moins {{ parametres.seuil }} mailles-jours) ; l'option « Tous les feux probables »
+  ajoute les petits feux et les brûlages.
+</p>
+{% if nb_communes %}
+<form class="filtres" id="form-recherche" role="search" aria-label="Rechercher une commune">
+  <div class="recherche-commune">
+    <label for="champ-commune" class="visuellement-cache">Commune</label>
+    <input id="champ-commune" type="search" placeholder="Commune, par exemple Landiras" autocomplete="off"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="liste-communes">
+    <ul id="liste-communes" class="suggestions cache" role="listbox"></ul>
+  </div>
+  <label>Feux
+    <select id="choix-feux">
+      <option value="grands">Grands feux ({{ parametres.seuil }} mailles-jours et plus)</option>
+      <option value="tous">Tous les feux probables</option>
+    </select>
+  </label>
+  <label>Rayon
+    <select id="choix-rayon">
+      {% for r in rayons %}<option value="{{ r }}"{% if r == rayon_defaut %} selected{% endif %}>{{ r }} km</option>{% endfor %}
+    </select>
+  </label>
+  <label>Saison
+    <select id="choix-saison">
+      <option value="tout">Toute l'année</option>
+      <option value="ete">Été (juin à octobre)</option>
+      <option value="hors_ete">Hors été (novembre à mai)</option>
+    </select>
+  </label>
+</form>
+<p class="aide" id="etat-recherche" aria-live="polite">{{ nb_communes | nombre }} communes dans l'index.</p>
+
+<section id="resultat" class="cache" aria-labelledby="titre-commune">
+  <h3 id="titre-commune"></h3>
+  <div class="tuiles">
+    <div class="tuile"><span class="valeur" id="r-mailles"></span><span class="libelle" id="r-mailles-libelle"></span></div>
+    <div class="tuile"><span class="valeur" id="r-annees"></span><span class="libelle">années avec au moins un feu probable</span></div>
+    <div class="tuile"><span class="valeur" id="r-dernier"></span><span class="libelle">dernier feu probable vu</span></div>
+    <div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>
+  </div>
+  <h4>Où ?</h4>
+  <p class="aide">Chaque point est une maille d'environ 1 km² vue en feu un jour donné, placée au centre de la maille. En orange, les douze derniers mois ; en gris clair, avant.</p>
+  <figure class="graphique carte-nuit">{{ carte | safe }}</figure>
+  <h4>Année après année</h4>
+  <figure class="graphique">{{ barres | safe }}</figure>
+  <h4>Les jours où ça a le plus brûlé</h4>
+  <table id="table-jours">
+    <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">Mailles en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Puissance (MW)</th><th scope="col" class="nombre">Plus proche</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <h4>Les feux de forêt déclarés dans la commune</h4>
+  <table id="table-bdiff">
+    <thead><tr><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu par satellite ?</th><th scope="col" class="nombre">Détections</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="aide"><small>Lien direct vers cette recherche : <a id="lien-recherche" href="#"></a></small></p>
+</section>
+
+<aside class="limite">
+  <strong>À lire avec prudence.</strong> Le centre d'une commune n'est pas votre maison : pour
+  une grande commune, choisissez un rayon plus large. Un satellite voit un feu à quelques
+  centaines de mètres près, quelques fois par jour : un petit feu vite éteint lui échappe
+  (voir <a href="detection.html">les feux déclarés</a>). Les points sont des feux de toute
+  nature, y compris les écobuages et les brûlages agricoles autorisés.
+</aside>
+<script type="application/json" id="parametres-recherche">{{ parametres | tojson }}</script>
+{% else %}
+<aside class="limite">
+  <strong>Pas encore disponible.</strong> L'index des communes n'a pas encore été chargé ; il
+  le sera à la prochaine exécution du pipeline.
+</aside>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if nb_communes %}<script src="recherche.js"></script>{% endif %}{% endblock %}

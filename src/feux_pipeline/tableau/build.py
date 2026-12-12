@@ -26,6 +26,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from plotly.offline import get_plotlyjs
 
 from feux_pipeline.publish import TABLES
+from feux_pipeline.tableau import exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
 from feux_pipeline.tableau.pages import PAGES
@@ -59,6 +60,7 @@ LIBELLES_TABLES = {
     "agg_episodes": "épisodes",
     "fct_incendies_declares": "feux déclarés (BDIFF)",
     "agg_bdiff_detection": "taux de détection",
+    "dim_communes": "communes",
     "dim_departements": "départements",
     "dim_regions": "régions",
     "obs_executions": "exécutions",
@@ -180,6 +182,12 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
             ecrites.append(sortie / page.fichier)
             log.info("Page %s générée (%d Ko)", page.fichier, len(html.encode()) // 1024)
 
+        tailles = exploration.ecrire(pub, tmp / "donnees" / "explorer")
+        log.info(
+            "Données de l'exploration : %d fichiers, %d Ko",
+            len(tailles),
+            sum(tailles.values()) // 1024,
+        )
         statique = resources.files("feux_pipeline.tableau") / "statique"
         for fichier in statique.iterdir():
             if fichier.is_file():

@@ -1,10 +1,16 @@
 -- Table de faits : chaque feu de forêt déclaré (BDIFF), et ce que les satellites en ont vu.
 --
--- Un feu déclaré est « vu » si au moins un feu probable satellite tombe dans sa commune, ou
+-- Un feu déclaré est « vu » si au moins une détection satellite tombe dans sa commune, ou
 -- à moins de `bdiff_distance_km` de sa limite, entre `bdiff_jours_avant` jour(s) avant la
 -- date d'alerte et `bdiff_jours_apres` jours après. La BDIFF ne donne que la commune : on ne
 -- peut pas faire plus précis. La fenêtre de dates couvre aussi le décalage entre l'heure
 -- locale de l'alerte et la date UTC des détections.
+--
+-- Les détections comptées sont les feux probables, plus celles écartées des cartes comme
+-- « site industriel » ou « source de chaleur persistante » : près d'une usine ou d'un site
+-- souvent chaud, un vrai feu déclaré le même jour est plus probable qu'une coïncidence
+-- (Rognac, 2016). Testé sur les 282 feux de 100 ha et plus : 240 vus au lieu de 232, pour un
+-- taux de hasard qui passe de 2,0 à 3,4 %. Les détections de confiance faible restent exclues.
 
 with incendies as (
 
@@ -23,9 +29,10 @@ with incendies as (
 
 detections as (
 
-    select detection_id, date_acquisition, latitude, longitude, instrument
+    select detection_id, date_acquisition, latitude, longitude, instrument, est_feu_probable
     from {{ ref('fct_detections') }}
     where est_feu_probable
+        or motif_exclusion in ('site industriel', 'source de chaleur persistante')
 
 ),
 
@@ -35,7 +42,8 @@ appariements as (
         i.incendie_id,
         d.detection_id,
         d.instrument,
-        d.date_acquisition
+        d.date_acquisition,
+        d.est_feu_probable
     from incendies as i
     join detections as d
         on i.commune_trouvee
@@ -62,6 +70,7 @@ par_incendie as (
         count(*) as nb_detections,
         count(*) filter (where instrument = 'MODIS') as nb_detections_modis,
         count(*) filter (where instrument = 'VIIRS') as nb_detections_viirs,
+        count(*) filter (where not est_feu_probable) as nb_detections_ecartees,
         min(date_acquisition) as premiere_detection_le
     from appariements
     group by incendie_id
@@ -91,6 +100,7 @@ select
     coalesce(p.nb_detections, 0) as nb_detections,
     coalesce(p.nb_detections_modis, 0) as nb_detections_modis,
     coalesce(p.nb_detections_viirs, 0) as nb_detections_viirs,
+    coalesce(p.nb_detections_ecartees, 0) as nb_detections_ecartees,
     coalesce(p.nb_detections, 0) > 0 as est_vu,
     coalesce(p.nb_detections_modis, 0) > 0 as est_vu_modis,
     coalesce(p.nb_detections_viirs, 0) > 0 as est_vu_viirs,

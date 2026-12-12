@@ -51,6 +51,7 @@ TABLES = (
     "agg_episodes",
     "fct_incendies_declares",
     "agg_bdiff_detection",
+    "dim_communes",
 )
 # Tables d'observabilité (étape 7) : santé du pipeline, publiée avec les données.
 TABLES_OBSERVABILITE = (

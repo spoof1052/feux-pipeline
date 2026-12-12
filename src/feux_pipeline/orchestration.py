@@ -180,6 +180,13 @@ def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult
             "communes_bdiff",
             description="Contours des communes citées par la BDIFF (raw.ref_communes).",
         ),
+        AssetSpec(
+            "communes_centres",
+            description=(
+                "Centre de chaque commune de métropole, index de la recherche du site "
+                "(raw.ref_communes_centres)."
+            ),
+        ),
     ],
 )
 def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeResult]:
@@ -194,6 +201,7 @@ def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeR
             suivi.details["erreur"] = str(exc)[:300]
     yield MaterializeResult(asset_key="feux_declares_bdiff", metadata=dict(suivi.details))
     yield MaterializeResult(asset_key="communes_bdiff")
+    yield MaterializeResult(asset_key="communes_centres")
 
 
 # --- Transformation et qualité (dbt) ------------------------------------------------------

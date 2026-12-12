@@ -10,8 +10,9 @@
   {{ total.nb_feux | nombre }} feux de forêt déclarés aux pompiers de {{ total.premiere_annee }} à {{ total.derniere_annee }}
   (base BDIFF). {{ total.nb_localises | nombre }} sont en métropole, dans une commune connue :
   ce sont eux qui comptent ici, les {{ total.nb_outre_mer | nombre }} feux d'outre-mer sont hors de la zone interrogée. Un feu est compté comme
-  « vu » si au moins un feu probable satellite tombe dans sa commune, ou à moins de 2 km de sa limite,
-  entre la veille de l'alerte et trois jours après.
+  « vu » si au moins une détection satellite tombe dans sa commune, ou à moins de 2 km de sa limite,
+  entre la veille de l'alerte et trois jours après. Les détections écartées des cartes comme site
+  industriel ou source persistante comptent ici : un vrai feu peut brûler près d'une usine.
 </p>
 
 <div class="tuiles">
@@ -59,8 +60,8 @@
 <aside class="limite">
   <strong>À lire avec prudence.</strong> La BDIFF ne donne que la commune du départ de feu, pas sa position :
   un feu satellite voisin, sans rapport, peut être pris pour lui, surtout dans les grandes communes en été.
-  À l'inverse, un feu déclaré près d'une usine peut être manqué, car les détections proches des sites
-  industriels sont écartées. La BDIFF ne recense que les feux de forêt (et de maquis ou garrigue),
+  À l'inverse, un grand feu peut être manqué : la BDIFF date l'alerte et place le départ, mais le
+  feu peut s'être déplacé à plusieurs kilomètres, ou avoir brûlé entre deux passages de satellite. La BDIFF ne recense que les feux de forêt (et de maquis ou garrigue),
   pas les feux agricoles, qui font une grande part des détections satellites.
 </aside>
 {% endif %}

@@ -1,0 +1,25 @@
+{# Barre de filtres commune à l'accueil et aux régions : année et saison. Les données
+   viennent du bloc JSON écrit juste en dessous ; filtres.js refait les graphiques. #}
+<form class="filtres" aria-label="Filtrer la période">
+  <label>Feux
+    <select id="filtre-feux">
+      <option value="grands">Grands feux ({{ filtres.seuil }} mailles-jours et plus)</option>
+      <option value="tous">Tous les feux probables</option>
+    </select>
+  </label>
+  <label>Année
+    <select id="filtre-annee">
+      <option value="">Toutes ({{ filtres.annees[0] }}-{{ filtres.annees[-1] }})</option>
+      {% for a in filtres.annees | reverse %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Saison
+    <select id="filtre-saison">
+      <option value="tout">Toute l'année</option>
+      <option value="ete">Été (juin à octobre)</option>
+      <option value="hors_ete">Hors été (novembre à mai)</option>
+    </select>
+  </label>
+  <span class="filtre-resume" id="filtre-resume" aria-live="polite"></span>
+</form>
+<script type="application/json" id="donnees-filtres">{{ filtres | tojson }}</script>
