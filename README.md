@@ -37,6 +37,7 @@ flowchart LR
         BDIFF["🚒 <b>BDIFF</b><br/><small>52 811 feux déclarés · 2006-2025</small>"]
         EFFIS["🔥 <b>EFFIS</b><br/><small>surfaces brûlées · Copernicus</small>"]
         METEO["🌦️ <b>Open-Meteo</b><br/><small>météo ERA5 par département</small>"]
+        CLC["🌲 <b>Corine Land Cover</b><br/><small>occupation du sol 2018 · SDES</small>"]
     end
 
     subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
@@ -64,6 +65,7 @@ flowchart LR
     BDIFF --> ING
     EFFIS --> ING
     METEO --> ING
+    CLC --> ING
     ING --> RAW
     RAW -- "dbt" --> NET
     NET -- "dbt" --> MET
@@ -80,7 +82,7 @@ flowchart LR
     classDef gate fill:#ee6a1c,stroke:#ffd08a,stroke-width:2px,color:#0b1020
     classDef ok fill:#0d2a2f,stroke:#18a9bb,stroke-width:2px,color:#e8e6e3
     classDef alert fill:#2a1020,stroke:#d9468a,stroke-width:2px,color:#e8e6e3
-    class FIRMS,DEP,IREP,BDIFF,EFFIS,METEO source
+    class FIRMS,DEP,IREP,BDIFF,EFFIS,METEO,CLC source
     class ING step
     class RAW,NET,MET,OBS,REL store
     class GATE gate
@@ -91,11 +93,11 @@ flowchart LR
     style RUN fill:#0b1020,stroke:#3a4466,color:#9aa3b5
     style DUCK fill:#120f14,stroke:#4a2316,color:#ffd08a
 
-    linkStyle 0,1,2,3,4,5 stroke:#18a9bb,stroke-width:1.6px
-    linkStyle 6,7,8,9,10 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
-    linkStyle 11 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 12 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 13 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
+    linkStyle 0,1,2,3,4,5,6 stroke:#18a9bb,stroke-width:1.6px
+    linkStyle 7,8,9,10,11 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
+    linkStyle 12 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 13 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
+    linkStyle 14 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
 ```
 
 | Couche | Rôle | Outils |
@@ -126,6 +128,7 @@ uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : inc
 uv run feux-ref              # contours des départements et sites industriels (une fois)
 uv run feux-bdiff            # feux déclarés (exports BDIFF de data/bdiff/) et contours de leurs communes
 uv run feux-effis            # surfaces brûlées EFFIS en France (fichier de 260 Mo, rechargé chaque semaine)
+uv run feux-occupation-sol   # occupation du sol de chaque maille (Corine Land Cover 2018, calculée une fois)
 uv run feux-meteo            # météo quotidienne par département (rattrapage par morceaux, quota Open-Meteo)
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/
@@ -176,6 +179,8 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
 - **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)). Sur les 31 feux de plus de 1 000 ha, 2 ne sont pas appariés : le feu de Landiras d'août 2022 (repris le 9 août, mais déclaré le 12, quand il brûlait à 4 km de la commune ; EFFIS trace bien sa surface, mais à Belin-Béliet) et celui de Vendémian en 2009. Celui de Rognac en 2016 est retrouvé depuis l'étape 11.
 - **La recherche par commune part du centre de la commune**, pas de ses limites : dans une grande commune, un rayon de 2 km n'en couvre qu'une partie.
+- **Le type de feu (végétation naturelle, agricole) vient de Corine Land Cover 2018** : unité minimale de 25 ha, millésime unique. Une parcelle agricole au milieu d'un bois, ou une coupe rase depuis 2018, est mal classée. Sur 2006-2025, 59 % des épisodes FIRMS sont agricoles et seuls 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle ([étape 14](docs/etape-14-occupation-sol.md)).
+
 - **EFFIS ne couvre la France que depuis 2016**, ne vise que les feux d'environ 30 ha et plus, et ne distingue pas un incendie d'un brûlage dirigé. Ses dates encadrent le feu sans donner l'heure de départ.
 - **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation, pas encore une prévision.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
@@ -183,7 +188,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 
 ### Pour aller plus loin
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Météo](docs/etape-13a-meteo.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Qualité](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Tableau de bord](docs/etape-6-tableau-de-bord.md) · [Observabilité](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [Historique](docs/etape-9-historique.md) · [Feux déclarés](docs/etape-10-bdiff.md) · [Filtres et recherche](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Météo](docs/etape-13a-meteo.md) · [Feux agricoles](docs/etape-14-occupation-sol.md) · [Journal](JOURNAL.md)
 
 ## English
 
@@ -232,6 +237,7 @@ uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # department boundaries and industrial sites (once)
 uv run feux-bdiff            # declared fires (BDIFF exports in data/bdiff/) and their municipalities
 uv run feux-effis            # EFFIS burnt areas in France (260 MB file, reloaded weekly)
+uv run feux-occupation-sol   # land cover of each grid cell (Corine Land Cover 2018, computed once)
 uv run feux-meteo            # daily weather per department (backfilled in chunks, Open-Meteo quota)
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/
@@ -282,6 +288,8 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
 - **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)). Of the 31 fires over 1,000 ha, 2 are not matched: the Landiras fire of August 2022 (restarted on 9 August but declared on the 12th, when it was burning 4 km from the municipality; EFFIS does map its burnt area, but in Belin-Béliet) and Vendémian in 2009. Rognac in 2016 has been matched since step 11.
 - **The municipality search starts from the municipality's centre**, not its boundary: in a large municipality, a 2 km radius only covers part of it.
+- **Fire type (natural vegetation, agricultural) comes from Corine Land Cover 2018**: 25 ha minimum mapping unit, a single vintage. A field inside a wood, or a clear-cut since 2018, is misclassified. Over 2006-2025, 59 % of FIRMS episodes are agricultural and only 4.5 % of them match a BDIFF fire, against 17.8 % of natural vegetation episodes ([step 14, FR](docs/etape-14-occupation-sol.md)).
+
 - **EFFIS only covers France since 2016**, targets fires of about 30 ha or more, and does not tell a wildfire from a prescribed burn. Its dates bracket the fire without giving the start time.
 - **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation, not yet a forecast.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
@@ -289,8 +297,8 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 
 ### Further reading (French)
 
-[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Weather](docs/etape-13a-meteo.md) · [Journal](JOURNAL.md)
+[Ingestion](docs/etape-2-ingestion.md) · [Transformation](docs/etape-3-transformation.md) · [Quality](docs/etape-4-qualite.md) · [Orchestration](docs/etape-5-orchestration.md) · [Dashboard](docs/etape-6-tableau-de-bord.md) · [Observability](docs/etape-7-observabilite.md) · [Architecture](docs/etape-8-architecture.md) · [History](docs/etape-9-historique.md) · [Declared fires](docs/etape-10-bdiff.md) · [Filters and search](docs/etape-11-filtres-recherche.md) · [EFFIS](docs/etape-12-effis.md) · [Weather](docs/etape-13a-meteo.md) · [Agricultural fires](docs/etape-14-occupation-sol.md) · [Journal](JOURNAL.md)
 
 ---
 
-*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements et des communes / Department and municipality boundaries : data.gouv.fr (ODbL). Feux de forêt déclarés / Declared forest fires : BDIFF, http://bdiff.agriculture.gouv.fr (droits de reproduction réservés et strictement limités / reproduction rights reserved). Surfaces brûlées / Burnt areas : EFFIS, Copernicus (© European Union, 1995-2026, CC BY 4.0). Météo / Weather : Open-Meteo (Zippenfenig, 2023), réanalyse ERA5 / ERA5 reanalysis, Copernicus Climate Change Service (CC BY 4.0). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*
+*Données / Data : NASA FIRMS. « We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). » Contours des départements et des communes / Department and municipality boundaries : data.gouv.fr (ODbL). Feux de forêt déclarés / Declared forest fires : BDIFF, http://bdiff.agriculture.gouv.fr (droits de reproduction réservés et strictement limités / reproduction rights reserved). Surfaces brûlées / Burnt areas : EFFIS, Copernicus (© European Union, 1995-2026, CC BY 4.0). Météo / Weather : Open-Meteo (Zippenfenig, 2023), réanalyse ERA5 / ERA5 reanalysis, Copernicus Climate Change Service (CC BY 4.0). Occupation du sol / Land cover : Corine Land Cover 2018, SDES (Licence Ouverte). Sites industriels / Industrial sites : Registre français des émissions polluantes (IREP, Géorisques / INERIS, Licence Ouverte). Fonds de carte / Base maps : IGN Géoplateforme (Licence Ouverte).*

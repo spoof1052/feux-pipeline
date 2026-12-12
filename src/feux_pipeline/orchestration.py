@@ -49,6 +49,7 @@ from feux_pipeline import (
     ingest,
     meteo,
     observabilite,
+    occupation_sol,
     publish,
     reference,
     storage,
@@ -229,6 +230,26 @@ def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:
 
 @asset(
     group_name="ingestion",
+    description=(
+        "Occupation du sol de chaque maille de métropole d'après Corine Land Cover 2018 "
+        "(raw.clc_mailles). Données statiques, calculées une seule fois. Non bloquant : sans "
+        "elles, les épisodes restent sans type de feu."
+    ),
+)
+def occupation_sol_clc(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "occupation_sol") as suivi:
+        try:
+            suivi.details = dict(occupation_sol.run(settings))
+        except (occupation_sol.OccupationSolError, OSError) as exc:
+            context.log.warning("Occupation du sol CLC non chargée : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    return MaterializeResult(metadata=dict(suivi.details))
+
+
+@asset(
+    group_name="ingestion",
     deps=["referentiel_departements"],
     description=(
         "Météo quotidienne au centre de chaque département (Open-Meteo, ERA5) : mise à jour "
@@ -346,6 +367,7 @@ defs = Definitions(
         referentiel_industriels,
         feux_declares_bdiff,
         surfaces_brulees_effis,
+        occupation_sol_clc,
         meteo_departements,
         modeles_dbt,
         publication,

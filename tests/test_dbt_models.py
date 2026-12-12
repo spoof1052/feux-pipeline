@@ -18,7 +18,17 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from feux_pipeline import bdiff, effis, industriels, meteo, publish, reference, storage, transform
+from feux_pipeline import (
+    bdiff,
+    effis,
+    industriels,
+    meteo,
+    occupation_sol,
+    publish,
+    reference,
+    storage,
+    transform,
+)
 from feux_pipeline.config import load_settings
 
 from .geo import collection, feature, rectangle
@@ -208,6 +218,16 @@ def db(tmp_path, monkeypatch) -> Path:
     )
     con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
+    # Occupation du sol des deux mailles du feu de Gironde (déjà chargée : pas de
+    # téléchargement dans le job). Les Bouches-du-Rhône restent hors couche.
+    con = storage.connect(path)
+    occupation_sol.charger(
+        con,
+        [("4450_-91", 0.8, 0.0, 0.2, 0.0, 0.0), ("4452_-93", 0.4, 0.2, 0.4, 0.0, 0.0)],
+        source_url="test",
+        now=datetime(2026, 7, 1),
+    )
+    con.close()
     # Météo de la Gironde autour du feu des 12-13 juillet : sèche depuis le 5.
     con = storage.connect(path)
     meteo.charger(
@@ -298,6 +318,14 @@ def test_dbt_build_end_to_end(db):
         (1, "Gironde, juillet 2026", 2, 2, 3),
         (2, "Bouches-du-Rhône, mars 2026", 1, 1, 1),
     ]
+
+    # Type de feu : en moyenne 70 % de forêt et de lande sur les mailles-jours de Gironde ;
+    # aucune occupation du sol connue pour la maille des Bouches-du-Rhône.
+    assert query(
+        db,
+        "select rang, round(part_vegetation_naturelle, 2), type_feu "
+        "from metier.agg_episodes order by rang",
+    ) == [(1, 0.7, "végétation naturelle"), (2, None, None)]
 
     # La collectivité d'outre-mer n'est pas un département.
     assert query(db, "select count(*) from metier.dim_departements") == [(2,)]
@@ -544,6 +572,7 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
         "departements": "succes",
         "bdiff": "succes",
         "effis": "succes",
+        "occupation_sol": "succes",
         "meteo": "succes",
         "build": "succes",
         "fraicheur": "succes",

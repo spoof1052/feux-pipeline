@@ -56,6 +56,12 @@ DEFAULT_EFFIS_URL = (
 )
 
 
+# Corine Land Cover 2018, métropole, publié par le SDES (Licence Ouverte) : zip contenant un 7z.
+DEFAULT_CLC_URL = (
+    "https://www.statistiques.developpement-durable.gouv.fr/media/9687/download?inline"
+)
+
+
 # Météo quotidienne historique (Open-Meteo, réanalyse ERA5, CC BY 4.0).
 DEFAULT_METEO_URL = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -101,6 +107,7 @@ class Settings:
     bdiff_dir: Path = Path("data/bdiff")
     effis_url: str = DEFAULT_EFFIS_URL
     meteo_url: str = DEFAULT_METEO_URL
+    clc_url: str = DEFAULT_CLC_URL
 
     @property
     def bbox_str(self) -> str:
@@ -162,4 +169,5 @@ def load_settings(*, require_key: bool = True) -> Settings:
         bdiff_dir=Path(os.environ.get("BDIFF_DIR", "data/bdiff")),
         effis_url=os.environ.get("EFFIS_URL", "").strip() or DEFAULT_EFFIS_URL,
         meteo_url=os.environ.get("METEO_URL", "").strip() or DEFAULT_METEO_URL,
+        clc_url=os.environ.get("CLC_URL", "").strip() or DEFAULT_CLC_URL,
     )
