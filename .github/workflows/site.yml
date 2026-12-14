@@ -1,0 +1,90 @@
+name: Site à chaque fusion
+
+# Republie le tableau de bord dès qu'une modification arrive sur main, sans attendre le
+# pipeline du lendemain. Aucun appel à FIRMS ni à une autre API de données : le site est
+# reconstruit à partir de la dernière publication du « Pipeline quotidien » (déjà passée par
+# la porte de qualité) et de la base de la release « donnees » (pour la documentation dbt).
+# Les changements de modèles dbt, eux, n'apparaissent qu'à l'exécution quotidienne suivante.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# Deux fusions rapprochées : seule la dernière compte.
+concurrency:
+  group: site-fusion
+  cancel-in-progress: true
+
+env:
+  DUCKDB_PATH: data/feux.duckdb
+  RELEASE_TAG: donnees
+  UV_NO_SYNC: "1"
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # lire la release « donnees »
+      actions: read # télécharger la publication du dernier pipeline quotidien
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Pas de cache : ce job prépare ce qui sera mis en ligne.
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+        with:
+          enable-cache: false
+
+      - name: Installer les dépendances (sans les outils de développement)
+        run: uv sync --locked --no-dev
+
+      # Artefact « publication » le plus récent (les artefacts sont listés du plus récent au
+      # plus ancien) ; il n'existe que pour les exécutions quotidiennes réussies.
+      - name: Récupérer la dernière publication et la base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=publication&per_page=20" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].workflow_run.id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::Aucune publication disponible : le site en ligne reste inchangé."
+            exit 1
+          fi
+          echo "Publication de l'exécution $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          gh run download "$run_id" --name publication --dir data/publication
+          test -f data/publication/manifest.json
+          gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data
+          gunzip data/feux.duckdb.gz
+
+      - name: Générer le tableau de bord
+        env:
+          SITE_CHAT_URL: ${{ vars.SITE_CHAT_URL }}
+        run: uv run feux-site --publication data/publication --sortie site
+
+      - name: Données ouvertes et documentation dbt
+        run: uv run feux-donnees-ouvertes --publication data/publication --sortie site
+
+      - name: Préparer le site pour GitHub Pages
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/
+
+  # Seul job avec le droit d'écrire sur GitHub Pages, comme dans le pipeline quotidien.
+  deploiement:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deploiement
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
