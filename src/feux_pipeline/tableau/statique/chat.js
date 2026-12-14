@@ -59,6 +59,9 @@
         });
       })
       .then(function (texte) {
+        // Le texte reste brut : on retire seulement le gras Markdown (**...**) que le modèle
+        // ajoute parfois malgré les consignes.
+        texte = texte.replace(/\*\*([^*]+)\*\*/g, "$1");
         attente.textContent = texte;
         attente.classList.remove("chat-attente");
         historique.push({ role: "assistant", content: texte.slice(0, 4000) });

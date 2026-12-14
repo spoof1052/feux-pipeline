@@ -742,6 +742,6 @@ Demande de Titouan : corriger l'effet satellite sur la cible du modèle. Trois o
 
 ## Étape 18 : un chat sur les données, gratuit (2026-12-12)
 
-**Choix du fournisseur : Mistral, offre gratuite.** Gemini gratuit interdit de servir des utilisateurs européens ; Groq gratuit plafonne à 200 000 jetons par jour, une soixantaine de questions avec le résumé. Mistral : 1 milliard de jetons par mois, hébergé en Europe, mais requêtes utilisables pour l'entraînement (d'où l'avertissement sous le chat).
+**Choix du fournisseur : Workers AI (Cloudflare), Gemma 4 26B.** Premier choix, Mistral : son offre API gratuite n'existe plus (erreur 402 « You need a subscription » au premier essai, la documentation d'aide était périmée). Workers AI tourne dans le compte du proxy, sans clé, et l'allocation gratuite couvre près de 90 questions par jour. Gemini gratuit interdit de servir des utilisateurs européens ; Groq gratuit (8 000 jetons par minute) ne passe même pas une question avec le résumé.
 
-**Architecture.** Un Cloudflare Worker garde la clé, limite le débit (4/min par IP, 30/min au total) et ajoute un résumé des données (`donnees/contexte-ia.md`, régénéré chaque jour avec le site). Le chat n'apparaît que si la variable `SITE_CHAT_URL` est définie. Détails : [docs/etape-18-chat.md](docs/etape-18-chat.md).
+**Architecture.** Un Cloudflare Worker appelle le modèle, limite le débit (4/min par IP, 30/min au total) et ajoute un résumé des données (`donnees/contexte-ia.md`, régénéré chaque jour avec le site). Le chat n'apparaît que si la variable `SITE_CHAT_URL` est définie. Détails : [docs/etape-18-chat.md](docs/etape-18-chat.md).

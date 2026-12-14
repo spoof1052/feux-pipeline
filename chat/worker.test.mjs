@@ -105,6 +105,59 @@ test("JSON invalide et corps trop long", async () => {
   assert.equal((await worker.fetch(question(long), env())).status, 413);
 });
 
+function envWorkersAi(run) {
+  const e = env();
+  delete e.API_URL;
+  delete e.CLE_API;
+  e.MODELE = "@cf/modele-test";
+  e.AI = { run };
+  return e;
+}
+
+test("Workers AI : répond, avec le modèle, les consignes et la limite de jetons", async () => {
+  simuler();
+  let recu;
+  const e = envWorkersAi(async (modele, entree) => {
+    recu = { modele, entree };
+    return { choices: [{ message: { content: "Réponse AI." } }] };
+  });
+  const r = await worker.fetch(question(simple), e);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { reponse: "Réponse AI." });
+  assert.equal(recu.modele, "@cf/modele-test");
+  assert.equal(recu.entree.messages[0].role, "system");
+  assert.ok(recu.entree.messages[0].content.endsWith("| Région | Mailles-jours |"));
+  assert.equal(recu.entree.max_completion_tokens, 1500);
+  assert.deepEqual(recu.entree.chat_template_kwargs, { enable_thinking: false });
+  // Aucun appel HTTP au fournisseur : seul le contexte est lu.
+  assert.ok(appels.every((a) => a.url.endsWith("contexte-ia.md")));
+});
+
+test("Workers AI : ancienne forme de réponse", async () => {
+  simuler();
+  const r = await worker.fetch(question(simple), envWorkersAi(async () => ({ response: "Ancienne." })));
+  assert.deepEqual(await r.json(), { reponse: "Ancienne." });
+});
+
+test("Workers AI : allocation du jour épuisée -> 429, autre panne -> 502", async () => {
+  simuler();
+  const quota = envWorkersAi(async () => {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  });
+  assert.equal((await worker.fetch(question(simple), quota)).status, 429);
+  const panne = envWorkersAi(async () => {
+    throw new Error("5000: internal detail");
+  });
+  const r = await worker.fetch(question(simple), panne);
+  assert.equal(r.status, 502);
+  assert.ok(!(await r.text()).includes("internal detail"));
+});
+
+test("Workers AI : réponse vide -> 502", async () => {
+  simuler();
+  assert.equal((await worker.fetch(question(simple), envWorkersAi(async () => ({})))).status, 502);
+});
+
 test("validation des messages", () => {
   assert.equal(typeof valider(null), "string");
   assert.equal(typeof valider({ messages: [] }), "string");
