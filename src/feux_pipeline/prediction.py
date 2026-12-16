@@ -23,7 +23,8 @@ Réentraînement : le modèle final est enregistré dans `meta.modele_risque` av
 Il est réentraîné une fois par an, au premier passage à partir du 1er novembre (saison des
 feux terminée), sur toutes les données antérieures : années complètes plus janvier-octobre
 de l'année en cours. Il l'est aussi quand le nombre de départements dont la météo est
-complète change (rattrapage météo), ou avec --force.
+complète change (rattrapage météo), quand le nombre de départs appris change (nouvelle
+définition de la cible, données corrigées), ou avec --force.
 """
 
 from __future__ import annotations
@@ -369,12 +370,29 @@ def derniere_date_fixe(now: datetime) -> datetime:
     return datetime(annee, MOIS_REENTRAINEMENT, 1)
 
 
-def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime] | None:
+def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime, int] | None:
+    """(départements complets, date, départs appris) du dernier modèle enregistré."""
     ligne = con.execute(
-        "select nb_departements_complets, entraine_le from meta.modele_risque "
+        "select nb_departements_complets, entraine_le, nb_departs from meta.modele_risque "
         "order by entraine_le desc limit 1"
     ).fetchone()
-    return None if ligne is None else (int(ligne[0]), ligne[1])
+    return None if ligne is None else (int(ligne[0]), ligne[1], int(ligne[2]))
+
+
+def departs_avant(con: duckdb.DuckDBPyConnection, coupure: datetime) -> int:
+    """Départs que le modèle final apprendrait aujourd'hui (même filtre que `entrainer`).
+
+    S'il diffère de celui du dernier modèle, la cible a changé (nouvelle règle dans dbt,
+    données corrigées) : le modèle est à refaire.
+    """
+    return int(
+        storage.scalaire(
+            con,
+            "select count(*) from metier.fct_meteo_departement_jour "
+            "where est_depart_grand_feu and year(jour) >= ? and jour < ?",
+            [DEBUT.year + 1, coupure.date()],
+        )
+    )
 
 
 def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -> dict[str, Any]:
@@ -407,7 +425,7 @@ def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -
 
 
 def run(settings: Settings, *, force: bool = False, now: datetime | None = None) -> dict[str, Any]:
-    """Réentraîne si la couverture météo a changé ou si un 1er novembre est passé depuis."""
+    """Réentraîne si la couverture météo ou la cible a changé, ou si un 1er novembre est passé."""
     now = now or datetime.now(UTC).replace(tzinfo=None)
     con = storage.connect(settings.duckdb_path)
     try:
@@ -419,6 +437,7 @@ def run(settings: Settings, *, force: bool = False, now: datetime | None = None)
             and precedent is not None
             and precedent[0] == nb
             and precedent[1] >= derniere_date_fixe(now)
+            and precedent[2] == departs_avant(con, coupure_entrainement(now))
         ):
             log.info(
                 "Modèle du %s, %d départements complets : rien à faire", precedent[1].date(), nb

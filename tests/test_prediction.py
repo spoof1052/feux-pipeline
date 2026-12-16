@@ -170,6 +170,28 @@ def test_reentrainement_annuel_apres_la_saison(settings):
     assert prediction.run(settings, now=datetime(2021, 11, 1))["entraine"] is True
 
 
+def test_reentrainement_quand_la_cible_change(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    con.close()
+    maintenant = datetime(2021, 3, 1)
+    nb = prediction.run(settings, now=maintenant)["nb_departs"]
+    assert prediction.run(settings, now=maintenant)["entraine"] is False
+
+    # Nouvelle règle dans dbt : une partie des départs n'en sont plus.
+    con = storage.connect(settings.duckdb_path)
+    con.execute(
+        "update metier.fct_meteo_departement_jour set est_depart_grand_feu = false, "
+        "nb_departs_grands_feux = 0 where code_departement = '33' and year(jour) = 2005"
+    )
+    con.close()
+    lendemain = datetime(2021, 3, 2)
+    resultat = prediction.run(settings, now=lendemain)
+    assert resultat["entraine"] is True and resultat["nb_departs"] < nb
+    assert prediction.run(settings, now=lendemain)["entraine"] is False
+
+
 def test_sans_occupation_du_sol(settings):
     con = storage.connect(settings.duckdb_path)
     con.execute(
