@@ -1,7 +1,9 @@
 """Risque de départ d'un grand feu, par département et par jour : features, modèle, évaluation.
 
-Cible : un grand feu (`metier.agg_episodes.est_grand_feu`, seuil propre au satellite) démarre
-ce jour-là dans le département (`metier.fct_meteo_departement_jour.est_depart_grand_feu`).
+Cible : un grand feu de végétation naturelle (`metier.agg_episodes.est_grand_feu`, seuil propre
+au satellite, `type_feu` « végétation naturelle ») démarre ce jour-là dans le département
+(`metier.fct_meteo_departement_jour.est_depart_grand_feu`). Écobuages et brûlages agricoles,
+feux surtout volontaires, n'en sont pas.
 
 Features, toutes connues le jour même ou avant (rien du jour J côté feux) :
 - météo du jour et cumuls (pluie 7 et 30 jours, bilan hydrique, jours sans pluie...) ;
