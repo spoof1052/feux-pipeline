@@ -387,7 +387,11 @@ class Fiches:
             annees: dict[int, int] = defaultdict(int)
             for x in lignes:
                 annees[x["annee"]] += x["mailles"]
-            texte.append("Mailles-jours par année : " + _par_annee(annees) + ".")
+            texte.append(
+                "Mailles-jours par année : "
+                + _par_annee({a: _n(v) for a, v in annees.items()})
+                + "."
+            )
         else:
             mois = self.pub.lignes(
                 "select numero_mois, nb_mailles_jours from agg_feux_mois_region "
@@ -517,7 +521,7 @@ def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
         )
         for c in touchees:
             index_communes[normaliser(f.communes[c]["nom_commune"])].append(c)
-        contenu = {
+        contenu_dep: dict[str, Any] = {
             "fiche": f.departement(code),
             # [année, mois, texte], du plus grand épisode au plus petit.
             "episodes": [
@@ -531,7 +535,7 @@ def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
             },
         }
         tailles[f"departements/{code}.json"] = _ecrire(
-            dossier / "departements" / f"{code}.json", contenu
+            dossier / "departements" / f"{code}.json", contenu_dep
         )
 
     tailles["index.json"] = _ecrire(
