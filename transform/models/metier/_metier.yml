@@ -477,7 +477,7 @@ models:
                 min_value: 0
                 max_value: 400
       - name: est_depart_grand_feu
-        description: Un grand feu (`agg_episodes.est_grand_feu`) commence ce jour-là dans ce département.
+        description: Un grand feu de végétation naturelle (`agg_episodes.est_grand_feu`, `type_feu` « végétation naturelle ») commence ce jour-là dans ce département. Écobuages, brûlages agricoles et feux mixtes exclus.
         data_tests: [not_null]
 
   - name: agg_meteo_grands_feux
@@ -621,8 +621,10 @@ unit_tests:
           - {code_departement: '33', date_acquisition: '2026-07-04', maille_id: b}
       - input: ref('agg_episodes')
         rows:
-          - {code_departement: '33', date_debut: '2026-07-04', est_grand_feu: true}
-          - {code_departement: '33', date_debut: '2026-07-09', est_grand_feu: false}
+          - {code_departement: '33', date_debut: '2026-07-04', est_grand_feu: true, type_feu: végétation naturelle}
+          - {code_departement: '33', date_debut: '2026-07-09', est_grand_feu: false, type_feu: végétation naturelle}
+          # Écobuage : grand feu, mais pas un départ naturel.
+          - {code_departement: '33', date_debut: '2026-07-02', est_grand_feu: true, type_feu: écobuage}
     expect:
       rows:
         - {jour: '2026-07-01', pluie_7j_mm: 5.0, bilan_hydrique_30j_mm: 1.0, jours_sans_pluie: 0, nb_mailles_jours: 0, est_depart_grand_feu: false}
