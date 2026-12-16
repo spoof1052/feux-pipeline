@@ -576,27 +576,42 @@ def carte(pub: Publication) -> dict[str, Any]:
     fenetre = (
         f"f.date_acquisition > (select max(date_acquisition) from fct_detections) - {JOURS_CARTE}"
     )
-    # Grands épisodes présents dans la fenêtre, le plus grand d'abord, renumérotés 1, 2...
-    episodes = pub.lignes(
+    # Épisodes de la fenêtre, le plus grand d'abord : les grands feux (et au moins les 4 plus
+    # grands) sont nommés, regroupés en ensembles de feux qui vont ensemble.
+    lignes = pub.lignes(
         f"""
         select distinct
-            e.episode_id, e.rang as rang_global, e.date_debut, e.date_fin, e.nb_jours,
-            e.nb_mailles, e.nb_mailles_jours, e.nb_detections, e.frp_total_mw,
-            e.latitude, e.longitude, e.nom_departement, e.libelle
+            e.episode_id, e.rang, e.date_debut, e.date_fin, e.nb_mailles_jours,
+            e.nb_detections, e.latitude, e.longitude, e.nom_departement
         from fct_detections as f
         join fct_mailles_jours as m using (maille_id, date_acquisition)
         join agg_episodes as e using (episode_id)
         where f.est_feu_probable and {fenetre}
         order by e.rang
-        limit {len(graphiques.COULEURS_EPISODES)}
         """
     )
-    for rang, e in enumerate(episodes, start=1):
-        e["rang"] = rang
-        e["couleur"] = graphiques.couleur_episode(rang)
-        e["nom_court"] = nom_court_episode(e)
-        e["latitude"], e["longitude"] = float(e["latitude"]), float(e["longitude"])
-    rang_par_episode = {e["episode_id"]: e["rang"] for e in episodes}
+    fiches = [
+        {
+            "rang": e["rang"],
+            "nom": e["nom_departement"],
+            "debut": e["date_debut"],
+            "fin": e["date_fin"],
+            "mj": e["nb_mailles_jours"],
+            "n": e["nb_detections"],
+            "lat": float(e["latitude"]),
+            "lon": float(e["longitude"]),
+        }
+        for e in lignes
+    ]
+    episodes = exploration.regrouper(
+        [f for i, f in enumerate(fiches, start=1) if exploration.a_nommer(f, i)]
+    )
+    for g in episodes:
+        g["nom_court"] = nom_court_episode(
+            {"nom_departement": g["nom"], "date_debut": g["debut"], "date_fin": g["fin"]}
+        )
+    ensemble_par_rang = {r: g["g"] for g in episodes for r in g["rangs"]}
+    rang_par_episode = {e["episode_id"]: ensemble_par_rang.get(e["rang"]) for e in lignes}
 
     points = pub.lignes(
         f"""
@@ -625,9 +640,8 @@ def carte(pub: Publication) -> dict[str, Any]:
             "taille_pixel_trace_km",
         ):
             p[col] = None if p[col] is None else float(p[col])  # DECIMAL -> float pour le calcul
-        p["rang_episode"] = rang_par_episode.get(p["episode_id"])
+        p["ensemble"] = rang_par_episode.get(p["episode_id"])
         p["infobulle"] = _infobulle(p)
-    etiquettes = [{**e, "libelle": e["nom_court"]} for e in episodes]
     contours = carto.collection_departements(
         pub.lignes(
             "select code_departement, nom_departement, geometrie_geojson from dim_departements "
@@ -650,7 +664,6 @@ def carte(pub: Publication) -> dict[str, Any]:
             "emprises": exploration.emprises_departements(contours),
             "departements": {f["id"]: f["properties"]["nom"] for f in contours["features"]},
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
-            "couleurs": list(graphiques.COULEURS_EPISODES),
             "seuil": exploration.SEUIL_GRAND_FEU,
             "jours_carte": JOURS_CARTE,
             "grille": {
@@ -670,17 +683,18 @@ def carte(pub: Publication) -> dict[str, Any]:
         "episodes": episodes,
         "etiquettes": [
             {
-                "rang": e["rang_global"],
-                "nom": e["nom_court"],
-                "couleur": e["couleur"],
-                "lat": e["latitude"],
-                "lon": e["longitude"],
+                "g": g["g"],
+                "rangs": g["rangs"],
+                "nom": g["nom_court"],
+                "couleur": g["couleur"],
+                "lat": g["lat"],
+                "lon": g["lon"],
             }
-            for e in episodes
+            for g in episodes
         ],
         "debut_carte": points[0]["acquis_le_utc"] if points else None,
         "carte": graphiques.html(
-            graphiques.carte_points(points, etiquettes, contours), "carte-points"
+            graphiques.carte_points(points, episodes, contours), "carte-points"
         )
         if points
         else None,
