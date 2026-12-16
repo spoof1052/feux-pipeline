@@ -43,6 +43,9 @@ NB_EPISODES = 4  # comme sur la carte des 30 derniers jours
 # beaucoup d'écobuages et de brûlages agricoles d'un jour. C'est l'affichage par défaut ;
 # chaque page garde une option « tous les feux ».
 SEUIL_GRAND_FEU = 5
+# Types de feu que la carte écarte par défaut (case à cocher pour les ajouter), codés dans les
+# tuiles : 0 pour les autres feux.
+TYPES_ECARTABLES = {"agricole": 1, "écobuage": 2}
 
 
 def nom_tuile(lat: float, lon: float) -> str:
@@ -161,7 +164,7 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         t["frp"].append(_arrondi(r["frp_total_mw"]))
         t["e"].append(r["taille_episode"])  # taille de l'épisode : « grand feu » ou non
         t["ep"].append(r["rang"])  # rang de l'épisode : le relie à son nom sur la carte
-        t["a"].append(1 if r["type_feu"] == "agricole" else 0)  # brûlage agricole
+        t["a"].append(TYPES_ECARTABLES.get(r["type_feu"], 0))  # 1 agricole, 2 écobuage
     return dict(tuiles)
 
 

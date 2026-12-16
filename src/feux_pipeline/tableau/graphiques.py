@@ -431,17 +431,25 @@ def series_annuelles(
 
 
 def carte_chaleur(
-    colonnes: list[str], lignes: list[str], z: list[list[float | None]], libelle: str
+    colonnes: list[str],
+    lignes: list[str],
+    z: list[list[float | None]],
+    libelle: str,
+    z_tous: list[list[float | None]] | None = None,
 ) -> go.Figure:
     """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois.
 
     Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
+    Avec `z_tous`, une seconde trace, masquée, porte tous les feux : la page bascule de l'une
+    à l'autre (case « Écobuages et brûlages agricoles »), chacune avec sa propre échelle.
     """
-    fig = go.Figure(
-        go.Heatmap(
+
+    def trace(valeurs: list[list[float | None]], visible: bool) -> go.Heatmap:
+        return go.Heatmap(
             x=colonnes,
             y=lignes,
-            z=z,
+            z=valeurs,
+            visible=visible,
             colorscale=RAMPE,
             zmin=0,
             xgap=2,
@@ -449,7 +457,10 @@ def carte_chaleur(
             hovertemplate="<b>%{y}</b><br>%{x}<br>" + libelle + " : %{z:,}<extra></extra>",
             colorbar={"title": {"text": libelle, "side": "right"}, "thickness": 12},
         )
-    )
+
+    fig = go.Figure(trace(z, True))
+    if z_tous is not None:
+        fig.add_trace(trace(z_tous, False))
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False, side="top")
     return _mise_en_page(fig, max(260, 26 * len(lignes) + 80))

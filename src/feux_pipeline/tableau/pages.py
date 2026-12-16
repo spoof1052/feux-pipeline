@@ -339,10 +339,17 @@ def saison(pub: Publication) -> dict[str, Any]:
     Deux temps : d'abord la répartition des feux sur l'année (ils ont lieu en toute saison),
     puis le début de la saison estivale, seule période où « plus tôt » a un sens.
     """
-    # 1. Carte de chaleur région x mois.
+    # 1. Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages agricoles
+    # (colonnes absentes d'une publication antérieure : pas de filtre).
+    colonnes = {
+        c[0] for c in pub.con.execute("select * from agg_feux_mois_region limit 0").description
+    }
+    filtre = {"nb_mailles_jours_ecobuage", "nb_mailles_jours_agricole"} <= colonnes
+    retires = "m.nb_mailles_jours_ecobuage + m.nb_mailles_jours_agricole" if filtre else "0"
     par_mois = pub.lignes(
-        """
-        select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet
+        f"""
+        select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet,
+            greatest(m.nb_mailles_jours - ({retires}), 0) as nb_mailles_jours_vegetation
         from agg_feux_mois_region as m
         join dim_regions as r using (code_region)
         """
@@ -377,6 +384,9 @@ def saison(pub: Publication) -> dict[str, Any]:
         mois = _mois_entre(min(r["mois"] for r in par_mois), max(r["mois"] for r in par_mois))
         mois = mois[-MOIS_CHRONOLOGIE:]
         valeurs = {(r["mois"], r["nom_region"]): r["nb_mailles_jours"] for r in par_mois}
+        vegetation = {
+            (r["mois"], r["nom_region"]): r["nb_mailles_jours_vegetation"] for r in par_mois
+        }
         # Les mois avec des feux portent leur couverture ; les autres, celle de la collecte.
         couverture_feux = {r["mois"]: r["nb_jours_couverts"] for r in par_mois}
         jours_couverts = {m: max(collectes.get(m, 0), couverture_feux.get(m, 0)) for m in mois}
@@ -385,16 +395,29 @@ def saison(pub: Publication) -> dict[str, Any]:
             + ("" if jours_couverts[m] >= _jours_dans_mois(m) else " *")
             for m in mois
         ]
-        z: list[list[float | None]] = [
-            [valeurs.get((m, reg), 0) if jours_couverts[m] else None for m in mois]
-            for reg in regions_metro
-        ]
-        chaleur = graphiques.html(
-            graphiques.carte_chaleur(etiquettes, regions_metro, z, "Mailles-jours en feu"),
-            "chaleur-mois-regions",
+
+        def grille(v: dict[tuple[date, str], int]) -> list[list[float | None]]:
+            return [
+                [v.get((m, reg), 0) if jours_couverts[m] else None for m in mois]
+                for reg in regions_metro
+            ]
+
+        figure = (
+            graphiques.carte_chaleur(
+                etiquettes,
+                regions_metro,
+                grille(vegetation),
+                "Mailles-jours en feu",
+                z_tous=grille(valeurs),
+            )
+            if filtre
+            else graphiques.carte_chaleur(
+                etiquettes, regions_metro, grille(valeurs), "Mailles-jours en feu"
+            )
         )
+        chaleur = graphiques.html(figure, "chaleur-mois-regions")
         mois_couverts = [{"mois": m, "jours": jours_couverts[m]} for m in mois]
-    profil = _profil_saisonnier(par_mois, regions_metro)
+    profil = _profil_saisonnier(par_mois, regions_metro, filtre)
 
     # 2. Début de la saison estivale, année par année.
     lignes = pub.lignes(
@@ -457,6 +480,7 @@ def saison(pub: Publication) -> dict[str, Any]:
         "mois_couverts": mois_couverts,
         "mois_chronologie": MOIS_CHRONOLOGIE,
         "profil": profil,
+        "filtre_ecobuages": filtre,
         "lignes": lignes,
         "saisons_completes": saisons_completes,
         "min_annees": MIN_ANNEES_TENDANCE,
@@ -487,12 +511,13 @@ def pente_par_decennie(annees: list[int], jours: list[int]) -> float:
 
 
 def _profil_saisonnier(
-    par_mois: list[dict[str, Any]], regions_metro: list[str]
+    par_mois: list[dict[str, Any]], regions_metro: list[str], filtre: bool = False
 ) -> dict[str, Any] | None:
     """Région x mois de l'année, en moyenne sur les mois entièrement collectés.
 
     Résume tout l'historique en une figure : quels mois brûlent, dans quelle région.
-    N'apparaît qu'à partir de deux années collectées pour au moins un mois.
+    N'apparaît qu'à partir de deux années collectées pour au moins un mois. Avec `filtre`,
+    la figure montre d'abord les feux sans écobuages ni brûlages agricoles.
     """
     complets = [r for r in par_mois if r["est_mois_complet"]]
     nb_annees: dict[int, set[int]] = {}
@@ -500,19 +525,33 @@ def _profil_saisonnier(
         nb_annees.setdefault(r["mois"].month, set()).add(r["mois"].year)
     if not nb_annees or max(len(a) for a in nb_annees.values()) < 2:
         return None
-    totaux: dict[tuple[int, str], float] = {}
-    for r in complets:
-        cle = (r["mois"].month, r["nom_region"])
-        totaux[cle] = totaux.get(cle, 0) + r["nb_mailles_jours"]
-    z: list[list[float | None]] = [
-        [
-            round(totaux.get((m, reg), 0) / len(nb_annees[m]), 1) if m in nb_annees else None
-            for m in range(1, 13)
+
+    def moyennes(colonne: str) -> list[list[float | None]]:
+        totaux: dict[tuple[int, str], float] = {}
+        for r in complets:
+            cle = (r["mois"].month, r["nom_region"])
+            totaux[cle] = totaux.get(cle, 0) + r[colonne]
+        return [
+            [
+                round(totaux.get((m, reg), 0) / len(nb_annees[m]), 1) if m in nb_annees else None
+                for m in range(1, 13)
+            ]
+            for reg in regions_metro
         ]
-        for reg in regions_metro
-    ]
-    figure = graphiques.carte_chaleur(
-        list(MOIS_COURTS), regions_metro, z, "Mailles-jours en feu par an (moyenne)"
+
+    libelle = "Mailles-jours en feu par an (moyenne)"
+    figure = (
+        graphiques.carte_chaleur(
+            list(MOIS_COURTS),
+            regions_metro,
+            moyennes("nb_mailles_jours_vegetation"),
+            libelle,
+            z_tous=moyennes("nb_mailles_jours"),
+        )
+        if filtre
+        else graphiques.carte_chaleur(
+            list(MOIS_COURTS), regions_metro, moyennes("nb_mailles_jours"), libelle
+        )
     )
     return {
         "html": graphiques.html(figure, "profil-saisonnier"),

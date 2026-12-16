@@ -10,6 +10,17 @@
 
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
+  {% if filtre_ecobuages and (profil or chaleur) %}
+  <p class="aide">
+    Par défaut, les cartes de chaleur écartent les <strong>écobuages</strong> (feux de
+    végétation qui démarrent entre novembre et avril avec au moins 20 % de lande ou de pelouse :
+    brûlage pastoral des estives) et les
+    <strong>brûlages agricoles</strong>. Cochez la case pour voir tous les feux.
+  </p>
+  <form class="filtres" aria-label="Choisir les feux des cartes de chaleur">
+    <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages agricoles</label>
+  </form>
+  {% endif %}
   {% if profil %}
   <p class="aide">Profil saisonnier : mailles-jours en feu par région et par mois de l'année, en moyenne sur les années où ce mois a été entièrement collecté (nombre d'années dans le tableau ci-dessous).</p>
   <figure class="graphique">{{ profil.html | safe }}</figure>
@@ -132,3 +143,14 @@
   {% endif %}
 </section>
 {% endblock %}
+{% block scripts %}{% if filtre_ecobuages and (profil or chaleur) %}
+<script>
+  document.getElementById("chaleur-tous").addEventListener("change", function (e) {
+    var tous = e.target.checked;
+    ["profil-saisonnier", "chaleur-mois-regions"].forEach(function (id) {
+      var div = document.getElementById(id);
+      if (div) Plotly.restyle(div, { visible: [!tous, tous] });
+    });
+  });
+</script>
+{% endif %}{% endblock %}

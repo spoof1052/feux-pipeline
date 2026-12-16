@@ -261,6 +261,12 @@ models:
         data_tests: [not_null]
       - name: nb_mailles_jours
         description: Somme sur le mois des mailles (~1 km²) en feu chaque jour.
+      - name: nb_mailles_jours_ecobuage
+        description: Mailles-jours des épisodes classés « écobuage » (agg_episodes.type_feu).
+        data_tests: [not_null]
+      - name: nb_mailles_jours_agricole
+        description: Mailles-jours des épisodes classés « agricole ».
+        data_tests: [not_null]
       - name: nb_detections
         description: Nombre de détections de feux probables.
       - name: nb_jours_avec_feu
@@ -375,15 +381,22 @@ models:
                 max_value: 1
       - name: part_agricole
         description: Part moyenne en terres agricoles (cultures, vignes, vergers, prairies).
+      - name: part_lande
+        description: Part moyenne en lande (pelouses, landes, maquis et garrigues).
+      - name: part_foret
+        description: Part moyenne en forêt.
       - name: type_feu
         description: >
           « végétation naturelle » si part_vegetation_naturelle atteint
-          `vegetation_naturelle_min_part`, « agricole » si part_agricole l'atteint, sinon
-          « mixte ou autre ». NULL hors de la couche CLC.
+          `vegetation_naturelle_min_part` ; parmi eux, « écobuage » si l'épisode démarre un
+          des mois `ecobuage_mois` (novembre à avril) et que part_lande atteint
+          `ecobuage_min_part_lande` (20 %).
+          « agricole » si part_agricole atteint le seuil, sinon « mixte ou autre ». NULL hors
+          de la couche CLC.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['végétation naturelle', 'agricole', 'mixte ou autre']
+                values: ['végétation naturelle', 'écobuage', 'agricole', 'mixte ou autre']
       - name: rang
         description: 1 pour le plus grand épisode.
         data_tests: [unique, not_null]

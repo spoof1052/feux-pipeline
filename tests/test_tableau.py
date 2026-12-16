@@ -418,6 +418,34 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
     assert "null" in ctx["chaleur"]
 
 
+def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
+    # Novembre : 3 mailles-jours dont 1 d'écobuage et 1 agricole. La figure affichée n'en
+    # garde qu'une ; la seconde trace, masquée, porte tous les feux.
+    _remplacer(
+        publication,
+        "agg_feux_mois_region",
+        "alter table t add column nb_mailles_jours_ecobuage bigint default 0; "
+        "alter table t add column nb_mailles_jours_agricole bigint default 0; "
+        "update t set nb_mailles_jours_ecobuage = 1, nb_mailles_jours_agricole = 1 "
+        "where numero_mois = 11",
+    )
+    pub = ouvrir(publication)
+    ctx = pages.saison(pub)
+    pub.fermer()
+    assert ctx["filtre_ecobuages"]
+    apres = ctx["chaleur"].split("Plotly.newPlot(", 1)[1]
+    traces, _ = json.JSONDecoder().raw_decode(apres[apres.index("[") :])
+    assert [t["visible"] for t in traces] == [True, False]
+    assert traces[0]["z"][0][:2] == [1, 2] and traces[1]["z"][0][:2] == [3, 2]
+
+
+def test_chaleur_sans_colonnes_de_type_ne_filtre_pas(publication: Path):
+    # Publication antérieure aux écobuages : une seule trace, pas de case à cocher.
+    ctx = pages.saison(ouvrir(publication))
+    assert not ctx["filtre_ecobuages"]
+    assert '"visible":false' not in ctx["chaleur"].replace(" ", "")
+
+
 def test_regions_volume_et_densite(publication: Path):
     pub = ouvrir(publication)
     ctx = pages.regions(pub)
@@ -998,3 +1026,18 @@ def test_statiques_versionnes_par_empreinte():
     assert re.fullmatch(r"style\.css\?v=[0-9a-f]{10}", adresse)
     assert adresse == build.versionne("style.css")
     assert build.versionne("chat.js") != adresse.replace("style.css", "chat.js")
+
+
+def test_tuiles_codent_les_ecobuages(publication: Path, tmp_path: Path):
+    # Le feu du Var devient un écobuage : code 2 dans sa tuile (1 reste l'agricole).
+    _remplacer(
+        publication,
+        "agg_episodes",
+        "update t set type_feu = 'écobuage' where code_departement = '83'",
+    )
+    pub = ouvrir(publication)
+    exploration.ecrire(pub, tmp_path / "explorer")
+    pub.fermer()
+    mailles = tmp_path / "explorer" / "mailles"
+    assert json.loads((mailles / "43_6.json").read_text())["a"] == [2]
+    assert json.loads((mailles / "43_5.json").read_text())["a"] == [1]

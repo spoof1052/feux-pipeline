@@ -82,6 +82,13 @@ vars:
   # cette part en forêt ou en lande (Corine Land Cover). Feu agricole : idem pour les
   # cultures et prairies. Mesuré à l'étape 14 face à la BDIFF.
   vegetation_naturelle_min_part: 0.5
+  # Écobuage : feu de végétation naturelle qui démarre l'un de ces mois avec au moins cette
+  # part de lande (brûlage pastoral des estives, autorisé en fin d'hiver). Mesuré sur la base
+  # de production (décembre 2026) : avec 20 %, la Nouvelle-Aquitaine passe de 6 200 à 360
+  # mailles-jours non agricoles en février (2 300 en juillet) ; « lande >= forêt » en laissait
+  # 1 700, les estives boisées du Pays basque étant classées forêt par CLC.
+  ecobuage_mois: [11, 12, 1, 2, 3, 4]
+  ecobuage_min_part_lande: 0.2
   # Un jour « de pluie » : au moins N mm. En dessous, la pluie ne mouille pas la végétation.
   pluie_min_mm: 1
 
