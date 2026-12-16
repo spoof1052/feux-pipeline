@@ -57,6 +57,7 @@ ENSEMBLE_JOURS = 7
 # (quand c'est possible : 4 couleurs seulement, lisibles par les daltoniens).
 VOISINS_KM = 80
 
+
 def nom_tuile(lat: float, lon: float) -> str:
     """Tuile de 1° contenant le point : « 44_-1 » pour 44,5° N et 0,9° O."""
     return f"{math.floor(lat / TAILLE_TUILE)}_{math.floor(lon / TAILLE_TUILE)}"
