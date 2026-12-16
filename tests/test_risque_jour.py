@@ -69,17 +69,27 @@ def test_risque_du_jour_complete_la_meteo_par_les_previsions(settings):
     preparer_base(settings)
     route = respx.get(risque_jour.URL_PREVISION).mock(side_effect=prevision)
 
-    resultat = risque_jour.run(settings, aujourd_hui=AUJOURD_HUI)
+    resultat = risque_jour.run(settings, aujourd_hui=AUJOURD_HUI, jours_passes=0)
 
     assert resultat["departements"] == 2
-    assert resultat["jours_prevus"] == 4  # 28 février et 1er mars, deux départements
+    assert resultat["jours_a_venir"] == 16
+    # Du 28 février au 16 mars (aujourd'hui + 15 jours), deux départements.
+    assert resultat["jours_prevus"] == 2 * 17
     assert route.call_count == 2
-    assert {c.request.url.params["start_date"] for c in route.calls} == {"2021-02-28"}
+    assert {
+        (c.request.url.params["start_date"], c.request.url.params["end_date"]) for c in route.calls
+    } == {("2021-02-28", "2021-03-16")}
     con = storage.connect(settings.duckdb_path)
     lignes = con.execute(
         "select code_departement, jour, probabilite, rang_centile, niveau, jours_sans_pluie, "
-        "pluie_30j_mm, meteo_prevue from prediction.risque_jour order by code_departement"
+        "pluie_30j_mm, meteo_prevue from prediction.risque_jour "
+        "where jour = ? order by code_departement",
+        [AUJOURD_HUI],
     ).fetchall()
+    assert storage.scalaire(con, "select count(*) from prediction.risque_jour") == 2 * 16
+    assert storage.scalaire(con, "select max(jour) from prediction.risque_jour") == date(
+        2021, 3, 16
+    )
     # Les prévisions ne vont jamais dans la météo d'apprentissage.
     assert storage.scalaire(con, "select max(jour) from raw.meteo_jour") == date(2021, 2, 27)
     con.close()
@@ -89,11 +99,45 @@ def test_risque_du_jour_complete_la_meteo_par_les_previsions(settings):
         assert niveau == risque_jour.niveau(p)
         assert sans_pluie == 19 and pluie_30j == 5.0 and prevue
 
-    # Relancé le même jour : la ligne est remplacée, pas dupliquée.
-    risque_jour.run(settings, aujourd_hui=AUJOURD_HUI)
+    # Relancé le même jour : les lignes sont remplacées, pas dupliquées.
+    risque_jour.run(settings, aujourd_hui=AUJOURD_HUI, jours_passes=0)
     con = storage.connect(settings.duckdb_path)
-    assert storage.scalaire(con, "select count(*) from prediction.risque_jour") == 2
+    assert storage.scalaire(con, "select count(*) from prediction.risque_jour") == 2 * 16
     con.close()
+
+
+@respx.mock
+def test_jours_passes_completes_sans_reecrire_le_risque_annonce(settings):
+    preparer_base(settings)
+    respx.get(risque_jour.URL_PREVISION).mock(side_effect=prevision)
+    risque_jour.run(settings, aujourd_hui=AUJOURD_HUI, jours_passes=0, horizon=0)
+    con = storage.connect(settings.duckdb_path)
+    con.execute("update prediction.risque_jour set probabilite = -1")
+    con.close()
+
+    lendemain = AUJOURD_HUI + timedelta(1)
+    resultat = risque_jour.run(settings, aujourd_hui=lendemain, jours_passes=3, horizon=0)
+
+    # Du 27 février au 1er mars : le 1er mars était déjà noté, les 2 autres jours sont ajoutés.
+    assert resultat["passes_completes"] == 2 * 2
+    con = storage.connect(settings.duckdb_path)
+    jours = con.execute(
+        "select jour, min(probabilite), bool_or(meteo_prevue) from prediction.risque_jour "
+        "group by jour order by jour"
+    ).fetchall()
+    con.close()
+    assert [j for j, _, _ in jours] == [
+        date(2021, 2, 27),
+        date(2021, 2, 28),
+        AUJOURD_HUI,
+        lendemain,
+    ]
+    probas = {j: p for j, p, _ in jours}
+    assert probas[AUJOURD_HUI] == -1  # risque annoncé ce jour-là, gardé
+    assert probas[date(2021, 2, 28)] >= 0
+    # Les jours couverts par la réanalyse sont notés avec la météo observée.
+    prevues = {j: prevue for j, _, prevue in jours}
+    assert prevues[date(2021, 2, 27)] is False and prevues[date(2021, 2, 28)] is True
 
 
 def test_features_identiques_a_l_apprentissage(settings):
@@ -103,12 +147,13 @@ def test_features_identiques_a_l_apprentissage(settings):
     con.execute("drop table metier.fct_meteo_departement_jour")
     creer_faits_meteo_reelle(con)
     risque_jour.charger_prevision(con, None, [])  # type: ignore[arg-type]
-    jour = date(2020, 8, 15)
-    codes, prevue, x, _ = risque_jour.features_du_jour(con, jour)
+    debut, fin = date(2020, 8, 15), date(2021, 1, 10)  # à cheval sur deux années
+    cles, prevue, x, _ = risque_jour.features(con, debut, fin)
     jeu = prediction.charger_features(con)
     con.close()
-    sel = jeu.jours == np.datetime64(jour)
-    assert codes == list(jeu.departements[sel]) and not prevue.any()
+    sel = (jeu.jours >= np.datetime64(debut)) & (jeu.jours <= np.datetime64(fin))
+    assert cles == [(c, j) for c, j in zip(jeu.departements[sel], jeu.jours[sel], strict=True)]
+    assert not prevue.any()
     np.testing.assert_allclose(x, jeu.x[sel], atol=0.051)
 
 

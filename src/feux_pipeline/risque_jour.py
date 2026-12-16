@@ -1,4 +1,10 @@
-"""Risque du jour : le modèle de `prediction` appliqué à aujourd'hui, pour chaque département.
+"""Risque du jour : le modèle de `prediction` appliqué jour par jour, pour chaque département.
+
+Chaque exécution note aujourd'hui et les 15 jours suivants (prévisions d'Open-Meteo, 16 jours
+au plus), et complète les jours passés manquants sur un an (`JOURS_PASSES`). Un jour passé
+déjà noté n'est jamais réécrit : on garde le risque annoncé ce jour-là. Un jour passé
+recalculé après coup se reconnaît à `calcule_le` postérieur à `jour` ; le modèle a appris
+sur ces jours, son score y est donc optimiste.
 
 La réanalyse météo (`raw.meteo_jour`) s'arrête la veille au mieux. Les jours manquants
 jusqu'à aujourd'hui sont pris dans les **prévisions** d'Open-Meteo (même format, mêmes
@@ -55,6 +61,11 @@ log = logging.getLogger("feux_pipeline.risque_jour")
 URL_PREVISION = "https://api.open-meteo.com/v1/forecast"
 # Les prévisions d'Open-Meteo remontent au plus 92 jours en arrière.
 RETARD_MAX_JOURS = 60
+# Jours notés après aujourd'hui : les prévisions d'Open-Meteo couvrent 16 jours
+# (aujourd'hui compris).
+HORIZON_JOURS = 15
+# Jours passés complétés quand ils manquent.
+JOURS_PASSES = 365
 # Historique météo lu pour les cumuls (jours sans pluie : la plus longue sécheresse connue
 # en métropole dure bien moins d'un an).
 FENETRE_JOURS = 400
@@ -93,7 +104,7 @@ SQL_FEATURES_JOUR = """
 with serie as (
     select code_departement, jour, {meteo}, false as prevue
     from raw.meteo_jour
-    where jour between $jour - interval {fenetre} day and $jour
+    where jour between $debut - interval {fenetre} day and $fin
     union all
     select code_departement, jour, {meteo}, true as prevue
     from prevision
@@ -118,30 +129,42 @@ cumuls as (
         w30 as (partition by code_departement order by jour
                 range between interval 29 day preceding and current row)
 ),
-historique as (
-    select
-        code_departement,
-        1000 * sum(nb_departs_grands_feux) / count(*) as taux_departs_annees_precedentes
+annees as (
+    select code_departement, year(jour) as annee,
+        sum(nb_departs_grands_feux) as departs, count(*) as jours
     from metier.fct_meteo_departement_jour
-    where year(jour) < year($jour)
+    group by all
+),
+historique as (
+    -- Comme prediction.SQL_FEATURES : seulement les années strictement antérieures.
+    select a.code_departement, y.annee,
+        1000 * sum(a.departs) / sum(a.jours) as taux_departs_annees_precedentes
+    from (select distinct year(jour) as annee from cumuls where jour between $debut and $fin)
+        as y
+    join annees as a on a.annee < y.annee
     group by all
 ),
 recents as (
-    select code_departement, count(*) as nb_mailles_jours
-    from metier.fct_mailles_jours
-    where date_acquisition between $jour - interval 7 day and $jour - interval 1 day
+    select c.code_departement, c.jour, count(*) as nb_mailles_jours
+    from cumuls as c
+    join metier.fct_mailles_jours as m
+        on m.code_departement = c.code_departement
+        and m.date_acquisition between c.jour - interval 7 day and c.jour - interval 1 day
+    where c.jour between $debut and $fin
     group by all
 )
 select
     c.code_departement,
+    c.jour,
     c.prevue,
     {colonnes}
 from cumuls as c
-left join historique as h using (code_departement)
-left join recents as r using (code_departement)
-left join occupation as o using (code_departement)
-where c.jour = $jour
-order by c.code_departement
+left join historique as h
+    on h.code_departement = c.code_departement and h.annee = year(c.jour)
+left join recents as r on r.code_departement = c.code_departement and r.jour = c.jour
+left join occupation as o on o.code_departement = c.code_departement
+where c.jour between $debut and $fin
+order by c.jour, c.code_departement
 """
 
 
@@ -155,8 +178,10 @@ def rangs_centiles(historique: np.ndarray, scores: np.ndarray) -> np.ndarray:
     return np.searchsorted(triees, scores, side="right") / len(triees)
 
 
-def requetes_prevision(con: duckdb.DuckDBPyConnection, aujourd_hui: date) -> list[Requete]:
-    """Une requête par département, des jours absents de la réanalyse jusqu'à aujourd'hui."""
+def requetes_prevision(
+    con: duckdb.DuckDBPyConnection, aujourd_hui: date, fin: date
+) -> list[Requete]:
+    """Une requête par département, des jours absents de la réanalyse jusqu'à `fin`."""
     derniers = dict(
         con.execute(
             "select code_departement, max(jour) from raw.meteo_jour where jour <= ? group by all",
@@ -169,8 +194,8 @@ def requetes_prevision(con: duckdb.DuckDBPyConnection, aujourd_hui: date) -> lis
         if dernier is None or (aujourd_hui - dernier).days > RETARD_MAX_JOURS:
             log.warning("Météo de %s trop ancienne ou absente : pas de score", p.code_departement)
             continue
-        if dernier < aujourd_hui:
-            requetes.append(Requete(p, dernier + timedelta(1), aujourd_hui))
+        if dernier < fin:
+            requetes.append(Requete(p, dernier + timedelta(1), fin))
     return requetes
 
 
@@ -193,10 +218,10 @@ def charger_prevision(
     return len(lignes)
 
 
-def features_du_jour(
-    con: duckdb.DuckDBPyConnection, jour: date
-) -> tuple[list[str], np.ndarray, np.ndarray, list[dict[str, Any]]]:
-    """(départements, prévue ?, matrice des features, valeurs météo affichées) pour `jour`."""
+def features(
+    con: duckdb.DuckDBPyConnection, debut: date, fin: date
+) -> tuple[list[tuple[str, date]], np.ndarray, np.ndarray, list[dict[str, Any]]]:
+    """((département, jour), prévue ?, matrice des features, valeurs météo affichées)."""
     con.execute(
         "create or replace temp table occupation "
         "(code_departement varchar, part_vegetation_naturelle double, part_agricole double)"
@@ -213,24 +238,25 @@ def features_du_jour(
             for f in FEATURES
         ),
     )
-    lignes = con.execute(sql, {"jour": jour}).fetchall()
+    lignes = con.execute(sql, {"debut": debut, "fin": fin}).fetchall()
     if not lignes:
-        raise PredictionError(f"Aucune météo pour le {jour} : pas de score")
-    codes = [ligne[0] for ligne in lignes]
-    prevue = np.array([bool(ligne[1]) for ligne in lignes])
-    x = np.array([ligne[2:] for ligne in lignes], dtype=float)  # None -> nan
-    affiche = [dict(zip(FEATURES, ligne[2:], strict=True)) for ligne in lignes]
-    return codes, prevue, x, affiche
+        raise PredictionError(f"Aucune météo du {debut} au {fin} : pas de score")
+    cles = [(ligne[0], ligne[1]) for ligne in lignes]
+    prevue = np.array([bool(ligne[2]) for ligne in lignes])
+    x = np.array([ligne[3:] for ligne in lignes], dtype=float)  # None -> nan
+    affiche = [dict(zip(FEATURES, ligne[3:], strict=True)) for ligne in lignes]
+    return cles, prevue, x, affiche
 
 
 def scorer(
     con: duckdb.DuckDBPyConnection,
     modele: HistGradientBoostingClassifier,
-    jour: date,
+    debut: date,
+    fin: date,
     now: datetime,
 ) -> list[tuple[Any, ...]]:
     entraine_le = con.execute("select max(entraine_le) from meta.modele_risque").fetchone()[0]  # type: ignore[index]
-    codes, prevue, x, affiche = features_du_jour(con, jour)
+    cles, prevue, x, affiche = features(con, debut, fin)
     historique = modele.predict_proba(charger_features(con).x)[:, 1]
     p = modele.predict_proba(x)[:, 1]
     rangs = rangs_centiles(historique, p)
@@ -250,7 +276,7 @@ def scorer(
             entraine_le,
             now,
         )
-        for code, pr, pi, ri, a in zip(codes, prevue, p, rangs, affiche, strict=True)
+        for (code, jour), pr, pi, ri, a in zip(cles, prevue, p, rangs, affiche, strict=True)
     ]
 
 
@@ -260,9 +286,14 @@ def run(
     aujourd_hui: date | None = None,
     http: httpx.Client | None = None,
     url: str = URL_PREVISION,
+    horizon: int = HORIZON_JOURS,
+    jours_passes: int = JOURS_PASSES,
 ) -> dict[str, Any]:
-    """Score de chaque département pour aujourd'hui, ajouté à `prediction.risque_jour`."""
+    """Scores d'aujourd'hui et des `horizon` jours suivants (remplacés à chaque exécution),
+    et des `jours_passes` jours précédents qui manquent (jamais remplacés)."""
     aujourd_hui = aujourd_hui or datetime.now(UTC).date()
+    debut = aujourd_hui - timedelta(jours_passes)
+    fin = aujourd_hui + timedelta(horizon)
     now = datetime.now(UTC).replace(tzinfo=None)
     con = storage.connect(settings.duckdb_path)
     client = ClientMeteo(url, http=http)
@@ -271,28 +302,44 @@ def run(
         con.execute(DDL_MODELE)
         # Pas de modèle : on s'arrête avant d'appeler Open-Meteo.
         modele = charger_modele(con)
-        requetes = requetes_prevision(con, aujourd_hui)
+        requetes = requetes_prevision(con, aujourd_hui, fin)
         nb_prevus = charger_prevision(con, client, requetes)
-        lignes = scorer(con, modele, aujourd_hui, now)
-        con.executemany(
-            f"insert or replace into prediction.risque_jour values ({', '.join(['?'] * 13)})",
-            lignes,
-        )
+        lignes = scorer(con, modele, debut, fin, now)
+        valeurs = ", ".join(["?"] * 13)
+        passes = [ligne for ligne in lignes if ligne[0] < aujourd_hui]
+        avenir = [ligne for ligne in lignes if ligne[0] >= aujourd_hui]
+        avant = storage.scalaire(con, "select count(*) from prediction.risque_jour")
+        if passes:
+            con.executemany(
+                f"insert or ignore into prediction.risque_jour values ({valeurs})", passes
+            )
+        nb_passes = storage.scalaire(con, "select count(*) from prediction.risque_jour") - avant
+        if avenir:
+            con.executemany(
+                f"insert or replace into prediction.risque_jour values ({valeurs})", avenir
+            )
         niveaux: dict[str, int] = {}
-        for ligne in lignes:
-            niveaux[ligne[4]] = niveaux.get(ligne[4], 0) + 1
+        for ligne in avenir:
+            if ligne[0] == aujourd_hui:
+                niveaux[ligne[4]] = niveaux.get(ligne[4], 0) + 1
+        departements = sum(niveaux.values())
         log.info(
-            "Risque du %s : %d départements (%d jours-départements prévus) : %s",
+            "Risque du %s : %d départements (%d jours-départements prévus) : %s ; "
+            "%d jours à venir, %d départements-jours passés complétés",
             aujourd_hui,
-            len(lignes),
+            departements,
             nb_prevus,
             niveaux,
+            len({ligne[0] for ligne in avenir}),
+            nb_passes,
         )
         return {
             "jour": aujourd_hui.isoformat(),
-            "departements": len(lignes),
+            "departements": departements,
             "jours_prevus": nb_prevus,
             "niveaux": niveaux,
+            "jours_a_venir": len({ligne[0] for ligne in avenir}),
+            "passes_completes": nb_passes,
         }
     finally:
         con.close()
@@ -311,9 +358,12 @@ def creer_table(settings: Settings) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Risque de départ d'un grand feu aujourd'hui, par département"
+        description="Risque de départ d'un grand feu par département, d'un an avant "
+        "aujourd'hui à 15 jours après"
     )
-    parser.add_argument("--jour", type=date.fromisoformat, help="jour à noter (AAAA-MM-JJ)")
+    parser.add_argument(
+        "--jour", type=date.fromisoformat, help="jour pris pour aujourd'hui (AAAA-MM-JJ)"
+    )
     args = parser.parse_args(argv)
     try:
         settings = load_settings(require_key=False)
