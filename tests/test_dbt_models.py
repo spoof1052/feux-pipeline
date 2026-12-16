@@ -599,6 +599,8 @@ def test_dagster_job_publishes(monkeypatch, pub_settings):
     assert etapes.pop("sites_industriels") in {"succes", "avertissement"}
     # Trop peu de données de test pour entraîner le modèle de risque : étape non bloquante.
     assert etapes.pop("prediction") == "avertissement"
+    # Sans modèle, pas de risque du jour (et aucun appel aux prévisions) : non bloquant.
+    assert etapes.pop("risque_jour") == "avertissement"
     assert etapes == {
         "ingestion": "succes",
         "departements": "succes",

@@ -27,6 +27,7 @@ from typing import Any
 import duckdb
 import httpx
 import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier
 
 from feux_pipeline import storage
 from feux_pipeline.config import ConfigError, Settings, load_settings
@@ -219,8 +220,12 @@ def features_du_jour(
     return codes, prevue, x, affiche
 
 
-def scorer(con: duckdb.DuckDBPyConnection, jour: date, now: datetime) -> list[tuple[Any, ...]]:
-    modele = charger_modele(con)
+def scorer(
+    con: duckdb.DuckDBPyConnection,
+    modele: HistGradientBoostingClassifier,
+    jour: date,
+    now: datetime,
+) -> list[tuple[Any, ...]]:
     entraine_le = con.execute("select max(entraine_le) from meta.modele_risque").fetchone()[0]  # type: ignore[index]
     codes, prevue, x, affiche = features_du_jour(con, jour)
     historique = modele.predict_proba(charger_features(con).x)[:, 1]
@@ -261,9 +266,11 @@ def run(
     try:
         con.execute(DDL)
         con.execute(DDL_MODELE)
+        # Pas de modèle : on s'arrête avant d'appeler Open-Meteo.
+        modele = charger_modele(con)
         requetes = requetes_prevision(con, aujourd_hui)
         nb_prevus = charger_prevision(con, client, requetes)
-        lignes = scorer(con, aujourd_hui, now)
+        lignes = scorer(con, modele, aujourd_hui, now)
         con.executemany(
             f"insert or replace into prediction.risque_jour values ({', '.join(['?'] * 13)})",
             lignes,
