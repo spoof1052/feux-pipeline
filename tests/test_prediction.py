@@ -180,3 +180,34 @@ def test_sans_occupation_du_sol(settings):
     con.close()
     with pytest.raises(prediction.PredictionError, match="Occupation du sol"):
         prediction.run(settings)
+
+
+def test_bilan_saison(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    # Un départ que la règle n'explique pas : jamais vu en janvier, il doit être manqué.
+    con.execute(
+        "update metier.fct_meteo_departement_jour set est_depart_grand_feu = true, "
+        "nb_departs_grands_feux = 1 where code_departement = '33' and jour = date '2020-01-15'"
+    )
+    jeu = prediction.charger_features(con)
+    con.close()
+
+    bilan = prediction.bilan_saison(jeu, 2020)
+    assert bilan["entraine_jusqu_au"] == "2019-10-31"
+    attendus = int(jeu.y[jeu.annees == 2020].sum())
+    assert bilan["departs"] == attendus
+    assert sum(m["departs"] for m in bilan["par_mois"]) == attendus
+    assert sum(d["departs"] for d in bilan["par_departement"]) == attendus
+    assert [m["mois"] for m in bilan["par_mois"]] == list(range(1, 13))
+    janvier = bilan["par_mois"][0]
+    assert janvier["departs"] == 1 and janvier["departs_en_alerte"] == 0
+    pire = bilan["departs_manques"][0]
+    assert (pire["departement"], pire["jour"]) == ("33", "2020-01-15")
+    # Les départs d'été suivent la règle : quasiment tous en alerte.
+    ete = sum(m["departs_en_alerte"] for m in bilan["par_mois"][5:9])
+    assert ete >= 0.9 * sum(m["departs"] for m in bilan["par_mois"][5:9])
+
+    with pytest.raises(prediction.PredictionError, match="Aucune donnée"):
+        prediction.bilan_saison(jeu, 2021)

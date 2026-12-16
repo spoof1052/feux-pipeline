@@ -134,6 +134,7 @@ uv run feux-publish          # dbt build + contrôles, puis publication si tout 
 uv run feux-site             # tableau de bord dans site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
 uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), réentraîné chaque 1er novembre, --force pour forcer
+uv run feux-prediction --bilan 2026   # bilan de saison : départs observés contre risque prévu, par mois et département
 uv run feux-calibrage        # seuils de grand feu par satellite (à reporter dans grand_feu_capteurs)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
@@ -246,6 +247,7 @@ uv run feux-publish          # dbt build + checks, then publish if everything is
 uv run feux-site             # dashboard in site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) and dbt docs (site/dbt)
 uv run feux-prediction       # large-fire risk model (meta.modele_risque), retrained every November 1st, --force to force
+uv run feux-prediction --bilan 2026   # season review: observed starts vs predicted risk, by month and département
 python -m http.server 8000 --directory site   # then open http://localhost:8000 (filters read JSON files)
 uv run feux-rapport          # summary of the last run
 uv run feux-historique --simulation   # history: plan and duration, downloads nothing
