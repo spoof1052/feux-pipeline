@@ -1,4 +1,4 @@
-/* Carte des feux : noms des grands épisodes, filtre de période et zoom sur un département.
+/* Carte des feux : noms des ensembles de grands feux, filtre de période et zoom sur un département.
 
    Les noms sont posés en HTML au-dessus de la carte et recalés à chaque déplacement :
    MapLibre n'écrit du texte qu'avec des polices hébergées ailleurs.
@@ -50,9 +50,10 @@
   function poserEtiquettes(liste) {
     etiquettes = liste;
     calque.innerHTML = "";
-    divs = liste.map(function (e) {
+    divs = liste.map(function (e, i) {
       var d = document.createElement("div");
-      d.className = "etiquette-episode";
+      // Au-delà des 4 plus grands : nom plus petit, montré seulement s'il a sa place.
+      d.className = "etiquette-episode" + (i >= 4 ? " secondaire" : "");
       d.textContent = e.nom;
       d.style.setProperty("--couleur-episode", e.couleur);
       calque.appendChild(d);
@@ -83,6 +84,7 @@
         .filter(function (c) { return c[0] >= 4 && c[0] + l <= largeur - 4; });
       if (!places.length) places = [[Math.max(4, Math.min(p.x - l / 2, largeur - l - 4)), p.y - h - 6]];
       var choix = places.find(function (c) { return libre(c[0], c[1], l, h); });
+      if (!choix && i >= 4) { divs[i].hidden = true; return; }
       var x = (choix || places[0])[0], y = (choix || places[0])[1];
       for (var essai = 0; !choix && essai < 8 && !libre(x, y, l, h); essai++) y += h + 2;
       poses.push({ x: x, y: y, l: l, h: h });
@@ -143,7 +145,8 @@
     return (d.getUTCDate() === 1 ? "1er" : d.getUTCDate()) + " " + MOIS[d.getUTCMonth()] + " " + d.getUTCFullYear();
   }
   function libelleEpisode(m, noms) {
-    return noms[m.ep] ? "<b>" + noms[m.ep].nom + "</b>" : "épisode de " + pluriel(m.e, "maille-jour").replace("maille-jours", "mailles-jours") + ", vu le " + jourFr(m.j);
+    var e = noms[m.ep];
+    return e ? "<b>" + e.nom + "</b>" + (e.nb > 1 ? " (ensemble de " + e.nb + " feux)" : "") : "épisode de " + pluriel(m.e, "maille-jour").replace("maille-jours", "mailles-jours") + ", vu le " + jourFr(m.j);
   }
   function plusGrand(acc, t, k) {
     if (!acc.top || t.e[k] > acc.top.e) acc.top = { e: t.e[k], ep: t.ep[k], j: t.j[k] };
@@ -152,11 +155,13 @@
   // annee = null : les F.jours_carte derniers jours. feux : grands ou tous. agricoles,
   // ecobuages : false pour écarter les brûlages agricoles (t.a = 1) et les écobuages (t.a = 2),
   // choix par défaut.
-  // nommes : épisodes nommés sur la carte ({rang, nom, couleur}).
+  // nommes : ensembles de feux nommés sur la carte ({g, rangs, nom, couleur, nb}) ; les
+  // mailles d'un épisode (t.ep, son rang) prennent la couleur de son ensemble.
   function figureGrille(tuiles, annee, saison, feux, agricoles, ecobuages, nommes) {
+    
     var gros = {}, fins = {}, nbMj = 0, n = 0, dernier = 0;
     var noms = {};
-    nommes.forEach(function (e) { noms[e.rang] = e; });
+    nommes.forEach(function (e) { e.rangs.forEach(function (r) { noms[r] = e; }); });
     tuiles.forEach(function (t) { for (var k = 0; k < t.j.length; k++) if (t.j[k] > dernier) dernier = t.j[k]; });
     tuiles.forEach(function (t) {
       for (var k = 0; k < t.j.length; k++) {
@@ -191,17 +196,18 @@
         "<br>Plus grand feu : " + libelleEpisode(g.top, noms) + "<br><i>Cliquez pour zoomer</i>");
     });
     classes.forEach(function (f, i) { if (f.length) couches.push(couche(f, G.couleurs[i], false)); });
-    // Mailles de 1 km : une couche par épisode nommé, une pour les autres.
+    // Mailles de 1 km : une couche par ensemble nommé, une pour les autres.
     var parEpisode = {}, autres = [], fLat = [], fLon = [], fTexte = [];
     Object.keys(fins).forEach(function (c) {
       var f = fins[c], carreF = carre(f.i / 100, f.j / 100, 0.01, 0);
-      if (noms[f.top.ep]) (parEpisode[f.top.ep] = parEpisode[f.top.ep] || []).push(carreF); else autres.push(carreF);
+      var ens = noms[f.top.ep];
+      if (ens) (parEpisode[ens.g] = parEpisode[ens.g] || []).push(carreF); else autres.push(carreF);
       fLat.push((f.i + 0.5) / 100); fLon.push((f.j + 0.5) / 100);
       fTexte.push("<b>Maille de 1 km</b><br>En feu " + pluriel(f.mj, "jour") + ", dernier le " + jourFr(f.dernier) +
         (f.frp ? "<br>" + nombre(f.frp, 1) + " MW cumulés" : "") + "<br>Épisode : " + libelleEpisode(f.top, noms));
     });
     if (autres.length) couches.push(couche(autres, G.autres, true));
-    nommes.forEach(function (e) { if (parEpisode[e.rang]) couches.push(couche(parEpisode[e.rang], e.couleur, true)); });
+    nommes.forEach(function (e) { if (parEpisode[e.g]) couches.push(couche(parEpisode[e.g], e.couleur, true)); });
 
     // Survol : marqueurs transparents au centre des carrés (ceux de la vue en cours seulement).
     var fin = graphique.layout.map.zoom >= G.zoom_fin;
@@ -209,17 +215,13 @@
       marker: { size: 16, opacity: 0 }, text: gTexte, hovertemplate: "%{text}<extra></extra>" });
     traces.push({ type: "scattermap", lat: fLat, lon: fLon, mode: "markers", meta: "fin", visible: fin, showlegend: false,
       marker: { size: 8, opacity: 0 }, text: fTexte, hovertemplate: "%{text}<extra></extra>" });
-    // Légende : classes des carrés puis épisodes nommés.
+    // Légende : classes des carrés. Les ensembles de feux, trop nombreux et de couleurs
+    // répétées, sont nommés sur la carte et dans le tableau.
     G.couleurs.forEach(function (c, i) {
       var bas = i === 0 ? 1 : G.bornes[i - 1], haut = i < G.bornes.length ? G.bornes[i] - 1 : null;
       traces.push({ type: "scattermap", lat: [null], lon: [null], mode: "markers", marker: { size: 12, color: c },
         name: haut === null ? bas + " et plus" : bas === haut ? String(bas) : bas + "–" + haut,
         legendgroup: "classes", legendgrouptitle: { text: "Mailles-jours par carré de 15 km" }, hoverinfo: "skip" });
-    });
-    nommes.forEach(function (e) {
-      if (!parEpisode[e.rang]) return;
-      traces.push({ type: "scattermap", lat: [null], lon: [null], mode: "markers", marker: { size: 12, color: e.couleur },
-        name: e.nom, legendgroup: "episodes", legendgrouptitle: { text: "Épisodes (zoom)" }, hoverinfo: "skip" });
     });
     return { traces: traces, couches: couches, nbMailles: nbMj, nbDetections: n, dessines: parEpisode };
   }
@@ -245,15 +247,15 @@
     if (tableOrigine === null) tableOrigine = tbody.innerHTML;
     if (liste === null) { tbody.innerHTML = tableOrigine; section.classList.toggle("cache", !etiquettesOrigine.length); return; }
     tbody.innerHTML = "";
-    liste.forEach(function (e, i) {
+    liste.forEach(function (e) {
       var tr = document.createElement("tr");
       var nom = document.createElement("td"), bouton = document.createElement("button"), pastille = document.createElement("span");
       bouton.type = "button"; bouton.className = "lien-episode"; bouton.dataset.lat = e.lat; bouton.dataset.lon = e.lon;
-      pastille.className = "pastille"; pastille.style.color = F.couleurs[i]; pastille.setAttribute("aria-hidden", "true");
+      pastille.className = "pastille"; pastille.style.color = e.couleur; pastille.setAttribute("aria-hidden", "true");
       bouton.appendChild(pastille); bouton.appendChild(document.createTextNode(nomCourt(e)));
       nom.appendChild(bouton);
       tr.appendChild(nom);
-      [dateFr(e.debut), dateFr(e.fin), [nombre(e.mj)], [nombre(e.m)], [nombre(e.n)]].forEach(function (v) {
+      [dateFr(e.debut), dateFr(e.fin), [nombre(e.nb)], [nombre(e.mj)], [nombre(e.n)]].forEach(function (v) {
         var td = document.createElement("td");
         if (Array.isArray(v)) { td.className = "nombre"; v = v[0]; }
         td.textContent = v; tr.appendChild(td);
@@ -295,7 +297,7 @@
     Promise.all([chargerTuiles(), chargerEpisodes()]).then(function (res) {
       var eps = annee ? res[1][annee + "-" + saison] || [] : null;
       var nommes = annee
-        ? eps.map(function (e, i) { return { rang: e.rang, nom: nomCourt(e), couleur: F.couleurs[i] }; })
+        ? eps.map(function (e) { return { g: e.g, rangs: e.rangs, nom: nomCourt(e), couleur: e.couleur, nb: e.nb, lat: e.lat, lon: e.lon }; })
         : etiquettesOrigine;
       var f = figureGrille(res[0], annee, saison, feux, agricoles, ecobuages, nommes);
       var repli = "";
@@ -318,12 +320,12 @@
         (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + ", " + nombre(f.nbDetections) + " détections de feux probables.";
       aideAnnee.classList.remove("cache");
       if (annee) {
-        // Un épisode nommé absent de la carte (brûlage agricole ou écobuage écarté) perd son nom.
-        poserEtiquettes(eps.map(function (e, i) { return { rang: e.rang, nom: nomCourt(e), couleur: F.couleurs[i], lat: e.lat, lon: e.lon }; })
-          .filter(function (e) { return f.dessines[e.rang]; }));
-        majTableEpisodes(eps);
+        // Un ensemble absent de la carte (brûlage agricole ou écobuage écarté) perd son nom.
+        poserEtiquettes(nommes.filter(function (e) { return f.dessines[e.g]; }));
+        majTableEpisodes(eps.filter(function (e) { return f.dessines[e.g]; }));
+
       } else {
-        poserEtiquettes(etiquettesOrigine.filter(function (e) { return f.dessines[e.rang]; }));
+        poserEtiquettes(etiquettesOrigine.filter(function (e) { return f.dessines[e.g]; }));
         majTableEpisodes(null);
       }
     }).catch(function (e) {

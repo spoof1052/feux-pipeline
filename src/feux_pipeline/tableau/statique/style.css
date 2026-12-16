@@ -148,12 +148,17 @@ summary:hover { background: var(--accent); }
 .pied a { color: var(--foreground); }
 
 .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Longue liste (les grands feux d'une année) : la table défile, son en-tête reste visible. */
+.table-defilante { max-height: 30rem; overflow-y: auto; margin: 0.5rem 0 1rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.table-defilante table { margin: 0; border: 0; border-radius: 0; overflow: visible; }
+.table-defilante thead th { position: sticky; top: 0; z-index: 1; }
 .pastille { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.45em; vertical-align: baseline; background: currentColor; }
 
 /* Grands noms des épisodes sur la carte des feux (halo blanc serré pour la lisibilité). */
 .carte-plan { position: relative; }
 .etiquettes-carte { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .etiquette-episode { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--police-titres); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: var(--foreground); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; border-left: 3px solid var(--couleur-episode); padding-left: 0.4em; }
+.etiquette-episode.secondaire { font-weight: 700; font-size: 0.82rem; }
 /* Menu du fond de carte : élément survolé en gris clair. */
 .carte-plan .updatemenu-button:hover .updatemenu-item-rect { fill: var(--accent) !important; }
 

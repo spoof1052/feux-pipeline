@@ -145,6 +145,31 @@ def test_entrainement_puis_rien_a_faire(settings):
     assert prediction.run(settings, force=True, now=maintenant)["entraine"] is True
 
 
+def test_dates_fixes():
+    assert prediction.derniere_date_fixe(datetime(2025, 10, 31)) == datetime(2024, 11, 1)
+    assert prediction.derniere_date_fixe(datetime(2025, 11, 1)) == datetime(2025, 11, 1)
+    assert prediction.coupure_entrainement(datetime(2025, 10, 31)) == datetime(2025, 1, 1)
+    assert prediction.coupure_entrainement(datetime(2025, 12, 5)) == datetime(2025, 11, 1)
+
+
+def test_reentrainement_annuel_apres_la_saison(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    con.close()
+
+    assert prediction.run(settings, now=datetime(2020, 6, 1))["derniere_annee"] == 2019
+    # Saison en cours : pas de réentraînement.
+    assert prediction.run(settings, now=datetime(2020, 10, 31))["entraine"] is False
+    # 1er novembre passé : réentraîné avec janvier-octobre 2020.
+    resultat = prediction.run(settings, now=datetime(2020, 11, 2))
+    assert resultat["entraine"] is True
+    assert resultat["derniere_annee"] == 2020
+    assert resultat["nb_lignes"] == 2 * (6939 + 305)  # 2001-2019 + 2020 jusqu'au 31 octobre
+    assert prediction.run(settings, now=datetime(2021, 10, 31))["entraine"] is False
+    assert prediction.run(settings, now=datetime(2021, 11, 1))["entraine"] is True
+
+
 def test_sans_occupation_du_sol(settings):
     con = storage.connect(settings.duckdb_path)
     con.execute(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -666,9 +666,9 @@ def test_carte_des_points(publication: Path):
     assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
     assert "Écartée : confiance faible" in ctx["carte"]
     assert "Photos aériennes" in ctx["carte"]
-    # Épisodes : le plus grand prend la première couleur et son nom est écrit sur la carte.
+    # Ensembles : le plus grand prend la première couleur et son nom est écrit sur la carte.
     assert [e["nom_court"] for e in ctx["episodes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
-    assert [e["couleur"] for e in ctx["episodes"]] == list(graphiques.COULEURS_EPISODES[:2])
+    assert ctx["episodes"][0]["couleur"] == graphiques.COULEURS_EPISODES[0]
     assert ctx["nb_episodes"] == 2
     assert "Feu probable · épisode Var, décembre 2026" in ctx["carte"]
 
@@ -683,10 +683,64 @@ def test_nom_court_episode():
     )
 
 
-def test_couleur_episode_au_dela_de_quatre():
-    assert graphiques.couleur_episode(1) == graphiques.COULEURS_EPISODES[0]
-    assert graphiques.couleur_episode(5) == graphiques.AUTRES_EPISODES
-    assert graphiques.couleur_episode(None) == graphiques.AUTRES_EPISODES
+def _episode(rang, nom, debut, fin, mj, lat, lon):
+    return dict(rang=rang, nom=nom, debut=debut, fin=fin, mj=mj, n=mj * 3, lat=lat, lon=lon)
+
+
+def test_regrouper_les_feux_qui_vont_ensemble():
+    j = date(2026, 7, 1)
+    episodes = [
+        _episode(1, "Gironde", j, j + timedelta(5), 50, 44.5, -0.8),
+        # À 11 km et 3 jours après la fin du premier : même ensemble.
+        _episode(4, "Landes", j + timedelta(8), j + timedelta(9), 8, 44.4, -0.8),
+        # Et de proche en proche : à 11 km du deuxième, 22 km du premier.
+        _episode(6, "Landes", j + timedelta(10), j + timedelta(10), 6, 44.3, -0.8),
+        # Même endroit, mais 3 semaines plus tard : un autre ensemble.
+        _episode(2, "Gironde", j + timedelta(30), j + timedelta(31), 20, 44.5, -0.8),
+        # Même date, mais à 45 km : un autre ensemble.
+        _episode(3, "Gironde", j, j + timedelta(1), 10, 44.9, -0.8),
+        # Loin de tous : la première couleur reste libre.
+        _episode(5, "Var", j, j, 7, 43.4, 6.3),
+    ]
+    groupes = exploration.regrouper(episodes)
+    assert [g["rangs"] for g in groupes] == [[1, 4, 6], [2], [3], [5]]
+    premier = groupes[0]
+    assert premier["nom"] == "Gironde et Landes"
+    assert (premier["debut"], premier["fin"], premier["mj"], premier["nb"]) == (
+        j,
+        j + timedelta(10),
+        64,
+        3,
+    )
+    assert (premier["lat"], premier["lon"]) == (44.5, -0.8)  # son plus grand feu
+    # Couleurs : 4 ensembles, 4 teintes, le plus grand prend la première.
+    assert [g["couleur"] for g in groupes] == list(graphiques.COULEURS_EPISODES)
+    # Au-delà de 4, un ensemble loin de tous reprend une teinte déjà prise.
+    loin = _episode(7, "Nord", j, j, 5, 50.6, 3.0)
+    assert exploration.regrouper([*episodes, loin])[-1]["couleur"] in graphiques.COULEURS_EPISODES
+    # Trois voisins proches (à 22 km ou moins) ont trois teintes différentes.
+    voisins = exploration.regrouper(
+        [
+            _episode(
+                r,
+                "Gironde",
+                j + timedelta(20 * r),
+                j + timedelta(20 * r),
+                9 - r,
+                44.5 + r / 10,
+                -0.8,
+            )
+            for r in (1, 2, 3)
+        ]
+    )
+    assert len({g["couleur"] for g in voisins}) == 3
+
+
+def test_a_nommer_grands_feux_et_quatre_plus_grands():
+    petit = {"mj": exploration.SEUIL_GRAND_FEU - 1}
+    assert exploration.a_nommer(petit, 4)
+    assert not exploration.a_nommer(petit, 5)
+    assert exploration.a_nommer({"mj": exploration.SEUIL_GRAND_FEU}, 50)
 
 
 def test_sante_du_pipeline(publication: Path):

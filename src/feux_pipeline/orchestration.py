@@ -348,8 +348,8 @@ def publication(context: AssetExecutionContext) -> MaterializeResult:
     deps=[AssetKey(["metier", "fct_meteo_departement_jour"])],
     description=(
         "Modèle de risque de départ d'un grand feu par département et par jour, évalué en "
-        "validation temporelle (meta.modele_risque). Réentraîné seulement quand le nombre de "
-        "départements à météo complète change. Non bloquant."
+        "validation temporelle (meta.modele_risque). Réentraîné chaque année après le 1er "
+        "novembre, ou quand le nombre de départements à météo complète change. Non bloquant."
     ),
 )
 def modele_risque(context: AssetExecutionContext) -> MaterializeResult:

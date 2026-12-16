@@ -13,8 +13,8 @@ de la publication :
 - `explorer/communes.json` : nom, département et centre de chaque commune (l'index de la
   recherche) ;
 - `explorer/bdiff/<département>.json` : les feux déclarés, commune par commune ;
-- `explorer/episodes.json` : les plus grands épisodes de chaque année et saison, pour
-  nommer les feux sur la carte.
+- `explorer/episodes.json` : les grands feux de chaque année et saison, regroupés en
+  ensembles, pour les nommer et les colorer sur la carte.
 
 Les colonnes sont écrites en tableaux parallèles (une liste par colonne) : deux à trois fois
 plus léger qu'une liste d'objets.
@@ -37,7 +37,7 @@ MOIS_ETE = (6, 10)
 SAISONS = ("tout", "ete", "hors_ete")
 JOUR_ZERO = date(2000, 1, 1)  # les dates sont écrites en jours depuis cette date
 TAILLE_TUILE = 1.0  # degrés
-NB_EPISODES = 4  # comme sur la carte des 30 derniers jours
+NB_EPISODES = 4  # toujours nommés, même sous le seuil d'un grand feu
 # Un « grand feu » : un épisode d'au moins 5 mailles-jours. Une maille fait environ 1 km²
 # (100 ha) : c'est l'ordre de grandeur des feux de 100 ha et plus de la BDIFF. En dessous,
 # beaucoup d'écobuages et de brûlages agricoles d'un jour. C'est l'affichage par défaut ;
@@ -46,7 +46,16 @@ SEUIL_GRAND_FEU = 5
 # Types de feu que la carte écarte par défaut (case à cocher pour les ajouter), codés dans les
 # tuiles : 0 pour les autres feux.
 TYPES_ECARTABLES = {"agricole": 1, "écobuage": 2}
-
+# Ensemble de feux : des grands épisodes qui vont ensemble, nommés et colorés comme un seul.
+# Deux épisodes sont du même ensemble si leurs centres sont à au plus ENSEMBLE_KM et s'ils
+# brûlent à au plus ENSEMBLE_JOURS d'écart (de proche en proche). Exemple : les 24 écobuages
+# des Pyrénées-Atlantiques en mars 2026 forment un ensemble, Landiras et La Teste (Gironde,
+# juillet 2022, centres à plus de 30 km) restent deux feux.
+ENSEMBLE_KM = 30
+ENSEMBLE_JOURS = 7
+# Deux ensembles à moins de VOISINS_KM l'un de l'autre ne prennent pas la même couleur
+# (quand c'est possible : 4 couleurs seulement, lisibles par les daltoniens).
+VOISINS_KM = 80
 
 def nom_tuile(lat: float, lon: float) -> str:
     """Tuile de 1° contenant le point : « 44_-1 » pour 44,5° N et 0,9° O."""
@@ -207,34 +216,120 @@ def feux_declares_par_departement(pub: Publication) -> dict[str, dict[str, list[
     return dict(par_dep)
 
 
+def _distance_km(a: dict[str, Any], b: dict[str, Any]) -> float:
+    dy = (a["lat"] - b["lat"]) * 111.2
+    dx = (a["lon"] - b["lon"]) * 111.2 * math.cos(math.radians((a["lat"] + b["lat"]) / 2))
+    return math.hypot(dx, dy)
+
+
+def regrouper(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Range les épisodes en ensembles, le plus grand ensemble d'abord, et les colore.
+
+    Épisode : dictionnaire avec rang, nom (département), debut, fin (dates), mj, n, lat, lon.
+    Ensemble : `g` (rang de son plus grand épisode), `rangs` (ses épisodes), nom (départements),
+    debut, fin, mj, n, nb (nombre d'épisodes), lat, lon (son plus grand épisode), couleur.
+    """
+    parent = list(range(len(episodes)))
+
+    def racine(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    # Triés par début : dès qu'un épisode commence plus de ENSEMBLE_JOURS après la fin de i,
+    # les suivants aussi.
+    ordre = sorted(range(len(episodes)), key=lambda i: episodes[i]["debut"])
+    for x, i in enumerate(ordre):
+        a = episodes[i]
+        for j in ordre[x + 1 :]:
+            b = episodes[j]
+            if (b["debut"] - a["fin"]).days > ENSEMBLE_JOURS:
+                break
+            if _distance_km(a, b) <= ENSEMBLE_KM:
+                parent[racine(j)] = racine(i)
+
+    membres: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for i, e in enumerate(episodes):
+        membres[racine(i)].append(e)
+    groupes = []
+    for liste in membres.values():
+        liste.sort(key=lambda e: (-e["mj"], e["rang"]))
+        deps = list(dict.fromkeys(e["nom"] for e in liste))
+        nom = (
+            deps[0]
+            if len(deps) == 1
+            else f"{deps[0]} et {deps[1]}"
+            if len(deps) == 2
+            else f"{deps[0]} et {len(deps) - 1} autres départements"
+        )
+        groupes.append(
+            {
+                "g": liste[0]["rang"],
+                "rangs": [e["rang"] for e in liste],
+                "nom": nom,
+                "debut": min(e["debut"] for e in liste),
+                "fin": max(e["fin"] for e in liste),
+                "mj": sum(e["mj"] for e in liste),
+                "n": sum(e["n"] for e in liste),
+                "nb": len(liste),
+                "lat": liste[0]["lat"],
+                "lon": liste[0]["lon"],
+            }
+        )
+    groupes.sort(key=lambda g: (-g["mj"], g["g"]))
+    _colorer(groupes)
+    return groupes
+
+
+def _colorer(groupes: list[dict[str, Any]]) -> None:
+    """Du plus grand au plus petit : la couleur la moins prise par les voisins, puis la moins
+    prise en tout (4 ensembles ou moins ont ainsi 4 couleurs différentes, comme la légende)."""
+    couleurs = graphiques.COULEURS_EPISODES
+    for k, g in enumerate(groupes):
+        prises = [h["couleur"] for h in groupes[:k] if _distance_km(g, h) <= VOISINS_KM]
+        toutes = [h["couleur"] for h in groupes[:k]]
+        g["couleur"] = min(couleurs, key=lambda c: (prises.count(c), toutes.count(c)))
+
+
+def a_nommer(e: dict[str, Any], rang_periode: int) -> bool:
+    """Épisode nommé sur la carte : un grand feu, ou l'un des 4 plus grands de la période."""
+    return e["mj"] >= SEUIL_GRAND_FEU or rang_periode <= NB_EPISODES
+
+
 def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
-    """Les plus grands épisodes de chaque année, par saison (« 2022-ete », « 2022-tout »)."""
+    """Ensembles de grands feux de chaque année, par saison (« 2022-ete », « 2022-tout »)."""
     lignes = pub.lignes(
         """
-        select rang, libelle, nom_departement, date_debut, date_fin, nb_mailles_jours, nb_mailles,
-            nb_detections, latitude, longitude
+        select rang, nom_departement, date_debut, date_fin, nb_mailles_jours, nb_detections,
+            latitude, longitude
         from agg_episodes
         order by nb_mailles_jours desc, date_debut
         """
     )
-    resultat: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    par_cle: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for e in lignes:
         annee, saison = e["date_debut"].year, saison_du_mois(e["date_debut"].month)
         fiche = {
             "rang": e["rang"],
             "nom": e["nom_departement"],
-            "debut": e["date_debut"].isoformat(),
-            "fin": e["date_fin"].isoformat(),
+            "debut": e["date_debut"],
+            "fin": e["date_fin"],
             "mj": e["nb_mailles_jours"],
-            "m": e["nb_mailles"],
             "n": e["nb_detections"],
             "lat": round(float(e["latitude"]), 4),
             "lon": round(float(e["longitude"]), 4),
         }
         for cle in (f"{annee}-tout", f"{annee}-{saison}"):
-            if len(resultat[cle]) < NB_EPISODES:
-                resultat[cle].append(fiche)
-    return dict(resultat)
+            if a_nommer(fiche, len(par_cle[cle]) + 1):
+                par_cle[cle].append(fiche)
+    return {
+        cle: [
+            {**g, "debut": g["debut"].isoformat(), "fin": g["fin"].isoformat()}
+            for g in regrouper(eps)
+        ]
+        for cle, eps in par_cle.items()
+    }
 
 
 def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:

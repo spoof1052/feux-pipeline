@@ -17,10 +17,11 @@ seulement ; les prédictions de toutes les années de test sont évaluées ensem
 doit battre la référence climatologique : le taux de départs par département et par mois,
 appris sur les mêmes années d'entraînement.
 
-Réentraînement : le modèle final (toutes les années complètes) est enregistré dans
-`meta.modele_risque` avec ses scores. Il n'est réentraîné que lorsque le nombre de départements
-dont la météo est complète change (ou avec --force) : le rattrapage météo terminé, il
-l'est une dernière fois sur les 96 départements.
+Réentraînement : le modèle final est enregistré dans `meta.modele_risque` avec ses scores.
+Il est réentraîné une fois par an, au premier passage à partir du 1er novembre (saison des
+feux terminée), sur toutes les données antérieures : années complètes plus janvier-octobre
+de l'année en cours. Il l'est aussi quand le nombre de départements dont la météo est
+complète change (rattrapage météo), ou avec --force.
 """
 
 from __future__ import annotations
@@ -349,11 +350,28 @@ def departements_complets(con: duckdb.DuckDBPyConnection) -> int:
     )
 
 
-def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> int | None:
+# Réentraînement annuel au 1er novembre : la saison des feux (juin-octobre) est terminée.
+MOIS_REENTRAINEMENT = 11
+
+
+def coupure_entrainement(now: datetime) -> datetime:
+    """Début du mois exclu du modèle final : 1er novembre passé, sinon 1er janvier."""
+    mois = MOIS_REENTRAINEMENT if now.month >= MOIS_REENTRAINEMENT else 1
+    return datetime(now.year, mois, 1)
+
+
+def derniere_date_fixe(now: datetime) -> datetime:
+    """Dernier 1er novembre atteint : un modèle entraîné avant est à refaire."""
+    annee = now.year if now.month >= MOIS_REENTRAINEMENT else now.year - 1
+    return datetime(annee, MOIS_REENTRAINEMENT, 1)
+
+
+def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime] | None:
     ligne = con.execute(
-        "select nb_departements_complets from meta.modele_risque order by entraine_le desc limit 1"
+        "select nb_departements_complets, entraine_le from meta.modele_risque "
+        "order by entraine_le desc limit 1"
     ).fetchone()
-    return None if ligne is None else int(ligne[0])
+    return None if ligne is None else (int(ligne[0]), ligne[1])
 
 
 def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -> dict[str, Any]:
@@ -361,8 +379,9 @@ def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -
     if jeu.y.sum() < MIN_DEPARTS:
         raise PredictionError(f"Seulement {int(jeu.y.sum())} départs de grands feux : trop peu")
     evaluation = evaluer(jeu)
-    # Modèle final : toutes les années complètes (l'année en cours est partielle).
-    complet = jeu.annees < now.year
+    # Modèle final : tous les mois avant la coupure (1er janvier ou 1er novembre).
+    coupure = coupure_entrainement(now)
+    complet = jeu.annees * 100 + jeu.mois < coupure.year * 100 + coupure.month
     modele = nouveau_modele().fit(jeu.x[complet], jeu.y[complet])
     resume = {
         "nb_departements_complets": nb_complets,
@@ -385,15 +404,22 @@ def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -
 
 
 def run(settings: Settings, *, force: bool = False, now: datetime | None = None) -> dict[str, Any]:
-    """Réentraîne si la couverture météo a changé depuis le dernier entraînement."""
+    """Réentraîne si la couverture météo a changé ou si un 1er novembre est passé depuis."""
     now = now or datetime.now(UTC).replace(tzinfo=None)
     con = storage.connect(settings.duckdb_path)
     try:
         con.execute(DDL)
         nb = departements_complets(con)
         precedent = dernier_entrainement(con)
-        if not force and precedent == nb:
-            log.info("Modèle déjà entraîné sur %d départements complets : rien à faire", nb)
+        if (
+            not force
+            and precedent is not None
+            and precedent[0] == nb
+            and precedent[1] >= derniere_date_fixe(now)
+        ):
+            log.info(
+                "Modèle du %s, %d départements complets : rien à faire", precedent[1].date(), nb
+            )
             return {"entraine": False, "nb_departements_complets": nb}
         resultat = entrainer(con, now, nb)
         log.info(
