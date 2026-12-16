@@ -125,3 +125,5 @@ caption { caption-side: top; text-align: left; color: var(--texte-secondaire); f
 .chat-formulaire button { font: inherit; font-weight: 600; color: #fff; background: var(--orange); border: 0; border-radius: 6px; padding: 0 0.9rem; cursor: pointer; }
 .chat-formulaire button:disabled { opacity: 0.5; cursor: wait; }
 .chat-note { margin: 0; padding: 0 0.75rem 0.6rem; font-size: 0.75rem; color: var(--texte-secondaire); }
+.lien-episode { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.lien-episode:hover, .lien-episode:focus-visible { color: var(--orange); }
