@@ -989,3 +989,10 @@ def test_page_en_cours(publication: Path, tmp_path: Path):
     assert "Var" in html and 'href="carte.html#dep=83"' in html
     assert "1 feu(x) agricole(s)" in html
     assert 'type="application/rss+xml"' in html
+
+
+def test_statiques_versionnes_par_empreinte():
+    adresse = build.versionne("style.css")
+    assert re.fullmatch(r"style\.css\?v=[0-9a-f]{10}", adresse)
+    assert adresse == build.versionne("style.css")
+    assert build.versionne("chat.js") != adresse.replace("style.css", "chat.js")

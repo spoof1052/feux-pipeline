@@ -46,8 +46,8 @@
     <div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>
   </div>
   <h4>Où ?</h4>
-  <p class="aide">Chaque point est une maille d'environ 1 km² vue en feu un jour donné, placée au centre de la maille. En orange, les douze derniers mois ; en gris clair, avant.</p>
-  <figure class="graphique carte-nuit">{{ carte | safe }}</figure>
+  <p class="aide">Chaque point est une maille d'environ 1 km² vue en feu un jour donné, placée au centre de la maille. En orange, les douze derniers mois ; en gris, avant.</p>
+  <figure class="graphique carte-plan">{{ carte | safe }}</figure>
   <h4>Année après année</h4>
   <figure class="graphique">{{ barres | safe }}</figure>
   <h4>Les jours où ça a le plus brûlé</h4>
@@ -78,4 +78,4 @@
 </aside>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if nb_communes %}<script src="recherche.js"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if nb_communes %}<script src="{{ "recherche.js" | versionne }}"></script>{% endif %}{% endblock %}

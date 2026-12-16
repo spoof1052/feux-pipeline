@@ -1,17 +1,17 @@
-"""Figures Plotly du tableau de bord, en thème « nuit ».
+"""Figures Plotly du tableau de bord, en thème clair et sobre.
 
-Direction artistique : inspirée des cartes de communautés à la Nicolas Bouchaid (fond
-sombre, nuages de couleur lumineux, grands libellés sur les plus gros groupes), transposée
-à des données géographiques : les « communautés » sont des épisodes de feu, groupes de
+Direction artistique : fond clair, couleurs franches sans lueur, grands libellés sur les
+plus gros groupes (à la manière des cartes de communautés), transposée à des données
+géographiques : les « communautés » sont des épisodes de feu, groupes de
 mailles en feu voisines dans l'espace et dans le temps (calculés par dbt).
 
 Règles suivies (lisibilité et accessibilité) :
 - une seule série par graphique statistique (couleur unique, braise, sans légende), sauf
   quand deux instruments sont comparés : deux couleurs et une légende ;
-- intensité : une seule rampe, du bleu nuit (rien) à l'orange clair (beaucoup) : sur fond
-  sombre, « plus » se lit « plus lumineux » ;
+- intensité : une seule rampe, du crème (rien) au brun-rouge (beaucoup) : sur fond
+  clair, « plus » se lit « plus foncé » ;
 - carte des feux : 4 couleurs d'épisodes au plus, vérifiées pour les daltoniens
-  (outil validate_palette, tous les couples, surface #0b1020), toujours accompagnées d'un
+  (outil validate_palette, tous les couples, surface #ffffff), toujours accompagnées d'un
   libellé écrit sur la carte et d'un tableau, jamais la couleur seule ;
 - axes et grille discrets, info-bulle sur chaque marque, un seul axe vertical.
 
@@ -27,25 +27,25 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-# Thème nuit. Les mêmes valeurs sont reprises dans statique/style.css.
-SURFACE = "#0b1020"  # bleu nuit, fond des graphiques
-TEXTE = "#e8e6e3"
-TEXTE_SECONDAIRE = "#9aa3b5"
-GRILLE = "#232b45"
-ORANGE = "#ee6a1c"  # braise : couleur des séries uniques
-# Rampe d'intensité : du fond (0) à l'orange très clair (maximum).
+# Thème clair. Les mêmes valeurs sont reprises dans statique/style.css.
+SURFACE = "#ffffff"  # fond des graphiques (cartes blanches)
+TEXTE = "#1c1917"
+TEXTE_SECONDAIRE = "#57534e"
+GRILLE = "#e7e5e4"
+ORANGE = "#ea580c"  # couleur des séries uniques
+# Rampe d'intensité : du crème (0) au brun-rouge (maximum).
 RAMPE = [
-    [0.0, "#151b30"],
-    [0.2, "#4a2316"],
-    [0.45, "#9a3a12"],
-    [0.7, "#ee6a1c"],
-    [1.0, "#ffd08a"],
+    [0.0, "#f5f0ea"],
+    [0.2, "#fed7aa"],
+    [0.45, "#fb923c"],
+    [0.7, "#c2410c"],
+    [1.0, "#7c2d12"],
 ]
 # Épisodes de feu : 4 teintes au plus (au-delà, deux épisodes deviennent indiscernables pour
 # un daltonien). Ordre fixe : le plus grand épisode prend toujours la première.
-COULEURS_EPISODES = ("#ee6a1c", "#18a9bb", "#d9468a", "#8b76f2")
-AUTRES_EPISODES = "#c3c8d4"  # gris clair, lumineux mais sans teinte
-ECARTEE = "#4b5468"  # détections écartées : gris sombre, sans halo
+COULEURS_EPISODES = ("#ea580c", "#0e7c8a", "#c2367a", "#6d55d6")
+AUTRES_EPISODES = "#78716c"  # gris moyen, sans teinte
+ECARTEE = "#c8c3be"  # détections écartées : gris pâle, en retrait
 POLICE = "'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui
 # indique un fichier local, vide, copié dans le site : aucune requête vers l'extérieur.
@@ -67,7 +67,7 @@ def _mise_en_page(fig: go.Figure, hauteur: int) -> go.Figure:
         paper_bgcolor=SURFACE,
         plot_bgcolor=SURFACE,
         font={"family": POLICE, "color": TEXTE, "size": 13},
-        hoverlabel={"bgcolor": "#161d33", "bordercolor": GRILLE, "font": {"color": TEXTE}},
+        hoverlabel={"bgcolor": SURFACE, "bordercolor": GRILLE, "font": {"color": TEXTE}},
         showlegend=False,
         separators=", ",  # décimale avec virgule, milliers avec espace
     )
@@ -81,8 +81,8 @@ def html(fig: go.Figure, ident: str) -> str:
     return fig.to_html(full_html=False, include_plotlyjs=False, config=CONFIG, div_id=ident)
 
 
-# Classes de la carte des départements : du bleu nuit (peu) à l'orange clair (beaucoup).
-COULEURS_CLASSES = ("#2a1f2e", "#5a2614", "#9a3a12", "#ee6a1c", "#ffd08a")
+# Classes de la carte des départements : du crème (peu) au brun-rouge (beaucoup).
+COULEURS_CLASSES = ("#fdeedc", "#fdba74", "#f97316", "#c2410c", "#7c2d12")
 
 
 def _arrondi_lisible(v: float) -> int:
@@ -210,7 +210,7 @@ def serie_quotidienne(jours: list[date], valeurs: list[float], libelle: str) -> 
 # Deux instruments, deux séries (page saison, série longue de l'accueil). Couleurs reprises
 # de la palette des épisodes (validées pour les daltoniens sur ce fond), toujours avec une
 # légende : jamais la couleur seule.
-COULEURS_INSTRUMENTS = {"VIIRS": ORANGE, "MODIS": "#18a9bb"}
+COULEURS_INSTRUMENTS = {"VIIRS": ORANGE, "MODIS": "#0e7c8a"}
 
 
 def _legende_en_haut(fig: go.Figure) -> None:
@@ -462,23 +462,19 @@ TUILES_IGN = (
     "&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}"
 )
 ATTRIBUTION_IGN = "© IGN, Géoplateforme"
-# Plan IGN « de nuit » : l'IGN ne publie pas de fond sombre en tuiles images. On passe le
-# plan en niveaux de gris et on inverse sa luminosité (luminosité min > max) : le fond blanc
-# devient bleu nuit, les routes et les noms deviennent clairs. Atténué pour que les feux
-# restent la seule chose lumineuse.
-PEINTURE_NUIT = {
+# Plan IGN en niveaux de gris, éclairci : les feux restent la seule couleur de la carte.
+PEINTURE_PLAN = {
     "raster-saturation": -1,
-    "raster-brightness-min": 0.32,
-    "raster-brightness-max": 0.0,
-    "raster-contrast": 0.1,
-    "raster-opacity": 0.75,
+    "raster-brightness-min": 0.15,
+    "raster-contrast": -0.1,
+    "raster-opacity": 0.8,
 }
 
 
 def style_ign(
     couche: str, format_image: str, peinture: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Style MapLibre minimal : un fond bleu nuit et une couche de tuiles raster IGN."""
+    """Style MapLibre minimal : un fond clair et une couche de tuiles raster IGN."""
     return {
         "version": 8,
         "sources": {
@@ -491,13 +487,13 @@ def style_ign(
             }
         },
         "layers": [
-            {"id": "nuit", "type": "background", "paint": {"background-color": SURFACE}},
+            {"id": "fond", "type": "background", "paint": {"background-color": SURFACE}},
             {"id": "ign", "type": "raster", "source": "ign", "paint": peinture or {}},
         ],
     }
 
 
-STYLE_NUIT = style_ign("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png", PEINTURE_NUIT)
+STYLE_PLAN = style_ign("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png", PEINTURE_PLAN)
 STYLE_PHOTOS = style_ign("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")
 
 
@@ -549,34 +545,18 @@ def _pixels(groupe: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _lueur(groupe: list[dict[str, Any]], couleur: str, nom: str) -> list[go.Scattermap]:
-    """Point lumineux : deux halos transparents sous un cœur net. Là où les détections se
-    superposent, les halos s'additionnent et la lueur s'intensifie."""
-    lat = [p["latitude"] for p in groupe]
-    lon = [p["longitude"] for p in groupe]
-    halos = [
-        go.Scattermap(
-            lat=lat,
-            lon=lon,
-            mode="markers",
-            marker={"size": taille, "color": couleur, "opacity": opacite},
-            hoverinfo="skip",
-            showlegend=False,
-            legendgroup=nom,
-        )
-        for taille, opacite in ((26, 0.12), (13, 0.28))
-    ]
-    coeur = go.Scattermap(
-        lat=lat,
-        lon=lon,
+def _points_episode(groupe: list[dict[str, Any]], couleur: str, nom: str) -> go.Scattermap:
+    """Points d'un épisode nommé : un point net par détection, sans halo."""
+    return go.Scattermap(
+        lat=[p["latitude"] for p in groupe],
+        lon=[p["longitude"] for p in groupe],
         mode="markers",
         name=nom,
         legendgroup=nom,
-        marker={"size": 6, "color": couleur},
+        marker={"size": 7, "color": couleur},
         text=[p["infobulle"] for p in groupe],
         hovertemplate="%{text}<extra></extra>",
     )
-    return [*halos, coeur]
 
 
 def carte_points(
@@ -584,7 +564,7 @@ def carte_points(
     episodes: list[dict[str, Any]] | None = None,
     contours: dict[str, Any] | None = None,
 ) -> go.Figure:
-    """Chaque détection : son pixel au sol (rectangle) et un point lumineux au centre.
+    """Chaque détection : son pixel au sol (rectangle) et un point au centre.
 
     `points` : dictionnaires avec latitude, longitude, taille_pixel_scan_km,
     taille_pixel_trace_km, est_feu_probable, `rang_episode` (None si écartée ou hors des
@@ -623,13 +603,13 @@ def carte_points(
                 "sourcetype": "geojson",
                 "source": contours,
                 "type": "line",
-                "color": "#3a4466",
+                "color": "#a8a29e",
                 "line": {"width": 0.6},
                 "maxzoom": 9,  # contours simplifiés : trop grossiers de près
             }
         )
     traces: list[go.Scattermap] = []
-    for nom, couleur, groupe, lumineux in groupes:
+    for nom, couleur, groupe, nomme in groupes:
         if not groupe:
             continue
         pixels = _pixels(groupe)
@@ -639,7 +619,7 @@ def carte_points(
                 "source": pixels,
                 "type": "fill",
                 "color": couleur,
-                "opacity": 0.22 if lumineux else 0.12,
+                "opacity": 0.22 if nomme else 0.12,
                 "minzoom": 9,  # inutile de dessiner des pixels de 375 m vus de loin
             },
             {
@@ -651,8 +631,8 @@ def carte_points(
                 "minzoom": 9,
             },
         ]
-        if lumineux:
-            traces += _lueur(groupe, couleur, nom)
+        if nomme:
+            traces.append(_points_episode(groupe, couleur, nom))
         else:
             traces.append(
                 go.Scattermap(
@@ -668,7 +648,7 @@ def carte_points(
     fig = go.Figure(traces)
     fig.update_layout(
         map={
-            "style": STYLE_NUIT,
+            "style": STYLE_PLAN,
             "center": {"lat": 46.6, "lon": 2.4},
             "zoom": 4.6,
             "layers": couches,
@@ -683,14 +663,14 @@ def carte_points(
                 "y": 0.99,
                 "xanchor": "left",
                 "yanchor": "top",
-                "bgcolor": "#161d33",
+                "bgcolor": SURFACE,
                 "bordercolor": GRILLE,
                 "font": {"color": TEXTE},
                 "buttons": [
                     {
-                        "label": "Plan de nuit",
+                        "label": "Plan",
                         "method": "relayout",
-                        "args": [{"map.style": STYLE_NUIT}],
+                        "args": [{"map.style": STYLE_PLAN}],
                     },
                     {
                         "label": "Photos aériennes",
@@ -708,7 +688,7 @@ def carte_points(
             "x": 0.99,
             "y": 0.99,
             "xanchor": "right",
-            "bgcolor": "rgba(11,16,32,0.8)",
+            "bgcolor": "rgba(255,255,255,0.9)",
             "bordercolor": GRILLE,
             "borderwidth": 1,
             "font": {"color": TEXTE},
@@ -754,7 +734,7 @@ def series_capteurs(
 def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     """Carte vide de la recherche par commune : le navigateur y ajoute les feux trouvés.
 
-    Même fond de nuit que la carte des feux ; le cercle de recherche et les points sont
+    Même fond que la carte des feux ; le cercle de recherche et les points sont
     tracés par recherche.js une fois la commune choisie.
     """
     fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))
@@ -765,13 +745,13 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
                 "sourcetype": "geojson",
                 "source": contours,
                 "type": "line",
-                "color": "#3a4466",
+                "color": "#a8a29e",
                 "line": {"width": 0.6},
             }
         )
     fig.update_layout(
         map={
-            "style": STYLE_NUIT,
+            "style": STYLE_PLAN,
             "center": {"lat": 46.6, "lon": 2.4},
             "zoom": 4.6,
             "layers": couches,
@@ -784,7 +764,7 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
             "x": 0.01,
             "y": 0.01,
             "yanchor": "bottom",
-            "bgcolor": "rgba(11,16,32,0.8)",
+            "bgcolor": "rgba(255,255,255,0.9)",
             "bordercolor": GRILLE,
             "borderwidth": 1,
             "font": {"color": TEXTE},

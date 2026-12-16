@@ -5,7 +5,7 @@
   Les feux probables sont regroupés en <strong>épisodes</strong> : des mailles d'environ 1 km en feu,
   voisines (à 2 mailles près) et le même jour ou le jour suivant, de proche en proche. Vue de loin,
   la carte compte les <strong>mailles-jours en feu</strong> dans des carrés d'environ 15 km : plus le
-  carré est clair, plus il a brûlé. Cliquez sur un carré ou sur un épisode du tableau pour zoomer :
+  carré est foncé, plus il a brûlé. Cliquez sur un carré ou sur un épisode du tableau pour zoomer :
   chaque maille de 1 km apparaît alors, colorée selon son épisode. Par défaut, la carte montre les
   <strong>grands feux</strong> des {{ jours_carte }} derniers jours (épisodes d'au moins
   {{ filtres_carte.seuil }} mailles-jours). Choisissez une année pour revoir un été passé.
@@ -15,7 +15,7 @@
   précision du satellite. Le rectangle est le <strong>pixel au sol</strong> : le feu est quelque part à
   l'intérieur. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du
   satellite (les rectangles apparaissent en zoomant). Les détections écartées (confiance faible, site
-  industriel, source de chaleur persistante) sont en gris sombre. Zoomez, puis passez en photos
+  industriel, source de chaleur persistante) sont en gris pâle. Zoomez, puis passez en photos
   aériennes pour voir ce qui brûle.
 </p>
 {% if carte %}
@@ -49,8 +49,8 @@
   </label>
 </form>
 <p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
-<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés et gardent leur couleur une fois zoomé ; les autres mailles sont en gris clair. Survolez un carré pour voir son plus grand feu.</p>
-<figure class="graphique carte-nuit">{{ carte | safe }}</figure>
+<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés et gardent leur couleur une fois zoomé ; les autres mailles sont en gris. Survolez un carré pour voir son plus grand feu.</p>
+<figure class="graphique carte-plan">{{ carte | safe }}</figure>
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
 <section id="section-episodes"{% if not episodes %} class="cache"{% endif %}>
@@ -74,7 +74,7 @@
 </section>
 <p class="aide"><small>
   Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0), le plan IGN passé en niveaux de
-  gris et inversé pour la lecture de nuit. Ils sont chargés par votre
+  gris. Ils sont chargés par votre
   navigateur depuis les serveurs de l'IGN. C'est la seule ressource externe du site.
   La forme du pixel est approchée par un rectangle orienté nord-sud.
 </small></p>
@@ -82,4 +82,4 @@
 <p>Aucune détection publiée pour l'instant.</p>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if carte %}<script src="carte.js"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if carte %}<script src="{{ "carte.js" | versionne }}"></script>{% endif %}{% endblock %}

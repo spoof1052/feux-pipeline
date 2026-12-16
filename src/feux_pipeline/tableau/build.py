@@ -141,6 +141,14 @@ def securiser(html: str, chat_url: str | None = None) -> str:
     return html.replace(BALISE_CSP, balise)
 
 
+def versionne(fichier: str) -> str:
+    """Adresse d'un fichier de statique/ suivie de l'empreinte de son contenu (« ?v=… ») :
+    après une mise à jour, le navigateur ne réutilise pas l'ancienne version en cache avec
+    les nouvelles pages."""
+    contenu = (resources.files("feux_pipeline.tableau") / "statique" / fichier).read_bytes()
+    return f"{fichier}?v={hashlib.sha256(contenu).hexdigest()[:10]}"
+
+
 def environnement() -> Environment:
     env = Environment(
         loader=PackageLoader("feux_pipeline.tableau", "templates"),
@@ -151,6 +159,7 @@ def environnement() -> Environment:
     )
     env.filters["nombre"] = nombre
     env.filters["date_fr"] = date_fr
+    env.filters["versionne"] = versionne
     return env
 
 
