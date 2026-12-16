@@ -1116,7 +1116,8 @@ def test_prediction_dernier_jour_par_risque_decroissant(publication: Path, tmp_p
             (date '2026-12-15', '13', 0.5, 0.99, 'Très élevé', true),
             (date '2026-12-16', '13', 0.0021, 0.97, 'Très élevé', true),
             (date '2026-12-16', '29', 0.00001, 0.2, 'Faible', true),
-            (date '2026-12-16', '83', 0.0005, 0.8, 'Modéré', true)
+            (date '2026-12-16', '83', 0.0005, 0.8, 'Modéré', true),
+            (date '2026-12-20', '13', 0.0001, 0.5, 'Faible', true)
         ) as t(jour, code_departement, probabilite, rang_centile, niveau, meteo_prevue))
         to '{(publication / "risque_jour.parquet").as_posix()}' (format parquet)
         """
@@ -1125,15 +1126,22 @@ def test_prediction_dernier_jour_par_risque_decroissant(publication: Path, tmp_p
     pub = ouvrir(publication)
     ctx = pages.prevision(pub)
     pub.fermer()
-    assert str(ctx["jour"]) == "2026-12-16"
+    assert str(ctx["jour"]) == "2026-12-16"  # jour du dernier calcul, pas le dernier noté
     assert [ligne["code_departement"] for ligne in ctx["lignes"]] == ["13", "83", "29"]
+    assert str(ctx["dernier_jour"]) == "2026-12-20" and ctx["statut"] == "annonce"
+    jours = ctx["donnees_risque"]["jours"]
+    assert list(jours) == ["2026-12-15", "2026-12-16", "2026-12-20"]
+    assert [jours[j]["statut"] for j in jours] == ["recalcule", "annonce", "prevision"]
+    assert jours["2026-12-16"]["d"][0] == ["13", 3, 0.0021, 30.0, 40.0, 20.0, 5.0, 12]
     assert ctx["lignes"][0]["chance"] == "1 sur 480"
     assert ctx["comptes"] == {"Faible": 1, "Modéré": 1, "Élevé": 0, "Très élevé": 1}
     assert ctx["meteo_prevue"] and "Plotly.newPlot" in ctx["carte"]
     sortie = tmp_path / "site"
     build.generer(publication, sortie)
     assert (sortie / "donnees" / "risque_jour.parquet").exists()
-    assert "Bouches-du-Rhône (13)" in (sortie / "prediction.html").read_text(encoding="utf-8")
+    html = (sortie / "prediction.html").read_text(encoding="utf-8")
+    assert "Bouches-du-Rhône (13)" in html and 'id="choix-jour"' in html
+    assert (sortie / "prediction.js").exists()
 
 
 def test_une_chance_sur():

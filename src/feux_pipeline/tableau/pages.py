@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from typing import Any
 
@@ -767,32 +767,76 @@ def _une_chance_sur(p: float) -> str:
     return "1 sur " + f"{int(round(n / puissance) * puissance):,}".replace(",", "\u202f")
 
 
+def _statut_jour(jour: date, calcule_le: datetime, aujourd_hui: date) -> str:
+    """« prevision » après le jour du dernier calcul, « annonce » s'il a été noté au plus tard
+    ce jour-là, « recalcule » s'il a été noté après coup."""
+    if jour > aujourd_hui:
+        return "prevision"
+    return "annonce" if calcule_le.date() <= jour else "recalcule"
+
+
 def prevision(pub: Publication) -> dict[str, Any]:
-    """Risque de départ d'un grand feu naturel aujourd'hui, par département (modèle)."""
+    """Risque de départ d'un grand feu naturel par département, pour chaque jour noté.
+
+    Le jour affiché d'abord est celui du dernier calcul ; les autres sont écrits dans la page
+    (bloc JSON) et prediction.js les affiche au choix, sans appel réseau."""
     base = {"periode": periode(pub), "niveaux": NIVEAUX_RISQUE, "jour": None}
     if not pub.a_table("risque_jour"):
         return base
-    lignes = pub.lignes(
+    toutes = pub.lignes(
         """
         select r.*, d.nom_departement
         from risque_jour as r
         left join dim_departements as d using (code_departement)
-        where r.jour = (select max(jour) from risque_jour)
-        order by r.probabilite desc, r.code_departement
+        order by r.jour, r.probabilite desc, r.code_departement
         """
     )
-    if not lignes:
+    if not toutes:
         return base
-    for ligne in lignes:
+    aujourd_hui = max(ligne["calcule_le"] for ligne in toutes).date()
+    jours = sorted({ligne["jour"] for ligne in toutes})
+    jour = max((j for j in jours if j <= aujourd_hui), default=jours[0])
+    par_jour: dict[str, dict[str, Any]] = {}
+    for ligne in toutes:
         ligne["chance"] = _une_chance_sur(ligne["probabilite"])
         ligne["classe"] = NIVEAUX_RISQUE.index(ligne["niveau"])
-    comptes = {n: sum(1 for ligne in lignes if ligne["niveau"] == n) for n in NIVEAUX_RISQUE}
-    contours = carto.collection_departements(
-        pub.lignes(
-            "select code_departement, nom_departement, geometrie_geojson from dim_departements "
-            "where est_metropole"
+        j = par_jour.setdefault(
+            ligne["jour"].isoformat(),
+            {
+                "calcule": ligne["calcule_le"].date().isoformat(),
+                "modele": ligne["modele_entraine_le"].date().isoformat()
+                if ligne["modele_entraine_le"]
+                else None,
+                "statut": _statut_jour(ligne["jour"], ligne["calcule_le"], aujourd_hui),
+                "prevue": False,
+                "d": [],
+            },
         )
+        j["prevue"] = j["prevue"] or bool(ligne["meteo_prevue"])
+        j["d"].append(
+            [
+                ligne["code_departement"],
+                ligne["classe"],
+                float(f"{ligne['probabilite']:.3g}"),
+                *(
+                    None if ligne[k] is None else round(float(ligne[k]), 1)
+                    for k in (
+                        "temperature_max_c",
+                        "vent_max_kmh",
+                        "humidite_min_pct",
+                        "pluie_30j_mm",
+                        "jours_sans_pluie",
+                    )
+                ),
+            ]
+        )
+    lignes = [ligne for ligne in toutes if ligne["jour"] == jour]
+    comptes = {n: sum(1 for ligne in lignes if ligne["niveau"] == n) for n in NIVEAUX_RISQUE}
+    departements = pub.lignes(
+        "select code_departement, nom_departement, geometrie_geojson from dim_departements "
+        "where est_metropole"
     )
+    contours = carto.collection_departements(departements)
     carte_ = graphiques.carte_niveaux(
         contours,
         {ligne["code_departement"]: ligne["classe"] for ligne in lignes},
@@ -804,7 +848,11 @@ def prevision(pub: Publication) -> dict[str, Any]:
     )
     return {
         **base,
-        "jour": lignes[0]["jour"],
+        "jour": jour,
+        "aujourd_hui": aujourd_hui,
+        "premier_jour": jours[0],
+        "dernier_jour": jours[-1],
+        "statut": par_jour[jour.isoformat()]["statut"],
         "calcule_le": lignes[0]["calcule_le"],
         "modele_entraine_le": lignes[0]["modele_entraine_le"],
         "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
@@ -812,6 +860,12 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "comptes": comptes,
         "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
         "carte": graphiques.html(carte_, "carte-risque"),
+        "donnees_risque": {
+            "aujourdHui": aujourd_hui.isoformat(),
+            "niveaux": NIVEAUX_RISQUE,
+            "noms": {d["code_departement"]: d["nom_departement"] for d in departements},
+            "jours": par_jour,
+        },
     }
 
 
@@ -1098,7 +1152,7 @@ PAGES: tuple[Page, ...] = (
     ),
     Page(
         "prediction.html",
-        "Risque de départ de feu aujourd'hui",
+        "Risque de départ de feu, jour par jour",
         "prediction.html.j2",
         prevision,
         menu="Prédiction",
