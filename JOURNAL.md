@@ -773,3 +773,20 @@ Testés dans le modèle :
 **Aucun gain mesurable.** Les écarts entre variantes (±0,003 de précision moyenne) sont du même ordre que ceux entre graines d'une même variante (0,077 à 0,081). Les cumuls à 7 et 30 jours, le bilan hydrique 30 jours, les jours sans pluie et le déficit de vapeur captent déjà la sécheresse ; avec moins de 200 départs testés, un effet plus fin ne se voit pas. Le modèle bat toujours la référence d'un facteur 2,8 en précision moyenne.
 
 **Décision : non retenus.** Sept features et environ 13 s de calcul en plus sans bénéfice mesuré ; le modèle reste inchangé.
+
+## Modèle de risque : cible limitée aux feux de végétation naturelle (2026-12-16)
+
+La cible (« départ de grand feu ») comptait tous les grands feux vus par satellite : écobuages (257 épisodes), brûlages agricoles (81) et « mixte ou autre » (11) compris, soit 543 épisodes dont 194 de végétation naturelle. Ce sont surtout des feux allumés volontairement : le modèle apprenait en partie le calendrier des écobuages des Pyrénées. Seuls les épisodes `type_feu = 'végétation naturelle'` comptent désormais dans `fct_meteo_departement_jour` (donc dans le modèle, le bilan de saison et `agg_meteo_grands_feux`). Les mailles-jours en feu des 7 jours précédents (feature) gardent tous les types.
+
+**Scores** (validation temporelle, base du 16 décembre, 1 graine) :
+
+| | Départs testés | Précision moyenne | AUC | Rappel top 5 % | Précision moyenne juin-octobre |
+|---|---|---|---|---|---|
+| Avant (tous grands feux) | 188 | 0,0807 | 0,954 | 81,9 % | 0,0241 |
+| Référence mois x département | 188 | 0,0274 | 0,831 | 60,1 % | 0,0038 |
+| Après (végétation naturelle) | 74 | 0,0160 | 0,968 | 82,4 % | 0,0173 |
+| Référence mois x département | 74 | 0,0047 | 0,864 | 56,8 % | 0,0052 |
+
+La précision moyenne baisse parce que la cible est 2 fois plus rare (taux de base 0,024 % au lieu de 0,049 %) ; elle n'est pas comparable d'une cible à l'autre. Le modèle bat toujours la référence (facteur 3,4) et classe mieux les départs (AUC 0,968). Avec 74 départs testés, et aucun en 2018 et 2024, les mesures sont plus bruitées.
+
+**Bilan 2026** : 22 départs naturels (33 avant), tous de juillet à septembre ; le pic de février-mars disparaît. Le modèle en attendait 10,7 (27,9 avant) : il sous-estime une saison exceptionnelle. 15 départs sur 22 tombent dans les 5 % de jours les plus risqués (68 %, 76 % avant), 7 sont manqués (8 avant).

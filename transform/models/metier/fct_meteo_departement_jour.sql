@@ -7,9 +7,11 @@
 --   - évapotranspiration des 30 derniers jours, et le bilan hydrique (pluie moins
 --     évapotranspiration) : très négatif, le sol et la végétation s'assèchent ;
 --   - jours depuis la dernière pluie d'au moins `pluie_min_mm`.
--- Puis les feux du même jour : mailles-jours en feu, et départ d'un grand feu (épisode
--- `est_grand_feu` d'agg_episodes, dont c'est le premier jour, attribué au département
--- principal de l'épisode).
+-- Puis les feux du même jour : mailles-jours en feu (tous types), et départ d'un grand feu
+-- naturel (épisode `est_grand_feu` d'agg_episodes de type « végétation naturelle », dont
+-- c'est le premier jour, attribué au département principal de l'épisode). Les écobuages,
+-- brûlages agricoles, feux « mixte ou autre » et épisodes sans occupation du sol connue
+-- ne sont pas des départs : ce sont surtout des feux allumés volontairement.
 
 {{ config(materialized='table') }}
 
@@ -49,7 +51,7 @@ grands_feux as (
 
     select code_departement, date_debut as jour, count(*) as nb_departs_grands_feux
     from {{ ref('agg_episodes') }}
-    where est_grand_feu
+    where est_grand_feu and type_feu = 'végétation naturelle'
     group by all
 
 )
