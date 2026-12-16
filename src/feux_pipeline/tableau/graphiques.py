@@ -46,7 +46,7 @@ RAMPE = [
 COULEURS_EPISODES = ("#ee6a1c", "#18a9bb", "#d9468a", "#8b76f2")
 AUTRES_EPISODES = "#c3c8d4"  # gris clair, lumineux mais sans teinte
 ECARTEE = "#4b5468"  # détections écartées : gris sombre, sans halo
-POLICE = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+POLICE = "'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui
 # indique un fichier local, vide, copié dans le site : aucune requête vers l'extérieur.
 FOND_CARTE_VIDE = {"type": "Topology", "objects": {}, "arcs": []}

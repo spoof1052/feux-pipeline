@@ -22,11 +22,17 @@
     return p;
   }
 
-  bouton.addEventListener("click", function () {
-    var ouvert = panneau.hidden;
-    panneau.hidden = !ouvert;
-    bouton.setAttribute("aria-expanded", String(ouvert));
-    if (ouvert) champ.focus();
+  function basculer(ouvrir) {
+    panneau.hidden = !ouvrir;
+    bouton.setAttribute("aria-expanded", String(ouvrir));
+    if (ouvrir) champ.focus();
+    else bouton.focus();
+  }
+
+  bouton.addEventListener("click", function () { basculer(panneau.hidden); });
+  document.getElementById("chat-fermer").addEventListener("click", function () { basculer(false); });
+  panneau.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") basculer(false);
   });
 
   champ.addEventListener("keydown", function (e) {
