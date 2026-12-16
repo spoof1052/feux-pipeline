@@ -170,17 +170,6 @@ def test_reentrainement_annuel_apres_la_saison(settings):
     assert prediction.run(settings, now=datetime(2021, 11, 1))["entraine"] is True
 
 
-def test_reentrainement_si_features_changent(settings, monkeypatch):
-    con = storage.connect(settings.duckdb_path)
-    preparer(con)
-    creer_faits(con)
-    con.close()
-    maintenant = datetime(2021, 3, 1)
-    assert prediction.run(settings, now=maintenant)["entraine"] is True
-    monkeypatch.setattr(prediction, "FEATURES", prediction.FEATURES[:-1])
-    assert prediction.run(settings, now=maintenant)["entraine"] is True
-
-
 def test_sans_occupation_du_sol(settings):
     con = storage.connect(settings.duckdb_path)
     con.execute(

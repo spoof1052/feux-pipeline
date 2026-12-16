@@ -753,12 +753,12 @@ Le modèle ne se réentraînait que si le nombre de départements à météo com
 - Le modèle final apprend sur tous les mois avant la coupure : années complètes, plus janvier-octobre de l'année en cours après le 1er novembre. La saison qui vient de finir compte donc dès novembre.
 - L'évaluation (validation temporelle) est inchangée.
 
-## Modèle de risque : indicateurs de sécheresse longue (2026-12-16)
+## Modèle de risque : indicateurs de sécheresse longue, testés et non retenus (2026-12-16)
 
-Ajoutés au modèle :
+Testés dans le modèle :
 - pluie et bilan hydrique (pluie moins évapotranspiration) sur 90 jours ;
 - écarts à la normale du mois du département (température maximale, bilan 90 jours), la normale étant calculée sur les années strictement antérieures (rien du futur) ;
-- indice forêt-météo (IFM) et ses codes DC (sécheresse profonde) et DMC (humus), module `ifm` (équations de Van Wagner, vérifiées sur l'exemple de référence à 0,1 près). Faute de valeurs de midi, il prend la température maximale, l'humidité minimale et le vent maximal du jour : un peu surestimé.
+- indice forêt-météo (IFM) et ses codes DC (sécheresse profonde) et DMC (humus), équations de Van Wagner (vérifiées sur l'exemple de référence à 0,1 près ; code dans le premier commit de la PR 49). Faute de valeurs de midi, il prend la température maximale, l'humidité minimale et le vent maximal du jour : un peu surestimé.
 
 **Comparaison sur le même jeu de test** (2016-2026, 188 départs, base du 16 décembre), moyenne de 3 graines aléatoires (l'arrêt anticipé tire un jeu de validation au hasard) :
 
@@ -772,4 +772,4 @@ Ajoutés au modèle :
 
 **Aucun gain mesurable.** Les écarts entre variantes (±0,003 de précision moyenne) sont du même ordre que ceux entre graines d'une même variante (0,077 à 0,081). Les cumuls à 7 et 30 jours, le bilan hydrique 30 jours, les jours sans pluie et le déficit de vapeur captent déjà la sécheresse ; avec moins de 200 départs testés, un effet plus fin ne se voit pas. Le modèle bat toujours la référence d'un facteur 2,8 en précision moyenne.
 
-Le modèle se réentraîne aussi quand la liste des features change.
+**Décision : non retenus.** Sept features et environ 13 s de calcul en plus sans bénéfice mesuré ; le modèle reste inchangé.
