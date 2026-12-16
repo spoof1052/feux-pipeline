@@ -43,6 +43,9 @@ NB_EPISODES = 4  # toujours nommés, même sous le seuil d'un grand feu
 # beaucoup d'écobuages et de brûlages agricoles d'un jour. C'est l'affichage par défaut ;
 # chaque page garde une option « tous les feux ».
 SEUIL_GRAND_FEU = 5
+# Types de feu que la carte écarte par défaut (case à cocher pour les ajouter), codés dans les
+# tuiles : 0 pour les autres feux.
+TYPES_ECARTABLES = {"agricole": 1, "écobuage": 2}
 # Ensemble de feux : des grands épisodes qui vont ensemble, nommés et colorés comme un seul.
 # Deux épisodes sont du même ensemble si leurs centres sont à au plus ENSEMBLE_KM et s'ils
 # brûlent à au plus ENSEMBLE_JOURS d'écart (de proche en proche). Exemple : les 24 écobuages
@@ -53,7 +56,6 @@ ENSEMBLE_JOURS = 7
 # Deux ensembles à moins de VOISINS_KM l'un de l'autre ne prennent pas la même couleur
 # (quand c'est possible : 4 couleurs seulement, lisibles par les daltoniens).
 VOISINS_KM = 80
-
 
 def nom_tuile(lat: float, lon: float) -> str:
     """Tuile de 1° contenant le point : « 44_-1 » pour 44,5° N et 0,9° O."""
@@ -171,7 +173,7 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         t["frp"].append(_arrondi(r["frp_total_mw"]))
         t["e"].append(r["taille_episode"])  # taille de l'épisode : « grand feu » ou non
         t["ep"].append(r["rang"])  # rang de l'épisode : le relie à son nom sur la carte
-        t["a"].append(1 if r["type_feu"] == "agricole" else 0)  # brûlage agricole
+        t["a"].append(TYPES_ECARTABLES.get(r["type_feu"], 0))  # 1 agricole, 2 écobuage
     return dict(tuiles)
 
 

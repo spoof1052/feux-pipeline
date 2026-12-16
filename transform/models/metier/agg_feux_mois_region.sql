@@ -5,6 +5,8 @@
 --
 -- Une ligne par région et par mois où il y a eu au moins un feu probable. nb_jours_couverts
 -- dit combien de jours du mois ont été collectés : un mois incomplet n'est pas comparable.
+-- Les mailles-jours d'écobuages et de brûlages agricoles (type_feu de leur épisode) sont
+-- comptées à part, pour pouvoir les retirer du total.
 
 with mois_region as (
 
@@ -16,6 +18,19 @@ with mois_region as (
         count(distinct date_acquisition) as nb_jours_avec_feu
     from {{ ref('agg_feux_jour_departement') }}
     group by code_region, cast(date_trunc('month', date_acquisition) as date)
+
+),
+
+par_type as (
+
+    select
+        m.code_region,
+        cast(date_trunc('month', m.date_acquisition) as date) as mois,
+        count(*) filter (where e.type_feu = 'écobuage') as nb_mailles_jours_ecobuage,
+        count(*) filter (where e.type_feu = 'agricole') as nb_mailles_jours_agricole
+    from {{ ref('fct_mailles_jours') }} as m
+    inner join {{ ref('agg_episodes') }} as e using (episode_id)
+    group by all
 
 ),
 
@@ -34,9 +49,12 @@ select
     month(m.mois) as numero_mois,
     m.mois,
     m.nb_mailles_jours,
+    coalesce(t.nb_mailles_jours_ecobuage, 0) as nb_mailles_jours_ecobuage,
+    coalesce(t.nb_mailles_jours_agricole, 0) as nb_mailles_jours_agricole,
     m.nb_detections,
     m.nb_jours_avec_feu,
     coalesce(c.nb_jours_couverts, 0) as nb_jours_couverts,
     coalesce(c.nb_jours_couverts, 0) >= dayofmonth(last_day(m.mois)) as est_mois_complet
 from mois_region as m
+left join par_type as t using (code_region, mois)
 left join couverture as c using (mois)

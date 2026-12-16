@@ -220,11 +220,15 @@ def db(tmp_path, monkeypatch) -> Path:
     con.close()
     insert_detections(path, DETECTIONS, datetime(2026, 7, 14, 6))
     # Occupation du sol des deux mailles du feu de Gironde (déjà chargée : pas de
-    # téléchargement dans le job). Les Bouches-du-Rhône restent hors couche.
+    # téléchargement dans le job) et de la maille de lande du feu de mars des Bouches-du-Rhône.
     con = storage.connect(path)
     occupation_sol.charger(
         con,
-        [("4450_-91", 0.8, 0.0, 0.2, 0.0, 0.0), ("4452_-93", 0.4, 0.2, 0.4, 0.0, 0.0)],
+        [
+            ("4450_-91", 0.8, 0.0, 0.2, 0.0, 0.0),
+            ("4452_-93", 0.4, 0.2, 0.4, 0.0, 0.0),
+            ("4360_550", 0.2, 0.6, 0.2, 0.0, 0.0),
+        ],
         source_url="test",
         now=datetime(2026, 7, 1),
     )
@@ -321,12 +325,17 @@ def test_dbt_build_end_to_end(db):
     ]
 
     # Type de feu : en moyenne 70 % de forêt et de lande sur les mailles-jours de Gironde ;
-    # aucune occupation du sol connue pour la maille des Bouches-du-Rhône.
+    # le feu de mars des Bouches-du-Rhône, surtout en lande, est un écobuage.
     assert query(
         db,
         "select rang, round(part_vegetation_naturelle, 2), type_feu "
         "from metier.agg_episodes order by rang",
-    ) == [(1, 0.7, "végétation naturelle"), (2, None, None)]
+    ) == [(1, 0.7, "végétation naturelle"), (2, 0.8, "écobuage")]
+    assert query(
+        db,
+        "select code_region, mois::varchar, nb_mailles_jours, nb_mailles_jours_ecobuage, "
+        "nb_mailles_jours_agricole from metier.agg_feux_mois_region order by all",
+    ) == [("75", "2026-07-01", 2, 0, 0), ("93", "2026-03-01", 1, 1, 0)]
 
     # La collectivité d'outre-mer n'est pas un département.
     assert query(db, "select count(*) from metier.dim_departements") == [(2,)]

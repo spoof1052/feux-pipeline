@@ -1,7 +1,15 @@
 -- Couche métier : une ligne par épisode de feu (voir fct_mailles_jours pour la définition).
 -- Sert à colorer la carte par épisode et à nommer les plus grands (« Aude, juillet 2026 »).
 -- L'occupation du sol (Corine Land Cover) classe chaque épisode en feu de végétation
--- naturelle, feu agricole ou autre : la BDIFF ne recense que les premiers.
+-- naturelle, écobuage, feu agricole ou autre : la BDIFF ne recense que les premiers.
+--
+-- Écobuage : feu de végétation naturelle qui démarre hors saison (`ecobuage_mois`, de novembre
+-- à avril) avec au moins `ecobuage_min_part_lande` de lande (pelouses, landes, maquis). C'est
+-- le brûlage pastoral des estives et des landes, autorisé en fin d'hiver (Pyrénées, Massif
+-- central, Cévennes, Corse) : il fait le pic de février-mars du sud-ouest. Au Pays basque, la
+-- lande y est mêlée de bois (CLC y voit surtout de la forêt) : d'où une part minimale plutôt
+-- qu'une lande dominante. Les feux d'hiver en pleine forêt (Landes, Limousin) restent des
+-- feux de végétation.
 --
 -- Grand feu : la taille en mailles-jours dépend des satellites qui passent (VIIRS, depuis
 -- 2012, voit des mailles que MODIS ne voit pas, et chaque nouveau VIIRS en ajoute). Pour une
@@ -28,7 +36,9 @@ with par_episode as (
         mode(m.code_departement) as code_departement,
         -- Moyenne sur les mailles-jours ; NULL hors de la couche CLC (outre-mer).
         avg(c.part_vegetation_naturelle) as part_vegetation_naturelle,
-        avg(c.part_agricole) as part_agricole
+        avg(c.part_agricole) as part_agricole,
+        avg(c.part_lande) as part_lande,
+        avg(c.part_foret) as part_foret
     from {{ ref('fct_mailles_jours') }} as m
     left join {{ ref('stg_clc__mailles') }} as c using (maille_id)
     group by episode_id
@@ -98,6 +108,10 @@ nommes as (
         || ' ' || year(p.date_debut) as libelle,
         case
             when p.part_vegetation_naturelle is null then null
+            when p.part_vegetation_naturelle >= {{ var('vegetation_naturelle_min_part') }}
+                and month(p.date_debut) in ({{ var('ecobuage_mois') | join(', ') }})
+                and p.part_lande >= {{ var('ecobuage_min_part_lande') }}
+                then 'écobuage'
             when p.part_vegetation_naturelle >= {{ var('vegetation_naturelle_min_part') }}
                 then 'végétation naturelle'
             when p.part_agricole >= {{ var('vegetation_naturelle_min_part') }} then 'agricole'

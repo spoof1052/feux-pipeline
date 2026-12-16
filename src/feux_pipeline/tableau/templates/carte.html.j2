@@ -8,8 +8,10 @@
   carré est foncé, plus il a brûlé. Cliquez sur un carré ou sur un épisode du tableau pour zoomer :
   chaque maille de 1 km apparaît alors, colorée selon son épisode. Par défaut, la carte montre les
   <strong>grands feux</strong> des {{ jours_carte }} derniers jours (épisodes d'au moins
-  {{ filtres_carte.seuil }} mailles-jours), sans les brûlages agricoles (cochez la case pour
-  les ajouter). Choisissez une année pour revoir un été passé.
+  {{ filtres_carte.seuil }} mailles-jours), sans les brûlages agricoles ni les écobuages (feux de
+  végétation qui démarrent entre novembre et avril avec au moins 20 % de lande ou de pelouse :
+  brûlage pastoral des estives).
+  Cochez les cases pour les ajouter. Choisissez une année pour revoir un été passé.
 </p>
 <p class="aide">
   L'option « Toutes les détections » montre chaque détection des {{ jours_carte }} derniers jours à la
@@ -29,6 +31,7 @@
     </select>
   </label>
   <label class="case"><input type="checkbox" id="carte-agricoles"> Brûlages agricoles</label>
+  <label class="case"><input type="checkbox" id="carte-ecobuages"> Écobuages</label>
   <label>Période
     <select id="carte-periode">
       <option value="">{{ jours_carte }} derniers jours</option>
