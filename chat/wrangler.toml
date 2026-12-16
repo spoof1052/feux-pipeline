@@ -8,8 +8,11 @@ preview_urls = false
 [vars]
 ORIGINE_AUTORISEE = "https://spoof1052.github.io"
 URL_CONTEXTE = "https://spoof1052.github.io/feux-pipeline/donnees/contexte-ia.md"
-# Modèle de Workers AI : environ 100 neurones par question avec le résumé des données,
-# soit près de 90 questions par jour dans l'allocation gratuite (10 000 neurones par jour).
+# Fiches ajoutées selon les noms et les années de la question (barre finale obligatoire).
+URL_FICHES = "https://spoof1052.github.io/feux-pipeline/donnees/fiches/"
+# Modèle de Workers AI. Avec le résumé court et les fiches (environ 2 000 à 6 000 jetons par
+# question au lieu de 10 000), l'allocation gratuite (10 000 neurones par jour) couvre
+# nettement plus que les 90 questions par jour du résumé complet (estimation, non mesurée).
 MODELE = "@cf/google/gemma-4-26b-a4b-it"
 # Pour une autre API compatible « chat completions » d'OpenAI : définir API_URL, mettre son
 # modèle dans MODELE, et la clé en secret (`npx wrangler secret put CLE_API`).

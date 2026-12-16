@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import duckdb
 import pytest
 
-from feux_pipeline.tableau import alertes, build, carto, exploration, graphiques, pages
+from feux_pipeline.tableau import alertes, build, carto, exploration, fiches_ia, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
 
@@ -1033,7 +1033,58 @@ def test_site_sans_chat_par_defaut(publication: Path, tmp_path: Path, monkeypatc
     # Le résumé lu par le proxy est publié quand même.
     contexte = (sortie / "donnees" / "contexte-ia.md").read_text(encoding="utf-8")
     assert "Bouches-du-Rhône, décembre 2026" in contexte
-    assert "| 2025 | 55 | 23 | 41.8 |" in contexte
+    assert "| 2025 | - | - | - | - | 55 | 3765 |" in contexte
+    assert "| 2026 | 2 | Provence-Alpes-Côte d'Azur | Bouches-du-Rhône |" in contexte
+    # Les fiches lues par le proxy aussi.
+    assert (sortie / "donnees" / "fiches" / "index.json").exists()
+
+
+def test_normaliser_comme_le_proxy():
+    # Mêmes cas que le test « normaliser » de chat/worker.test.mjs.
+    assert fiches_ia.normaliser("Saint-Étienne-du-Var") == "saint etienne du var"
+    assert fiches_ia.normaliser("St-Étienne du Var ?") == "saint etienne du var"
+    assert fiches_ia.normaliser("Provence-Alpes-Côte d'Azur") == "provence alpes cote d azur"
+    assert fiches_ia.normaliser("Œuvre") == "oeuvre"
+
+
+def test_fiches_du_chat(publication: Path, tmp_path: Path):
+    pub = ouvrir(publication)
+    try:
+        fiches_ia.ecrire(pub, tmp_path / "fiches")
+    finally:
+        pub.fermer()
+
+    def lire(chemin: str):
+        return json.loads((tmp_path / "fiches" / chemin).read_text(encoding="utf-8"))
+
+    index = lire("index.json")
+    assert index["departements"] == {"bouches du rhone": "13", "var": "83", "finistere": "29"}
+    assert index["regions"]["paca"] == "93"
+    # Aix : touchée par un grand épisode ; Le Luc et Saint-Étienne : feux déclarés.
+    assert index["communes"] == {
+        "aix en provence": ["13001"],
+        "le luc": ["83002"],
+        "saint etienne du var": ["83001"],
+    }
+    var = lire("departements/83.json")
+    assert "rang 1 sur 3 départements de métropole" in var["fiche"]
+    assert "56 feux, 3 915 ha au total, 41 % vus par satellite" in var["fiche"]
+    assert var["episodes"] == []  # 1 maille-jour : pas un grand feu
+    assert "Le Luc (Var, 83)" in var["communes"]["83002"]
+    assert "46 feux" in var["communes"]["83002"]
+    bdr = lire("departements/13.json")
+    [(annee, mois, episode)] = bdr["episodes"]
+    assert (annee, mois) == (2026, 12)
+    assert "Communes les plus touchées : Aix-en-Provence." in episode
+    assert "Bouches-du-Rhône, décembre 2026" in bdr["communes"]["13001"]
+    assert lire("departements/29.json")["fiche"].count("rang 3 sur 3") == 1
+    paca = lire("regions/93.json")
+    assert set(paca) == {"tout", "2025", "2026"}
+    assert "Mailles-jours par mois : novembre 3 ; décembre 2." in paca["2026"]
+    assert "Bretagne" in lire("regions/53.json")["tout"]
+    annees = lire("annees.json")
+    assert "Feux de forêt déclarés (BDIFF) : 56 feux" in annees["2025"]
+    assert "Régions : Provence-Alpes-Côte d'Azur 2." in annees["2026"]
 
 
 def test_site_avec_chat(publication: Path, tmp_path: Path, monkeypatch):
