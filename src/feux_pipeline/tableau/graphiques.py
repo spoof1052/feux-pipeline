@@ -170,6 +170,65 @@ def carte_departements(
     return _mise_en_page(fig, 560)
 
 
+def carte_niveaux(
+    geojson: dict[str, Any],
+    niveaux: dict[str, int],
+    libelles: list[str],
+    infobulles: dict[str, str],
+) -> go.Figure:
+    """Carte en classes ordonnées (0 = la plus basse) ; gris si le département n'a pas de valeur."""
+    codes = [f["id"] for f in geojson["features"]]
+    noms = {f["id"]: f["properties"]["nom"] for f in geojson["features"]}
+    nb = len(libelles)
+    couleurs = (
+        COULEURS_CLASSES[:1] + COULEURS_CLASSES[-(nb - 1) :] if nb > 1 else COULEURS_CLASSES[:1]
+    )
+    echelle = []
+    for k, couleur in enumerate(couleurs):
+        echelle += [[k / nb, couleur], [(k + 1) / nb, couleur]]
+    avec = [c for c in codes if c in niveaux]
+    sans = [c for c in codes if c not in niveaux]
+    traces = [
+        go.Choropleth(
+            geojson=geojson,
+            locations=avec,
+            z=[niveaux[c] for c in avec],
+            featureidkey="id",
+            colorscale=echelle,
+            zmin=-0.5,
+            zmax=nb - 0.5,
+            marker={"line": {"color": GRILLE, "width": 0.6}},
+            text=[f"<b>{noms[c]}</b> ({c})<br>{infobulles.get(c, '')}" for c in avec],
+            hovertemplate="%{text}<extra></extra>",
+            colorbar={
+                "title": {"text": "Risque", "side": "right"},
+                "thickness": 14,
+                "tickvals": list(range(nb)),
+                "ticktext": libelles,
+            },
+        )
+    ]
+    if sans:
+        traces.append(
+            go.Choropleth(
+                geojson=geojson,
+                locations=sans,
+                z=[0] * len(sans),
+                featureidkey="id",
+                colorscale=[[0, GRILLE], [1, GRILLE]],
+                showscale=False,
+                marker={"line": {"color": SURFACE, "width": 0.6}},
+                text=[f"<b>{noms[c]}</b> ({c})<br>pas de score" for c in sans],
+                hovertemplate="%{text}<extra></extra>",
+            )
+        )
+    fig = go.Figure(traces)
+    fig.update_geos(
+        fitbounds="locations", visible=False, projection_type="mercator", bgcolor=SURFACE
+    )
+    return _mise_en_page(fig, 560)
+
+
 def barres_horizontales(
     noms: list[str], valeurs: list[float], libelle: str, format_valeur: str = ",.0f"
 ) -> go.Figure:

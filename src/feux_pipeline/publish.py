@@ -63,11 +63,17 @@ TABLES_OBSERVABILITE = (
     "obs_capteurs_jour",
     "obs_controles",
 )
+# Risque du jour (`risque_jour.py`), hors dbt : exporté s'il existe, facultatif pour le site.
+TABLES_PREDICTION = ("risque_jour",)
 
 
 def tables_publiees() -> list[tuple[str, str]]:
     """(schéma, table) de toutes les tables exportées."""
-    return [("metier", t) for t in TABLES] + [("observabilite", t) for t in TABLES_OBSERVABILITE]
+    return (
+        [("metier", t) for t in TABLES]
+        + [("observabilite", t) for t in TABLES_OBSERVABILITE]
+        + [("prediction", t) for t in TABLES_PREDICTION]
+    )
 
 
 BLOCKING = frozenset({"error", "fail", "runtime error"})
@@ -102,7 +108,12 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
     try:
         con = duckdb.connect(str(db_path))
         try:
+            existantes = set(
+                con.execute("select schema_name, table_name from duckdb_tables()").fetchall()
+            )
             for schema, table in tables_publiees():
+                if schema == "prediction" and (schema, table) not in existantes:
+                    continue
                 path = (tmp / f"{table}.parquet").as_posix()
                 con.execute(f"copy (select * from {schema}.{table}) to '{path}' (format parquet)")
                 rows[table] = storage.scalaire(con, f"select count(*) from {schema}.{table}")

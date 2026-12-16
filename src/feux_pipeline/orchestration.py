@@ -53,6 +53,7 @@ from feux_pipeline import (
     prediction,
     publish,
     reference,
+    risque_jour,
     storage,
     transform,
 )
@@ -369,6 +370,34 @@ def modele_risque(context: AssetExecutionContext) -> MaterializeResult:
     return MaterializeResult(metadata={k: str(v) for k, v in suivi.details.items()})
 
 
+@asset(
+    key=AssetKey(["prediction", "risque_jour"]),
+    group_name="prediction",
+    deps=[
+        modele_risque,
+        meteo_departements,
+        AssetKey(["metier", "fct_meteo_departement_jour"]),
+        AssetKey(["metier", "fct_mailles_jours"]),
+    ],
+    description=(
+        "Risque de départ d'un grand feu aujourd'hui, par département : le modèle appliqué à "
+        "la météo du jour (prévisions Open-Meteo pour les jours absents de la réanalyse). "
+        "Non bloquant : sans score, la table reste en place et le site affiche le dernier jour."
+    ),
+)
+def risque_du_jour(context: AssetExecutionContext) -> MaterializeResult:
+    settings = load_settings(require_key=False)
+    risque_jour.creer_table(settings)
+    with observabilite.etape(settings.duckdb_path, context.run.run_id, "risque_jour") as suivi:
+        try:
+            suivi.details = risque_jour.run(settings)
+        except (prediction.PredictionError, meteo.MeteoError, OSError) as exc:
+            context.log.warning("Risque du jour non calculé : %s", exc)
+            suivi.statut = observabilite.AVERTISSEMENT
+            suivi.details["erreur"] = str(exc)[:300]
+    return MaterializeResult(metadata={k: str(v) for k, v in suivi.details.items()})
+
+
 # --- Job et planification -----------------------------------------------------------------
 
 # Exécution dans un seul processus : DuckDB n'accepte qu'un écrivain à la fois, et
@@ -402,6 +431,7 @@ defs = Definitions(
         modeles_dbt,
         publication,
         modele_risque,
+        risque_du_jour,
     ],
     jobs=[pipeline_quotidien],
     schedules=[planification_quotidienne],

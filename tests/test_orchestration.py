@@ -81,6 +81,7 @@ def _preparer(tmp_path, monkeypatch, *, fraicheur_ok: bool):
     con = duckdb.connect(str(db))
     con.execute("create schema metier")
     con.execute("create schema observabilite")
+    con.execute("create schema prediction")
     for schema, table in publish.tables_publiees():
         con.execute(f"create table {schema}.{table} as select 1 as x")
     con.close()

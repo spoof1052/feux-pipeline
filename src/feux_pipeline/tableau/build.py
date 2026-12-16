@@ -26,7 +26,7 @@ from dotenv import load_dotenv
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 from plotly.offline import get_plotlyjs
 
-from feux_pipeline.publish import TABLES
+from feux_pipeline.publish import TABLES, TABLES_PREDICTION
 from feux_pipeline.tableau import alertes, contexte_ia, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
@@ -69,6 +69,7 @@ LIBELLES_TABLES = {
     "obs_executions": "exécutions",
     "obs_capteurs_jour": "capteurs par jour",
     "obs_controles": "contrôles",
+    "risque_jour": "risque du jour par département",
 }
 
 
@@ -247,7 +248,7 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         (tmp / "plotly.min.js").write_text(get_plotlyjs(), encoding="utf-8")
         (tmp / "world_110m.json").write_text(json.dumps(FOND_CARTE_VIDE), encoding="utf-8")
         # Les données publiées sont téléchargeables telles quelles, avec leur manifeste.
-        for table in TABLES:
+        for table in (*TABLES, *(t for t in TABLES_PREDICTION if pub.a_table(t))):
             shutil.copy2(publication / f"{table}.parquet", tmp / "donnees" / f"{table}.parquet")
         shutil.copy2(publication / "manifest.json", tmp / "donnees" / "manifest.json")
 
