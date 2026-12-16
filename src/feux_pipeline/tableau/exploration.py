@@ -49,6 +49,16 @@ def nom_tuile(lat: float, lon: float) -> str:
     return f"{math.floor(lat / TAILLE_TUILE)}_{math.floor(lon / TAILLE_TUILE)}"
 
 
+def dans_la_maille(v: float) -> float:
+    """Coordonnée arrondie à 3 décimales sans sortir de sa maille de 0,01°.
+
+    La carte retrouve la maille par floor(v * 100) : un simple arrondi ferait passer un
+    point du bord (43,0799 -> 43,080) dans la maille voisine. Décalage de 50 m au plus.
+    """
+    bas = math.floor(v * 100) / 100
+    return round(min(max(v, bas + 0.001), bas + 0.009), 3)
+
+
 def saison_du_mois(mois: int) -> str:
     return "ete" if MOIS_ETE[0] <= mois <= MOIS_ETE[1] else "hors_ete"
 
@@ -129,24 +139,27 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         f"""
         select m.latitude, m.longitude,
             cast(m.date_acquisition - date '{JOUR_ZERO.isoformat()}' as integer) as jour,
-            m.nb_detections, m.frp_total_mw, coalesce(e.nb_mailles_jours, 1) as taille_episode
+            m.nb_detections, m.frp_total_mw, coalesce(e.nb_mailles_jours, 1) as taille_episode,
+            e.rang, e.type_feu
         from fct_mailles_jours as m
         left join agg_episodes as e using (episode_id)
         order by m.date_acquisition, m.latitude, m.longitude
         """
     )
     tuiles: dict[str, dict[str, list[Any]]] = defaultdict(
-        lambda: {"lat": [], "lon": [], "j": [], "n": [], "frp": [], "e": []}
+        lambda: {"lat": [], "lon": [], "j": [], "n": [], "frp": [], "e": [], "ep": [], "a": []}
     )
     for r in lignes:
         lat, lon = float(r["latitude"]), float(r["longitude"])
         t = tuiles[nom_tuile(lat, lon)]
-        t["lat"].append(round(lat, 3))
-        t["lon"].append(round(lon, 3))
+        t["lat"].append(dans_la_maille(lat))
+        t["lon"].append(dans_la_maille(lon))
         t["j"].append(r["jour"])
         t["n"].append(r["nb_detections"])
         t["frp"].append(_arrondi(r["frp_total_mw"]))
         t["e"].append(r["taille_episode"])  # taille de l'épisode : « grand feu » ou non
+        t["ep"].append(r["rang"])  # rang de l'épisode : le relie à son nom sur la carte
+        t["a"].append(1 if r["type_feu"] == "agricole" else 0)  # brûlage agricole
     return dict(tuiles)
 
 
@@ -193,7 +206,7 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     """Les plus grands épisodes de chaque année, par saison (« 2022-ete », « 2022-tout »)."""
     lignes = pub.lignes(
         """
-        select libelle, nom_departement, date_debut, date_fin, nb_mailles_jours, nb_mailles,
+        select rang, libelle, nom_departement, date_debut, date_fin, nb_mailles_jours, nb_mailles,
             nb_detections, latitude, longitude
         from agg_episodes
         order by nb_mailles_jours desc, date_debut
@@ -203,6 +216,7 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     for e in lignes:
         annee, saison = e["date_debut"].year, saison_du_mois(e["date_debut"].month)
         fiche = {
+            "rang": e["rang"],
             "nom": e["nom_departement"],
             "debut": e["date_debut"].isoformat(),
             "fin": e["date_fin"].isoformat(),

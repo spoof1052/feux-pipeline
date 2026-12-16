@@ -523,6 +523,14 @@ def _profil_saisonnier(
 
 
 JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publiés
+# Grille de la carte : vue de loin, les mailles-jours en feu sont comptées dans des carrés
+# de 0,15° (~15 km) ; à partir de ce zoom, chaque maille de 1 km apparaît.
+PAS_GRILLE = 0.15
+ZOOM_GRILLE_FINE = 7.5
+BORNES_GRILLE = (2, 5, 15, 50)  # classes fixes : 1, 2-4, 5-14, 15-49, 50 et plus
+# Plus claire que celle des départements en bas de l'échelle : la classe « 1 maille-jour »,
+# la plus fréquente, doit rester visible sur le fond de nuit.
+COULEURS_GRILLE = ("#5a2614", "#9a3a12", "#d4561a", "#ff8a3d", "#ffd08a")
 
 
 def _infobulle(p: dict[str, Any]) -> str:
@@ -645,6 +653,13 @@ def carte(pub: Publication) -> dict[str, Any]:
             "couleurs": list(graphiques.COULEURS_EPISODES),
             "seuil": exploration.SEUIL_GRAND_FEU,
             "jours_carte": JOURS_CARTE,
+            "grille": {
+                "pas": PAS_GRILLE,
+                "zoom_fin": ZOOM_GRILLE_FINE,
+                "bornes": list(BORNES_GRILLE),
+                "couleurs": list(COULEURS_GRILLE),
+                "autres": graphiques.AUTRES_EPISODES,
+            },
         },
         # Au début de la collecte, la fenêtre de 30 jours n'est pas remplie : on annonce les
         # jours réellement montrés.
@@ -655,6 +670,7 @@ def carte(pub: Publication) -> dict[str, Any]:
         "episodes": episodes,
         "etiquettes": [
             {
+                "rang": e["rang_global"],
                 "nom": e["nom_court"],
                 "couleur": e["couleur"],
                 "lat": e["latitude"],

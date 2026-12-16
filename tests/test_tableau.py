@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date
 from pathlib import Path
@@ -701,6 +702,9 @@ def test_fichiers_de_l_exploration(publication: Path, tmp_path: Path):
     assert json.loads((dossier / "mailles" / "index.json").read_text()) == ["43_5", "43_6"]
     tuile = json.loads((dossier / "mailles" / "43_5.json").read_text())
     assert tuile["e"] == [6] and tuile["j"] == [(date(2026, 12, 1) - date(2000, 1, 1)).days]
+    # rang de l'épisode (pour le nommer) et brûlage agricole (pour le filtre)
+    assert tuile["ep"] == [1] and tuile["a"] == [1]
+    assert json.loads((dossier / "mailles" / "43_6.json").read_text())["a"] == [0]
     communes = json.loads((dossier / "communes.json").read_text())
     assert communes["nom"][0] == "Aix-en-Provence" and len(communes["code"]) == 3
     bdiff_var = json.loads((dossier / "bdiff" / "83.json").read_text())
@@ -709,6 +713,16 @@ def test_fichiers_de_l_exploration(publication: Path, tmp_path: Path):
     assert [e["nom"] for e in episodes["2026-tout"]] == ["Bouches-du-Rhône", "Var"]
     assert episodes["2026-hors_ete"] == episodes["2026-tout"] and "2026-ete" not in episodes
     assert all(t > 0 for t in tailles.values())
+
+
+def test_coordonnee_reste_dans_sa_maille():
+    # un arrondi simple ferait passer 43,0799 dans la maille 4308
+    assert exploration.dans_la_maille(43.0799) == 43.079
+    assert exploration.dans_la_maille(43.50005) == 43.501
+    assert exploration.dans_la_maille(43.4567) == 43.457
+    assert exploration.dans_la_maille(-1.0355) == -1.036  # longitude négative : maille -104
+    for v in (43.0799, 43.50005, -1.0355, -0.0001, 5.999999):
+        assert math.floor(exploration.dans_la_maille(v) * 100 + 1e-6) == math.floor(v * 100)
 
 
 def test_nom_de_tuile():
