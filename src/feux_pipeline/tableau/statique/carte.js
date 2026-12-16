@@ -52,7 +52,7 @@
       var d = document.createElement("div");
       d.className = "etiquette-episode";
       d.textContent = e.nom;
-      d.style.setProperty("--lueur", e.couleur);
+      d.style.setProperty("--couleur-episode", e.couleur);
       calque.appendChild(d);
       return d;
     });
@@ -124,7 +124,7 @@
   // --- Grille des mailles-jours en feu --------------------------------------------------------
   // Vue de loin : carrés de G.pas degrés colorés selon le nombre de mailles-jours en feu.
   // À partir du zoom G.zoom_fin : chaque maille de 0,01°, colorée selon son épisode (les
-  // épisodes nommés gardent leur couleur, les autres en gris clair).
+  // épisodes nommés gardent leur couleur, les autres en gris).
   var G = F.grille;
   function carre(lat0, lon0, cote, marge) {
     var a = lon0 + marge, b = lat0 + marge, c = lon0 + cote - marge, d = lat0 + cote - marge;

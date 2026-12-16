@@ -528,9 +528,9 @@ JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publi�
 PAS_GRILLE = 0.15
 ZOOM_GRILLE_FINE = 7.5
 BORNES_GRILLE = (2, 5, 15, 50)  # classes fixes : 1, 2-4, 5-14, 15-49, 50 et plus
-# Plus claire que celle des départements en bas de l'échelle : la classe « 1 maille-jour »,
-# la plus fréquente, doit rester visible sur le fond de nuit.
-COULEURS_GRILLE = ("#5a2614", "#9a3a12", "#d4561a", "#ff8a3d", "#ffd08a")
+# Plus soutenue que celle des départements en bas de l'échelle : la classe « 1 maille-jour »,
+# la plus fréquente, doit rester visible sur le plan clair.
+COULEURS_GRILLE = ("#fdba74", "#fb923c", "#ea580c", "#c2410c", "#7c2d12")
 
 
 def _infobulle(p: dict[str, Any]) -> str:
@@ -572,7 +572,7 @@ def nom_court_episode(e: dict[str, Any]) -> str:
 
 
 def carte(pub: Publication) -> dict[str, Any]:
-    """Chaque point de feu à la précision du satellite, coloré par épisode, de nuit."""
+    """Chaque point de feu à la précision du satellite, coloré par épisode."""
     fenetre = (
         f"f.date_acquisition > (select max(date_acquisition) from fct_detections) - {JOURS_CARTE}"
     )
