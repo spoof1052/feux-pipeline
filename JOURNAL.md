@@ -801,3 +801,7 @@ Le modèle était entraîné et évalué, mais rien ne l'appliquait au jour pré
 - **Historique gardé** dans `prediction.risque_jour` (clé jour × département), publié avec les tables métier mais hors non-régression, et facultatif pour le site (une ancienne publication sans cette table donne une page « pas encore de score »).
 
 Page `prediction.html` : carte en 4 niveaux, tuiles par niveau, tableau des départements avec la probabilité (« 1 sur N ») et la météo qui la porte, limites, renvoi vers la vigilance officielle de Météo-France.
+
+## Réentraînement quand la cible change (2026-12-16)
+
+Premier risque du jour publié : l'Ariège en « très élevé » le 16 décembre. Le modèle utilisé datait du 14 décembre, entraîné sur l'**ancienne** cible (389 départs, écobuages compris) : le passage aux seuls feux naturels n'avait pas déclenché de réentraînement (même couverture météo, 1er novembre déjà passé). Nouvelle règle : le modèle est aussi réentraîné quand le nombre de départs qu'il apprendrait aujourd'hui diffère de celui du dernier modèle. Avec le modèle réentraîné (176 départs naturels), l'Ariège repasse en « faible » sur les 14 et 15 décembre.
