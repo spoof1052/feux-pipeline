@@ -810,7 +810,7 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
         "lignes": lignes,
         "comptes": comptes,
-        "part_alerte": round(100 * risque_jour.PART_ALERTE),
+        "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
         "carte": graphiques.html(carte_, "carte-risque"),
     }
 

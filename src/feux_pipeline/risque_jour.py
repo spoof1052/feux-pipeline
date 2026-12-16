@@ -7,9 +7,11 @@ réanalyse. Les features du jour sont recalculées ici comme dans
 `metier.fct_meteo_departement_jour` (cumuls glissants) et `prediction.SQL_FEATURES`
 (taux des années précédentes, activité des 7 jours précédents).
 
-Niveau de risque : rang centile du score du jour parmi les scores du même modèle sur tout
-l'historique des départements-jours. « Très élevé » correspond au seuil d'alerte du bilan
-de saison (`prediction.PART_ALERTE`, les 5 % les plus risqués).
+Niveau de risque : seuils fixes sur la probabilité, pas un classement. Un jour sans risque
+reste « Faible » partout, même si un département est un peu au-dessus des autres. Le taux
+moyen est d'environ 0,02 % par département et par jour (176 départs naturels sur 910 000
+départements-jours) : « Modéré » est déjà 5 fois au-dessus. Le rang centile parmi les
+scores historiques du même modèle est gardé à titre indicatif.
 
 Les scores sont gardés jour après jour dans `prediction.risque_jour` : on pourra comparer
 le risque annoncé aux départs observés.
@@ -42,7 +44,6 @@ from feux_pipeline.meteo import (
 from feux_pipeline.prediction import DDL as DDL_MODELE
 from feux_pipeline.prediction import (
     FEATURES,
-    PART_ALERTE,
     PredictionError,
     charger_features,
     charger_modele,
@@ -58,11 +59,13 @@ RETARD_MAX_JOURS = 60
 # en métropole dure bien moins d'un an).
 FENETRE_JOURS = 400
 PLUIE_MIN_MM = 1  # var `pluie_min_mm` de dbt_project.yml
-# Niveaux : (rang centile minimal, libellé), du plus haut au plus bas.
+# Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
+# bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
+# départements-jours au moins « Modéré », 0,15 % « Très élevé », presque jamais en décembre.
 NIVEAUX = (
-    (1 - PART_ALERTE, "Très élevé"),
-    (0.90, "Élevé"),
-    (0.75, "Modéré"),
+    (0.02, "Très élevé"),  # 1 chance sur 50
+    (0.005, "Élevé"),  # 1 sur 200
+    (0.001, "Modéré"),  # 1 sur 1 000
     (0.0, "Faible"),
 )
 
@@ -142,8 +145,8 @@ order by c.code_departement
 """
 
 
-def niveau(rang: float) -> str:
-    return next(libelle for seuil, libelle in NIVEAUX if rang >= seuil)
+def niveau(probabilite: float) -> str:
+    return next(libelle for seuil, libelle in NIVEAUX if probabilite >= seuil)
 
 
 def rangs_centiles(historique: np.ndarray, scores: np.ndarray) -> np.ndarray:
@@ -237,7 +240,7 @@ def scorer(
             code,
             float(pi),
             round(float(ri), 4),
-            niveau(ri),
+            niveau(float(pi)),
             a["temperature_max_c"],
             a["vent_max_kmh"],
             a["humidite_min_pct"],

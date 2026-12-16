@@ -14,11 +14,12 @@ AUJOURD_HUI = date(2021, 3, 1)
 
 
 def test_niveaux():
-    assert risque_jour.niveau(0.99) == "Très élevé"
-    assert risque_jour.niveau(1 - prediction.PART_ALERTE) == "Très élevé"
-    assert risque_jour.niveau(0.92) == "Élevé"
-    assert risque_jour.niveau(0.75) == "Modéré"
-    assert risque_jour.niveau(0.1) == "Faible"
+    assert risque_jour.niveau(0.3) == "Très élevé"
+    assert risque_jour.niveau(0.02) == "Très élevé"
+    assert risque_jour.niveau(0.006) == "Élevé"
+    assert risque_jour.niveau(0.001) == "Modéré"
+    # Le plus risqué d'un jour calme reste faible : pas de classement.
+    assert risque_jour.niveau(0.0007) == "Faible"
 
 
 def test_rangs_centiles():
@@ -85,7 +86,7 @@ def test_risque_du_jour_complete_la_meteo_par_les_previsions(settings):
     assert [ligne[0] for ligne in lignes] == ["13", "33"]
     for _, jour, p, rang, niveau, sans_pluie, pluie_30j, prevue in lignes:
         assert jour == AUJOURD_HUI and 0 <= p <= 1 and 0 <= rang <= 1
-        assert niveau == risque_jour.niveau(rang)
+        assert niveau == risque_jour.niveau(p)
         assert sans_pluie == 19 and pluie_30j == 5.0 and prevue
 
     # Relancé le même jour : la ligne est remplacée, pas dupliquée.

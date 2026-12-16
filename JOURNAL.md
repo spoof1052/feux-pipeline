@@ -805,3 +805,7 @@ Page `prediction.html` : carte en 4 niveaux, tuiles par niveau, tableau des dép
 ## Réentraînement quand la cible change (2026-12-16)
 
 Premier risque du jour publié : l'Ariège en « très élevé » le 16 décembre. Le modèle utilisé datait du 14 décembre, entraîné sur l'**ancienne** cible (389 départs, écobuages compris) : le passage aux seuls feux naturels n'avait pas déclenché de réentraînement (même couverture météo, 1er novembre déjà passé). Nouvelle règle : le modèle est aussi réentraîné quand le nombre de départs qu'il apprendrait aujourd'hui diffère de celui du dernier modèle. Avec le modèle réentraîné (176 départs naturels), l'Ariège repasse en « faible » sur les 14 et 15 décembre.
+
+## Niveaux de risque : seuils fixes plutôt qu'un classement (2026-12-16)
+
+Le niveau était un rang centile parmi les scores historiques : un département un peu au-dessus des autres pouvait passer « très élevé » un jour de décembre (Ariège, probabilité 0,07 %, à peine 3,6 fois le taux moyen). Les niveaux sont maintenant des seuils fixes sur la probabilité du jour : « Modéré » dès 1 sur 1 000 (5 fois le taux moyen de 0,019 %), « Élevé » dès 1 sur 200, « Très élevé » dès 1 sur 50. Sur l'historique (scores en échantillon du modèle du 16 décembre) : 2,1 % des départements-jours au moins « Modéré », 0,6 % au moins « Élevé », 0,15 % « Très élevé » ; en juillet-août, 8 % au moins « Modéré » ; en décembre, 0,04 %. Le 16 décembre, les 96 départements sont « Faible ».

@@ -21,15 +21,16 @@
 <section aria-labelledby="titre-carte-risque">
   <h3 id="titre-carte-risque">Carte du risque</h3>
   <p class="aide">
-    Niveau relatif à tout l'historique : « Très élevé », ce sont les {{ part_alerte }} % de départements-jours les plus risqués
-    depuis 2001 selon le modèle ; « Élevé », les 5 % suivants ; « Modéré », les 15 % suivants. Grisé : pas de météo pour ce département.
+    Seuils fixes sur la probabilité qu'un grand feu naturel démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }},
+    « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. En moyenne, c'est environ 1 sur 5 000.
+    Un jour sans risque, tous les départements restent en « Faible ». Grisé : pas de météo pour ce département.
   </p>
   <figure class="graphique">{{ carte | safe }}</figure>
 </section>
 
 <section aria-labelledby="titre-table-risque">
   <h3 id="titre-table-risque">Par département</h3>
-  <p class="aide">Probabilité qu'un grand feu naturel démarre aujourd'hui, et la météo qui la porte. Même « très élevé », un départ reste rare : le risque est rapporté à un jour ordinaire.</p>
+  <p class="aide">Probabilité qu'un grand feu naturel démarre aujourd'hui, et la météo qui la porte. Même en « très élevé », un départ reste l'exception.</p>
   <table id="table-risque">
     <thead><tr>
       <th scope="col">Département</th><th scope="col">Risque</th><th scope="col" class="nombre">Probabilité</th>
