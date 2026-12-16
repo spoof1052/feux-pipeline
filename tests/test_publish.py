@@ -34,6 +34,7 @@ def pub_settings(settings, tmp_path):
     con = duckdb.connect(str(settings.duckdb_path))
     con.execute("create schema metier")
     con.execute("create schema observabilite")
+    con.execute("create schema prediction")
     for schema, table in publish.tables_publiees():
         con.execute(f"create table {schema}.{table} as select 1 as x union all select 2")
     con.close()

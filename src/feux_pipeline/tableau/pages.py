@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
+from feux_pipeline import risque_jour
 from feux_pipeline.tableau import alertes, carto, exploration, graphiques
 from feux_pipeline.tableau.donnees import Publication
 
@@ -751,6 +752,69 @@ def feux_en_cours(pub: Publication) -> dict[str, Any]:
     }
 
 
+# Du plus bas au plus haut : l'indice sert de classe sur la carte.
+NIVEAUX_RISQUE = [libelle for _, libelle in reversed(risque_jour.NIVEAUX)]
+
+
+def _une_chance_sur(p: float) -> str:
+    """0,0021 -> « 1 sur 480 » (2 chiffres significatifs, plus lisible qu'un pourcentage)."""
+    if p <= 0:
+        return "moins de 1 sur 1 000 000"
+    n = 1 / p
+    if n < 1.5:
+        return "presque certain"
+    puissance = 10 ** max(0, len(str(int(n))) - 2)
+    return "1 sur " + f"{int(round(n / puissance) * puissance):,}".replace(",", "\u202f")
+
+
+def prevision(pub: Publication) -> dict[str, Any]:
+    """Risque de départ d'un grand feu naturel aujourd'hui, par département (modèle)."""
+    base = {"periode": periode(pub), "niveaux": NIVEAUX_RISQUE, "jour": None}
+    if not pub.a_table("risque_jour"):
+        return base
+    lignes = pub.lignes(
+        """
+        select r.*, d.nom_departement
+        from risque_jour as r
+        left join dim_departements as d using (code_departement)
+        where r.jour = (select max(jour) from risque_jour)
+        order by r.probabilite desc, r.code_departement
+        """
+    )
+    if not lignes:
+        return base
+    for ligne in lignes:
+        ligne["chance"] = _une_chance_sur(ligne["probabilite"])
+        ligne["classe"] = NIVEAUX_RISQUE.index(ligne["niveau"])
+    comptes = {n: sum(1 for ligne in lignes if ligne["niveau"] == n) for n in NIVEAUX_RISQUE}
+    contours = carto.collection_departements(
+        pub.lignes(
+            "select code_departement, nom_departement, geometrie_geojson from dim_departements "
+            "where est_metropole"
+        )
+    )
+    carte_ = graphiques.carte_niveaux(
+        contours,
+        {ligne["code_departement"]: ligne["classe"] for ligne in lignes},
+        NIVEAUX_RISQUE,
+        {
+            ligne["code_departement"]: f"Risque {ligne['niveau'].lower()} ({ligne['chance']})"
+            for ligne in lignes
+        },
+    )
+    return {
+        **base,
+        "jour": lignes[0]["jour"],
+        "calcule_le": lignes[0]["calcule_le"],
+        "modele_entraine_le": lignes[0]["modele_entraine_le"],
+        "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
+        "lignes": lignes,
+        "comptes": comptes,
+        "part_alerte": round(100 * risque_jour.PART_ALERTE),
+        "carte": graphiques.html(carte_, "carte-risque"),
+    }
+
+
 def methode(pub: Publication) -> dict[str, Any]:
     exclusions = pub.lignes(
         """
@@ -1031,6 +1095,13 @@ PAGES: tuple[Page, ...] = (
         "recherche.html.j2",
         recherche,
         menu="Ma commune",
+    ),
+    Page(
+        "prediction.html",
+        "Risque de départ de feu aujourd'hui",
+        "prediction.html.j2",
+        prevision,
+        menu="Prédiction",
     ),
     Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
     Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),

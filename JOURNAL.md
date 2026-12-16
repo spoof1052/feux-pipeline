@@ -790,3 +790,14 @@ La cible (« départ de grand feu ») comptait tous les grands feux vus par sate
 La précision moyenne baisse parce que la cible est 2 fois plus rare (taux de base 0,024 % au lieu de 0,049 %) ; elle n'est pas comparable d'une cible à l'autre. Le modèle bat toujours la référence (facteur 3,4) et classe mieux les départs (AUC 0,968). Avec 74 départs testés, et aucun en 2018 et 2024, les mesures sont plus bruitées.
 
 **Bilan 2026** : 22 départs naturels (33 avant), tous de juillet à septembre ; le pic de février-mars disparaît. Le modèle en attendait 10,7 (27,9 avant) : il sous-estime une saison exceptionnelle. 15 départs sur 22 tombent dans les 5 % de jours les plus risqués (68 %, 76 % avant), 7 sont manqués (8 avant).
+
+## Risque du jour et onglet « Prédiction » (2026-12-16)
+
+Le modèle était entraîné et évalué, mais rien ne l'appliquait au jour présent. Nouvel asset Dagster `prediction/risque_jour` (module `risque_jour.py`), après `modele_risque`, non bloquant :
+
+- **Météo du jour** : la réanalyse s'arrête la veille ; les jours manquants jusqu'à aujourd'hui viennent des prévisions d'Open-Meteo (`api.open-meteo.com/v1/forecast`, mêmes variables, une requête par département, environ 96 appels par jour). Elles restent en table temporaire : jamais dans `raw.meteo_jour`, le modèle n'apprend que sur la réanalyse.
+- **Features** recalculées comme dans dbt et `SQL_FEATURES` ; vérifié sur la base du 16 décembre : pour trois jours passés, 96 départements, écart maximal 0,1 mm (arrondi des cumuls d'évapotranspiration).
+- **Niveau** : rang centile du score du jour parmi les scores du même modèle sur tout l'historique (910 000 départements-jours, environ 10 s). Très élevé = 5 % les plus risqués (seuil d'alerte du bilan), Élevé = 5 % suivants, Modéré = 15 % suivants, Faible sinon. En hiver, presque tout est donc « Faible » : le niveau est absolu, pas relatif à la saison.
+- **Historique gardé** dans `prediction.risque_jour` (clé jour × département), publié avec les tables métier mais hors non-régression, et facultatif pour le site (une ancienne publication sans cette table donne une page « pas encore de score »).
+
+Page `prediction.html` : carte en 4 niveaux, tuiles par niveau, tableau des départements avec la probabilité (« 1 sur N ») et la météo qui la porte, limites, renvoi vers la vigilance officielle de Météo-France.

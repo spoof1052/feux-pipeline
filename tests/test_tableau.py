@@ -1095,3 +1095,49 @@ def test_tuiles_codent_les_ecobuages(publication: Path, tmp_path: Path):
     mailles = tmp_path / "explorer" / "mailles"
     assert json.loads((mailles / "43_6.json").read_text())["a"] == [2]
     assert json.loads((mailles / "43_5.json").read_text())["a"] == [1]
+
+
+def test_prediction_sans_table_de_risque(publication: Path):
+    pub = ouvrir(publication)
+    ctx = pages.prevision(pub)
+    pub.fermer()
+    assert ctx["jour"] is None
+
+
+def test_prediction_dernier_jour_par_risque_decroissant(publication: Path, tmp_path: Path):
+    con = duckdb.connect()
+    con.execute(
+        f"""
+        copy (select *, 30.0 as temperature_max_c, 40.0 as vent_max_kmh,
+            20.0 as humidite_min_pct, 5.0 as pluie_30j_mm, 12 as jours_sans_pluie,
+            timestamp '2026-11-01 08:00' as modele_entraine_le,
+            timestamp '2026-12-16 05:30' as calcule_le
+        from (values
+            (date '2026-12-15', '13', 0.5, 0.99, 'Très élevé', true),
+            (date '2026-12-16', '13', 0.0021, 0.97, 'Très élevé', true),
+            (date '2026-12-16', '29', 0.00001, 0.2, 'Faible', true),
+            (date '2026-12-16', '83', 0.0005, 0.8, 'Modéré', true)
+        ) as t(jour, code_departement, probabilite, rang_centile, niveau, meteo_prevue))
+        to '{(publication / "risque_jour.parquet").as_posix()}' (format parquet)
+        """
+    )
+    con.close()
+    pub = ouvrir(publication)
+    ctx = pages.prevision(pub)
+    pub.fermer()
+    assert str(ctx["jour"]) == "2026-12-16"
+    assert [ligne["code_departement"] for ligne in ctx["lignes"]] == ["13", "83", "29"]
+    assert ctx["lignes"][0]["chance"] == "1 sur 480"
+    assert ctx["comptes"] == {"Faible": 1, "Modéré": 1, "Élevé": 0, "Très élevé": 1}
+    assert ctx["meteo_prevue"] and "Plotly.newPlot" in ctx["carte"]
+    sortie = tmp_path / "site"
+    build.generer(publication, sortie)
+    assert (sortie / "donnees" / "risque_jour.parquet").exists()
+    assert "Bouches-du-Rhône (13)" in (sortie / "prediction.html").read_text(encoding="utf-8")
+
+
+def test_une_chance_sur():
+    assert pages._une_chance_sur(0.5) == "1 sur 2"
+    assert pages._une_chance_sur(0.9) == "presque certain"
+    assert pages._une_chance_sur(0.000123) == "1 sur 8\N{NARROW NO-BREAK SPACE}100"
+    assert pages._une_chance_sur(0) == "moins de 1 sur 1 000 000"
