@@ -43,8 +43,11 @@ RAMPE = [
 ]
 # Épisodes de feu : 4 teintes au plus (au-delà, deux épisodes deviennent indiscernables pour
 # un daltonien). Ordre fixe : le plus grand épisode prend toujours la première.
-COULEURS_EPISODES = ("#ea580c", "#0e7c8a", "#c2367a", "#6d55d6")
-AUTRES_EPISODES = "#78716c"  # gris moyen, sans teinte
+COULEURS_EPISODES = ("#1d4ed8", "#be185d", "#0f766e", "#713f12")
+# Les autres feux : orange clair, la couleur du feu, en retrait des épisodes nommés (qui
+# n'utilisent pas d'orange pour rester distincts).
+AUTRES_EPISODES = "#fb923c"
+ANCIENS = "#78716c"  # recherche par commune : feux de plus de douze mois, gris moyen
 ECARTEE = "#c8c3be"  # détections écartées : gris pâle, en retrait
 POLICE = "'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui

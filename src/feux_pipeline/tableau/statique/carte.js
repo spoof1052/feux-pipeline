@@ -18,6 +18,7 @@
   var choixSaison = document.getElementById("carte-saison");
   var choixDep = document.getElementById("carte-departement");
   var choixFeux = document.getElementById("carte-feux");
+  var choixAgricoles = document.getElementById("carte-agricoles");
   var resume = document.getElementById("carte-resume");
   var aideAnnee = document.getElementById("carte-aide-annee");
   var origine = null, resumeOrigine = resume.textContent, tableOrigine = null, etiquettesOrigine = etiquettes;
@@ -124,7 +125,7 @@
   // --- Grille des mailles-jours en feu --------------------------------------------------------
   // Vue de loin : carrés de G.pas degrés colorés selon le nombre de mailles-jours en feu.
   // À partir du zoom G.zoom_fin : chaque maille de 0,01°, colorée selon son épisode (les
-  // épisodes nommés gardent leur couleur, les autres en gris).
+  // épisodes nommés gardent leur couleur, les autres en orange clair).
   var G = F.grille;
   function carre(lat0, lon0, cote, marge) {
     var a = lon0 + marge, b = lat0 + marge, c = lon0 + cote - marge, d = lat0 + cote - marge;
@@ -147,9 +148,10 @@
     if (!acc.top || t.e[k] > acc.top.e) acc.top = { e: t.e[k], ep: t.ep[k], j: t.j[k] };
   }
 
-  // annee = null : les F.jours_carte derniers jours. feux : grands, vegetation ou tous.
+  // annee = null : les F.jours_carte derniers jours. feux : grands ou tous. agricoles : false
+  // pour écarter les brûlages agricoles (choix par défaut).
   // nommes : épisodes nommés sur la carte ({rang, nom, couleur}).
-  function figureGrille(tuiles, annee, saison, feux, nommes) {
+  function figureGrille(tuiles, annee, saison, feux, agricoles, nommes) {
     var gros = {}, fins = {}, nbMj = 0, n = 0, dernier = 0;
     var noms = {};
     nommes.forEach(function (e) { noms[e.rang] = e; });
@@ -157,7 +159,7 @@
     tuiles.forEach(function (t) {
       for (var k = 0; k < t.j.length; k++) {
         if (feux === "grands" && t.e[k] < F.seuil) continue;
-        if (feux === "vegetation" && t.a[k]) continue;
+        if (!agricoles && t.a[k]) continue;
         var d = new Date(JOUR_ZERO + t.j[k] * 86400000);
         if (annee === null ? t.j[k] <= dernier - F.jours_carte : d.getUTCFullYear() !== annee) continue;
         var m = d.getUTCMonth() + 1, ete = m >= 6 && m <= 10;
@@ -216,7 +218,7 @@
       traces.push({ type: "scattermap", lat: [null], lon: [null], mode: "markers", marker: { size: 12, color: e.couleur },
         name: e.nom, legendgroup: "episodes", legendgrouptitle: { text: "Épisodes (zoom)" }, hoverinfo: "skip" });
     });
-    return { traces: traces, couches: couches, nbMailles: nbMj, nbDetections: n };
+    return { traces: traces, couches: couches, nbMailles: nbMj, nbDetections: n, dessines: parEpisode };
   }
 
   // Passage d'une vue à l'autre : seuls les marqueurs de survol de la vue affichée restent actifs.
@@ -261,8 +263,10 @@
   function appliquerPeriode() {
     var annee = choixPeriode.value ? Number(choixPeriode.value) : null;
     var saison = annee ? choixSaison.value : "tout";
-    var feux = choixFeux.value;
+    var feux = choixFeux.value, agricoles = choixAgricoles.checked;
     choixSaison.disabled = !annee;
+    // La figure « Toutes les détections » est écrite dans la page : le filtre ne s'y applique pas.
+    choixAgricoles.disabled = feux === "detections";
     // « Toutes les détections » est la figure écrite dans la page : 30 derniers jours seulement.
     choixFeux.querySelector('option[value="detections"]').disabled = !!annee;
     if (annee && feux === "detections") { choixFeux.value = feux = "grands"; }
@@ -283,12 +287,12 @@
       var nommes = annee
         ? eps.map(function (e, i) { return { rang: e.rang, nom: nomCourt(e), couleur: F.couleurs[i] }; })
         : etiquettesOrigine;
-      var f = figureGrille(res[0], annee, saison, feux, nommes);
+      var f = figureGrille(res[0], annee, saison, feux, agricoles, nommes);
       var repli = "";
       // Pas un seul grand feu sur la période (un mois d'hiver, par exemple) : plutôt qu'une
       // carte vide, on montre tous les feux probables et on le dit.
       if (feux === "grands" && f.nbMailles === 0) {
-        f = figureGrille(res[0], annee, saison, "tous", nommes);
+        f = figureGrille(res[0], annee, saison, "tous", agricoles, nommes);
         choixFeux.value = feux = "tous";
         repli = "Aucun grand feu sur cette période : la carte montre tous les feux probables. ";
       }
@@ -299,15 +303,17 @@
       Plotly.react(graphique, f.traces, layout);
       basculerSurvol();
       resume.textContent = repli + nombre(f.nbMailles) + " mailles-jours en feu" +
-        (feux === "grands" ? " dans de grands feux" : feux === "vegetation" ? " hors brûlages agricoles" : "") +
+        (feux === "grands" ? " dans de grands feux" : "") + (agricoles ? "" : " hors brûlages agricoles") +
         (annee ? " en " + annee : " ces " + F.jours_carte + " derniers jours") +
         (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + ", " + nombre(f.nbDetections) + " détections de feux probables.";
       aideAnnee.classList.remove("cache");
       if (annee) {
-        poserEtiquettes(eps.map(function (e, i) { return { nom: nomCourt(e), couleur: F.couleurs[i], lat: e.lat, lon: e.lon }; }));
+        // Un épisode nommé absent de la carte (brûlage agricole écarté) perd son nom.
+        poserEtiquettes(eps.map(function (e, i) { return { rang: e.rang, nom: nomCourt(e), couleur: F.couleurs[i], lat: e.lat, lon: e.lon }; })
+          .filter(function (e) { return f.dessines[e.rang]; }));
         majTableEpisodes(eps);
       } else {
-        poserEtiquettes(etiquettesOrigine);
+        poserEtiquettes(etiquettesOrigine.filter(function (e) { return f.dessines[e.rang]; }));
         majTableEpisodes(null);
       }
     }).catch(function (e) {
@@ -331,6 +337,7 @@
   function adresse() {
     var p = [];
     if (choixFeux.value !== "grands") p.push("feux=" + choixFeux.value);
+    if (choixAgricoles.checked) p.push("agricoles=1");
     if (choixPeriode.value) p.push("annee=" + choixPeriode.value);
     if (choixPeriode.value && choixSaison.value !== "tout") p.push("saison=" + choixSaison.value);
     if (choixDep.value) p.push("dep=" + choixDep.value);
@@ -341,6 +348,7 @@
   choixPeriode.addEventListener("change", function () { appliquerPeriode(); adresse(); });
   choixSaison.addEventListener("change", function () { appliquerPeriode(); adresse(); });
   choixFeux.addEventListener("change", function () { appliquerPeriode(); adresse(); });
+  choixAgricoles.addEventListener("change", function () { appliquerPeriode(); adresse(); });
   choixDep.addEventListener("change", function () { zoomer(); adresse(); });
   graphique.on("plotly_afterplot", placer);
   graphique.on("plotly_relayout", basculerSurvol);
@@ -360,7 +368,9 @@
     var params = {};
     location.hash.replace(/^#/, "").split("&").forEach(function (p) { var kv = p.split("="); params[kv[0]] = kv[1]; });
     if (params.dep && F.emprises[params.dep]) { choixDep.value = params.dep; zoomer(); }
+    if (params.feux === "vegetation") params.feux = "tous"; // ancien lien : hors brûlages agricoles
     if (params.feux && choixFeux.querySelector('option[value="' + params.feux + '"]')) choixFeux.value = params.feux;
+    choixAgricoles.checked = params.agricoles === "1";
     if (params.annee && choixPeriode.querySelector('option[value="' + params.annee + '"]')) {
       choixPeriode.value = params.annee;
       if (params.saison && choixSaison.querySelector('option[value="' + params.saison + '"]')) choixSaison.value = params.saison;

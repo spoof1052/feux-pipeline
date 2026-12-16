@@ -8,7 +8,8 @@
   carré est foncé, plus il a brûlé. Cliquez sur un carré ou sur un épisode du tableau pour zoomer :
   chaque maille de 1 km apparaît alors, colorée selon son épisode. Par défaut, la carte montre les
   <strong>grands feux</strong> des {{ jours_carte }} derniers jours (épisodes d'au moins
-  {{ filtres_carte.seuil }} mailles-jours). Choisissez une année pour revoir un été passé.
+  {{ filtres_carte.seuil }} mailles-jours), sans les brûlages agricoles (cochez la case pour
+  les ajouter). Choisissez une année pour revoir un été passé.
 </p>
 <p class="aide">
   L'option « Toutes les détections » montre chaque détection des {{ jours_carte }} derniers jours à la
@@ -23,11 +24,11 @@
   <label>Afficher
     <select id="carte-feux">
       <option value="grands">Grands feux ({{ filtres_carte.seuil }} mailles-jours et plus)</option>
-      <option value="vegetation">Feux probables hors brûlages agricoles</option>
       <option value="tous">Tous les feux probables</option>
       <option value="detections">Toutes les détections, même écartées</option>
     </select>
   </label>
+  <label class="case"><input type="checkbox" id="carte-agricoles"> Brûlages agricoles</label>
   <label>Période
     <select id="carte-periode">
       <option value="">{{ jours_carte }} derniers jours</option>
@@ -49,7 +50,7 @@
   </label>
 </form>
 <p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
-<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés et gardent leur couleur une fois zoomé ; les autres mailles sont en gris. Survolez un carré pour voir son plus grand feu.</p>
+<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés et gardent leur couleur une fois zoomé ; les autres mailles sont en orange clair. Survolez un carré pour voir son plus grand feu.</p>
 <figure class="graphique carte-plan">{{ carte | safe }}</figure>
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>

@@ -959,7 +959,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
             "taille_tuile": exploration.TAILLE_TUILE,
             "mois_ete": list(exploration.MOIS_ETE),
             "seuil": exploration.SEUIL_GRAND_FEU,
-            "couleurs": {"recent": graphiques.ORANGE, "ancien": graphiques.AUTRES_EPISODES},
+            "couleurs": {"recent": graphiques.ORANGE, "ancien": graphiques.ANCIENS},
         },
         "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
         "barres": graphiques.html(
