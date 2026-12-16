@@ -148,6 +148,7 @@ class JeuDonnees:
     annees: np.ndarray
     mois: np.ndarray
     departements: np.ndarray
+    jours: np.ndarray
 
 
 # --- Occupation du sol par département ------------------------------------------------------
@@ -220,10 +221,10 @@ def charger_features(con: duckdb.DuckDBPyConnection) -> JeuDonnees:
     lignes = con.execute(sql).fetchall()
     if not lignes:
         raise PredictionError("Aucune ligne de features (météo pas encore chargée ?)")
-    dep, _, annee, mois, *_ = zip(*lignes, strict=True)
+    dep, jour, annee, mois, *_ = zip(*lignes, strict=True)
     x = np.array([ligne[4:-1] for ligne in lignes], dtype=float)  # None -> nan
     y = np.array([ligne[-1] for ligne in lignes], dtype=int)
-    return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep))
+    return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep), np.array(jour))
 
 
 # --- Modèles et évaluation --------------------------------------------------------------------
@@ -435,6 +436,85 @@ def run(settings: Settings, *, force: bool = False, now: datetime | None = None)
         con.close()
 
 
+# --- Bilan de saison ------------------------------------------------------------------------
+
+
+def _ecarts(
+    cles: np.ndarray, y: np.ndarray, p: np.ndarray, r: np.ndarray, alerte: np.ndarray
+) -> list[dict[str, Any]]:
+    lignes = []
+    for cle in np.unique(cles):
+        sel = cles == cle
+        departs = int(y[sel].sum())
+        lignes.append(
+            {
+                "cle": cle.item(),
+                "departs": departs,
+                "attendus_modele": round(float(p[sel].sum()), 2),
+                "attendus_reference": round(float(r[sel].sum()), 2),
+                "jours_en_alerte": int(alerte[sel].sum()),
+                "departs_en_alerte": int(y[sel & alerte].sum()),
+            }
+        )
+    return lignes
+
+
+def bilan_saison(jeu: JeuDonnees, annee: int) -> dict[str, Any]:
+    """Risque prévu contre départs observés pour `annee`, avec le modèle de la saison."""
+    coupure = (annee - 1) * 100 + MOIS_REENTRAINEMENT
+    entr = jeu.annees * 100 + jeu.mois < coupure
+    test = jeu.annees == annee
+    if not test.any():
+        raise PredictionError(f"Aucune donnée pour {annee}")
+    if jeu.y[entr].sum() < MIN_DEPARTS:
+        raise PredictionError(f"Trop peu de départs avant le 1er novembre {annee - 1}")
+    modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
+    y, dep, mois = jeu.y[test], jeu.departements[test], jeu.mois[test]
+    p = modele.predict_proba(jeu.x[test])[:, 1]
+    r = reference_climatologique(jeu.departements[entr], jeu.mois[entr], jeu.y[entr], dep, mois)
+    # Seuil d'alerte : les PART_ALERTE départements-jours les mieux notés de l'année.
+    k = max(1, round(PART_ALERTE * len(p)))
+    alerte = np.zeros(len(p), dtype=bool)
+    alerte[np.argsort(-p, kind="stable")[:k]] = True
+    # Rang centile du score de chaque départ manqué : 1.0 = jour le plus risqué de l'année.
+    rang = np.empty(len(p))
+    rang[np.argsort(p, kind="stable")] = np.arange(1, len(p) + 1) / len(p)
+    manques = [
+        {
+            "departement": str(d),
+            "jour": str(j),
+            "probabilite": round(float(pi), 5),
+            "rang_centile": round(float(ri), 3),
+        }
+        for d, j, pi, ri in zip(
+            dep[(y == 1) & ~alerte],
+            jeu.jours[test][(y == 1) & ~alerte],
+            p[(y == 1) & ~alerte],
+            rang[(y == 1) & ~alerte],
+            strict=True,
+        )
+    ]
+    par_departement = _ecarts(dep, y, p, r, alerte)
+    for ligne in par_departement:
+        ligne["departement"] = ligne.pop("cle")
+    par_departement.sort(key=lambda d: -abs(d["departs"] - d["attendus_modele"]))
+    par_mois = _ecarts(mois, y, p, r, alerte)
+    for ligne in par_mois:
+        ligne["mois"] = ligne.pop("cle")
+    return {
+        "annee": annee,
+        "entraine_jusqu_au": f"{annee - 1}-10-31",
+        "departs": int(y.sum()),
+        "attendus_modele": round(float(p.sum()), 2),
+        "attendus_reference": round(float(r.sum()), 2),
+        "modele": scores(y, p) if 0 < y.sum() < len(y) else None,
+        "reference_mois_departement": scores(y, r) if 0 < y.sum() < len(y) else None,
+        "par_mois": par_mois,
+        "par_departement": par_departement,
+        "departs_manques": sorted(manques, key=lambda m: m["rang_centile"]),
+    }
+
+
 def charger_modele(con: duckdb.DuckDBPyConnection) -> HistGradientBoostingClassifier:
     """Dernier modèle enregistré (écrit par ce module uniquement)."""
     ligne = con.execute(
@@ -453,6 +533,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Entraîne et évalue le modèle de risque de grands feux par département"
     )
     parser.add_argument("--force", action="store_true", help="réentraîner même sans nouveauté")
+    parser.add_argument(
+        "--bilan",
+        type=int,
+        metavar="ANNEE",
+        help="bilan de saison : risque prévu contre départs observés (n'entraîne rien)",
+    )
     args = parser.parse_args(argv)
     try:
         settings = load_settings(require_key=False)
@@ -463,9 +549,16 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
     )
     try:
-        resultat = run(settings, force=args.force)
+        if args.bilan is not None:
+            con = storage.connect(settings.duckdb_path)
+            try:
+                resultat = bilan_saison(charger_features(con), args.bilan)
+            finally:
+                con.close()
+        else:
+            resultat = run(settings, force=args.force)
     except (PredictionError, OSError) as exc:
-        log.error("Échec de l'entraînement : %s", exc)
+        log.error("Échec : %s", exc)
         return 1
     print(json.dumps(resultat, ensure_ascii=False, indent=2, default=str))
     return 0
