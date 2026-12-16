@@ -173,6 +173,9 @@ summary:hover { background: var(--accent); }
 }
 .filtres select:hover, .filtres input:hover { border-color: #a8a29e; }
 .filtres select:focus, .filtres input:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.15); }
+.filtres .case { justify-content: flex-start; gap: 0.45rem; color: var(--foreground); cursor: pointer; }
+.filtres .case input { flex: none; width: 1rem; height: 1rem; margin: 0; padding: 0; accent-color: var(--primary); cursor: pointer; }
+.filtres .case:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
 .filtre-resume { color: var(--foreground); font-size: 0.88rem; flex: 1 1 18rem; }
 .recherche-commune { position: relative; flex: 1 1 16rem; }
 .recherche-commune input { width: 100%; }

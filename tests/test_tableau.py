@@ -686,6 +686,8 @@ def test_donnees_des_filtres_grands_feux_et_tous(publication: Path):
     f = exploration.donnees_filtres(pub)
     pub.fermer()
     assert f["seuil"] == exploration.SEUIL_GRAND_FEU
+    # le JavaScript des filtres recolore la carte avec les classes du thème, pas les siennes
+    assert f["couleurs"] == list(graphiques.COULEURS_CLASSES)
     lignes = dict(zip(f["dep"], zip(f["m"], f["g"], f["ete"], strict=True), strict=True))
     # l'épisode des Bouches-du-Rhône compte 6 mailles-jours : un grand feu ; celui du Var, 1
     assert lignes == {"13": (1, 1, 0), "83": (1, 0, 0)}
