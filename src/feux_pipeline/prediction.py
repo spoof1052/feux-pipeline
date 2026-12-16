@@ -4,7 +4,11 @@ Cible : un grand feu (`metier.agg_episodes.est_grand_feu`, seuil propre au satel
 ce jour-là dans le département (`metier.fct_meteo_departement_jour.est_depart_grand_feu`).
 
 Features, toutes connues le jour même ou avant (rien du jour J côté feux) :
-- météo du jour et cumuls (pluie 7 et 30 jours, bilan hydrique, jours sans pluie...) ;
+- météo du jour et cumuls (pluie 7, 30 et 90 jours, bilan hydrique 30 et 90 jours, jours
+  sans pluie...) ;
+- écarts à la normale du mois (température, bilan hydrique 90 jours), la normale étant la
+  moyenne du département pour ce mois sur les années strictement antérieures ;
+- indice forêt-météo (IFM) et ses codes de sécheresse DC et DMC (module `ifm`) ;
 - saison : jour de l'année ;
 - occupation du sol du département (part de forêt et lande, part agricole), calculée en
   rastérisant les contours des départements sur la grille des mailles CLC ;
@@ -21,7 +25,7 @@ Réentraînement : le modèle final est enregistré dans `meta.modele_risque` av
 Il est réentraîné une fois par an, au premier passage à partir du 1er novembre (saison des
 feux terminée), sur toutes les données antérieures : années complètes plus janvier-octobre
 de l'année en cours. Il l'est aussi quand le nombre de départements dont la météo est
-complète change (rattrapage météo), ou avec --force.
+complète change (rattrapage météo), quand la liste des features change, ou avec --force.
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ from rasterio.transform import from_origin
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from feux_pipeline import storage
+from feux_pipeline import ifm, storage
 from feux_pipeline.bdiff import est_metropole
 from feux_pipeline.config import ConfigError, Settings, load_settings
 from feux_pipeline.meteo import DEBUT
@@ -58,7 +62,7 @@ LISSAGE_JOURS = 300
 # Moins de départs que ça dans l'entraînement : évaluation trop bruitée, on n'entraîne pas.
 MIN_DEPARTS = 50
 
-FEATURES = (
+FEATURES_SQL = (
     "temperature_max_c",
     "precipitation_mm",
     "vent_max_kmh",
@@ -70,12 +74,21 @@ FEATURES = (
     "evapotranspiration_30j_mm",
     "bilan_hydrique_30j_mm",
     "jours_sans_pluie",
+    # Sécheresse longue : cumuls sur 90 jours et écarts à la normale du mois.
+    "pluie_90j_mm",
+    "bilan_hydrique_90j_mm",
+    "ecart_temperature_normale",
+    "ecart_bilan_90j_normal",
     "jour_annee",
     "part_vegetation_naturelle",
     "part_agricole",
     "taux_departs_annees_precedentes",
     "mailles_jours_7j_precedents",
 )
+# Indice forêt-météo et ses codes de sécheresse profonde (DC) et de l'humus (DMC), calculés
+# en Python (`ifm`) puis ajoutés à la fin des colonnes.
+FEATURES_IFM = ("ifm", "ifm_dc", "ifm_dmc")
+FEATURES = FEATURES_SQL + FEATURES_IFM
 
 DDL = """
 create schema if not exists meta;
@@ -103,8 +116,34 @@ with base as (
         sum(m.nb_mailles_jours) over (
             partition by m.code_departement order by m.jour
             range between interval 7 day preceding and interval 1 day preceding
-        ) as mailles_jours_7j_precedents
+        ) as mailles_jours_7j_precedents,
+        sum(m.precipitation_mm) over w90 as pluie_90j_mm,
+        sum(m.precipitation_mm - m.evapotranspiration_mm) over w90 as bilan_hydrique_90j_mm
     from metier.fct_meteo_departement_jour as m
+    window w90 as (
+        partition by m.code_departement order by m.jour
+        range between interval 89 day preceding and current row
+    )
+),
+-- Normales mensuelles du département, sur les années strictement antérieures.
+mois_annee as (
+    select
+        code_departement, annee, mois,
+        avg(temperature_max_c) as temperature,
+        avg(bilan_hydrique_90j_mm) as bilan_90j
+    from base
+    group by all
+),
+normales as (
+    select
+        code_departement, annee, mois,
+        avg(temperature) over w as temperature_normale,
+        avg(bilan_90j) over w as bilan_90j_normal
+    from mois_annee
+    window w as (
+        partition by code_departement, mois order by annee
+        rows between unbounded preceding and 1 preceding
+    )
 ),
 annees as (
     select code_departement, annee, sum(nb_departs_grands_feux) as departs, count(*) as jours
@@ -129,7 +168,14 @@ select
     b.mois,
     {colonnes},
     b.est_depart_grand_feu::int as cible
-from base as b
+from (
+    select
+        b.*,
+        b.temperature_max_c - n.temperature_normale as ecart_temperature_normale,
+        b.bilan_hydrique_90j_mm - n.bilan_90j_normal as ecart_bilan_90j_normal
+    from base as b
+    left join normales as n using (code_departement, annee, mois)
+) as b
 left join historique as h using (code_departement, annee)
 left join occupation as o using (code_departement)
 where b.annee >= {premiere_annee}
@@ -202,6 +248,40 @@ def occupation_departements(con: duckdb.DuckDBPyConnection) -> list[tuple[str, f
     return [(code, v / n, a / n) for code, (v, a, n) in sorted(sommes.items())]
 
 
+# --- Indice forêt-météo -------------------------------------------------------------------
+
+
+def ifm_departements(
+    con: duckdb.DuckDBPyConnection,
+) -> dict[tuple[str, object], tuple[float, float, float]]:
+    """(département, jour) -> (IFM, DC, DMC), calculés depuis le premier jour de météo.
+
+    Un jour absent de la météo ou incomplet laisse les codes inchangés.
+    """
+    lignes = con.execute(
+        """
+        select code_departement, jour, month(jour),
+            temperature_max_c::double, humidite_min_pct::double,
+            vent_max_kmh::double, precipitation_mm::double
+        from metier.fct_meteo_departement_jour
+        order by code_departement, jour
+        """
+    ).fetchall()
+    resultat = {}
+    debut = 0
+    while debut < len(lignes):
+        code = lignes[debut][0]
+        fin = debut
+        while fin < len(lignes) and lignes[fin][0] == code:
+            fin += 1
+        bloc = lignes[debut:fin]
+        for ligne, valeurs in zip(bloc, ifm.serie(lg[2:] for lg in bloc), strict=True):
+            if valeurs is not None:
+                resultat[(code, ligne[1])] = valeurs[:3]
+        debut = fin
+    return resultat
+
+
 # --- Jeu de données ---------------------------------------------------------------------------
 
 
@@ -214,14 +294,19 @@ def charger_features(con: duckdb.DuckDBPyConnection) -> JeuDonnees:
         "(code_departement varchar, part_vegetation_naturelle double, part_agricole double)"
     )
     con.executemany("insert into occupation values (?, ?, ?)", occupation)
-    colonnes = ",\n    ".join(FEATURES)
+    colonnes = ",\n    ".join(FEATURES_SQL)
     # Première année entière de FIRMS : 2001 (MODIS commence le 1er novembre 2000).
     sql = SQL_FEATURES.format(colonnes=colonnes, premiere_annee=DEBUT.year + 1)
     lignes = con.execute(sql).fetchall()
     if not lignes:
         raise PredictionError("Aucune ligne de features (météo pas encore chargée ?)")
     dep, _, annee, mois, *_ = zip(*lignes, strict=True)
-    x = np.array([ligne[4:-1] for ligne in lignes], dtype=float)  # None -> nan
+    indices = ifm_departements(con)
+    manquant = (None,) * len(FEATURES_IFM)
+    x = np.array(  # None -> nan
+        [(*ligne[4:-1], *indices.get((ligne[0], ligne[1]), manquant)) for ligne in lignes],
+        dtype=float,
+    )
     y = np.array([ligne[-1] for ligne in lignes], dtype=int)
     return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep))
 
@@ -366,12 +451,16 @@ def derniere_date_fixe(now: datetime) -> datetime:
     return datetime(annee, MOIS_REENTRAINEMENT, 1)
 
 
-def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime] | None:
+def dernier_entrainement(
+    con: duckdb.DuckDBPyConnection,
+) -> tuple[int, datetime, list[str]] | None:
     ligne = con.execute(
-        "select nb_departements_complets, entraine_le from meta.modele_risque "
-        "order by entraine_le desc limit 1"
+        "select nb_departements_complets, entraine_le, scores->'$.features' "
+        "from meta.modele_risque order by entraine_le desc limit 1"
     ).fetchone()
-    return None if ligne is None else (int(ligne[0]), ligne[1])
+    if ligne is None:
+        return None
+    return int(ligne[0]), ligne[1], json.loads(ligne[2]) if ligne[2] else []
 
 
 def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -> dict[str, Any]:
@@ -416,6 +505,7 @@ def run(settings: Settings, *, force: bool = False, now: datetime | None = None)
             and precedent is not None
             and precedent[0] == nb
             and precedent[1] >= derniere_date_fixe(now)
+            and precedent[2] == list(FEATURES)
         ):
             log.info(
                 "Modèle du %s, %d départements complets : rien à faire", precedent[1].date(), nb

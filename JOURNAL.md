@@ -752,3 +752,24 @@ Le modèle ne se réentraînait que si le nombre de départements à météo com
 - Réentraînement au premier passage à partir du 1er novembre (saison juin-octobre terminée), en plus du changement de couverture météo et de `--force`.
 - Le modèle final apprend sur tous les mois avant la coupure : années complètes, plus janvier-octobre de l'année en cours après le 1er novembre. La saison qui vient de finir compte donc dès novembre.
 - L'évaluation (validation temporelle) est inchangée.
+
+## Modèle de risque : indicateurs de sécheresse longue (2026-12-16)
+
+Ajoutés au modèle :
+- pluie et bilan hydrique (pluie moins évapotranspiration) sur 90 jours ;
+- écarts à la normale du mois du département (température maximale, bilan 90 jours), la normale étant calculée sur les années strictement antérieures (rien du futur) ;
+- indice forêt-météo (IFM) et ses codes DC (sécheresse profonde) et DMC (humus), module `ifm` (équations de Van Wagner, vérifiées sur l'exemple de référence à 0,1 près). Faute de valeurs de midi, il prend la température maximale, l'humidité minimale et le vent maximal du jour : un peu surestimé.
+
+**Comparaison sur le même jeu de test** (2016-2026, 188 départs, base du 16 décembre), moyenne de 3 graines aléatoires (l'arrêt anticipé tire un jeu de validation au hasard) :
+
+| | Précision moyenne | AUC | Rappel top 5 % | Précision moyenne juin-octobre |
+|---|---|---|---|---|
+| Avant | 0,0785 | 0,953 | 80,0 % | 0,0190 |
+| + cumuls 90 j et écarts | 0,0798 (1 graine) | 0,954 | 76,6 % | 0,0170 |
+| + IFM | 0,0777 (1 graine) | 0,954 | 78,7 % | 0,0159 |
+| + tout | 0,0759 | 0,954 | 78,7 % | 0,0191 |
+| Référence mois x département | 0,0274 | 0,831 | 60,1 % | 0,0038 |
+
+**Aucun gain mesurable.** Les écarts entre variantes (±0,003 de précision moyenne) sont du même ordre que ceux entre graines d'une même variante (0,077 à 0,081). Les cumuls à 7 et 30 jours, le bilan hydrique 30 jours, les jours sans pluie et le déficit de vapeur captent déjà la sécheresse ; avec moins de 200 départs testés, un effet plus fin ne se voit pas. Le modèle bat toujours la référence d'un facteur 2,8 en précision moyenne.
+
+Le modèle se réentraîne aussi quand la liste des features change.
