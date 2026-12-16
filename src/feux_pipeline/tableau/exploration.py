@@ -29,6 +29,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from feux_pipeline.tableau import graphiques
 from feux_pipeline.tableau.donnees import Publication
 
 # Saison estivale (juin à octobre), comme dans agg_saison_region_annee.
@@ -115,6 +116,7 @@ def donnees_filtres(pub: Publication) -> dict[str, Any]:
         "ete": [int(r["ete"]) for r in lignes],
         "dep": [r["code_departement"] for r in lignes],
         "seuil": SEUIL_GRAND_FEU,
+        "couleurs": list(graphiques.COULEURS_CLASSES),  # mêmes classes que la carte
         "m": [r["mailles"] for r in lignes],
         "g": [r["grandes"] for r in lignes],
         "d": [r["detections"] for r in lignes],

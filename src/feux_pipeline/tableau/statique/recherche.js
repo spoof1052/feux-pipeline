@@ -216,11 +216,11 @@
     var c = cercle(lat, lon, rayon);
     var traces = [
       { type: "scattermap", mode: "lines", name: "Rayon de " + rayon + " km", lat: c.lat, lon: c.lon,
-        line: { color: "#9aa3b5", width: 1.5 }, hoverinfo: "skip" },
+        line: { color: "#57534e", width: 1.5 }, hoverinfo: "skip" },
       trace("Avant", points.filter(function (p) { return p.j < recent; }), P.couleurs.ancien, 7),
       trace("12 derniers mois", points.filter(function (p) { return p.j >= recent; }), P.couleurs.recent, 10),
       { type: "scattermap", mode: "markers", name: communes.nom[i], lat: [lat], lon: [lon],
-        marker: { size: 12, color: "#ffffff", symbol: "circle" }, hovertemplate: "Centre de " + communes.nom[i].replace(/</g, "") + "<extra></extra>" }
+        marker: { size: 12, color: "#1c1917", symbol: "circle" }, hovertemplate: "Centre de " + communes.nom[i].replace(/</g, "") + "<extra></extra>" }
     ];
     // Zoom : le cercle tient dans la carte, dans sa plus petite dimension.
     var hauteur = Math.min(g.clientHeight || 460, g.clientWidth || 460) * 0.8;
