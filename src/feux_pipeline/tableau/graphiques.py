@@ -41,8 +41,9 @@ RAMPE = [
     [0.7, "#c2410c"],
     [1.0, "#7c2d12"],
 ]
-# Épisodes de feu : 4 teintes au plus (au-delà, deux épisodes deviennent indiscernables pour
-# un daltonien). Ordre fixe : le plus grand épisode prend toujours la première.
+# Ensembles de feux : 4 teintes au plus (au-delà, deux ensembles deviennent indiscernables
+# pour un daltonien). Le plus grand prend la première ; des ensembles voisins sur la carte
+# prennent des teintes différentes (exploration.regrouper).
 COULEURS_EPISODES = ("#1d4ed8", "#be185d", "#0f766e", "#713f12")
 # Les autres feux : orange clair, la couleur du feu, en retrait des épisodes nommés (qui
 # n'utilisent pas d'orange pour rester distincts).
@@ -517,13 +518,6 @@ def empreinte(lat: float, lon: float, scan_km: float, trace_km: float) -> list[l
     ]
 
 
-def couleur_episode(rang: int | None) -> str:
-    """Couleur d'un épisode selon son rang (1 = le plus grand) ; au-delà de 4, gris clair."""
-    if rang is not None and 1 <= rang <= len(COULEURS_EPISODES):
-        return COULEURS_EPISODES[rang - 1]
-    return AUTRES_EPISODES
-
-
 def _pixels(groupe: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "type": "FeatureCollection",
@@ -570,10 +564,10 @@ def carte_points(
     """Chaque détection : son pixel au sol (rectangle) et un point au centre.
 
     `points` : dictionnaires avec latitude, longitude, taille_pixel_scan_km,
-    taille_pixel_trace_km, est_feu_probable, `rang_episode` (None si écartée ou hors des
-    grands épisodes) et `infobulle` (texte HTML).
-    `episodes` : les grands épisodes (rang, libelle), le plus grand en premier ; chacun
-    a sa couleur et son entrée de légende.
+    taille_pixel_trace_km, est_feu_probable, `ensemble` (None si écartée ou hors des
+    ensembles nommés) et `infobulle` (texte HTML).
+    `episodes` : les ensembles de feux nommés (g, nom_court, couleur), le plus grand en
+    premier ; chacun a son entrée de légende.
     `contours` : contours des départements (GeoJSON), tracés en trait très fin : la forme
     de la France reste lisible même si les fonds de l'IGN ne se chargent pas.
 
@@ -586,15 +580,15 @@ def carte_points(
         ("Écartées", ECARTEE, [p for p in points if not p["est_feu_probable"]], False)
     ]
     for e in episodes:
-        groupe = [p for p in points if p["est_feu_probable"] and p["rang_episode"] == e["rang"]]
-        groupes.append((e["libelle"], couleur_episode(e["rang"]), groupe, True))
-    nommes = {e["rang"] for e in episodes}
+        groupe = [p for p in points if p["est_feu_probable"] and p["ensemble"] == e["g"]]
+        groupes.append((e["nom_court"], e["couleur"], groupe, True))
+    nommes = {e["g"] for e in episodes}
     groupes.insert(
         1,
         (
             "Autres feux probables",
             AUTRES_EPISODES,
-            [p for p in points if p["est_feu_probable"] and p["rang_episode"] not in nommes],
+            [p for p in points if p["est_feu_probable"] and p["ensemble"] not in nommes],
             True,
         ),
     )

@@ -50,28 +50,30 @@
   </label>
 </form>
 <p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
-<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les 4 plus grands épisodes de la période sont nommés et gardent leur couleur une fois zoomé ; les autres mailles sont en orange clair. Survolez un carré pour voir son plus grand feu.</p>
+<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les grands feux qui vont ensemble (à moins de 30 km et de 7 jours d'écart) forment un ensemble : un nom et une couleur, gardée une fois zoomé. Les noms des plus petits ensembles s'affichent quand la place le permet ; les autres mailles sont en orange clair. Survolez un carré pour voir son plus grand feu.</p>
 <figure class="graphique carte-plan">{{ carte | safe }}</figure>
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
 <section id="section-episodes"{% if not episodes %} class="cache"{% endif %}>
-<h3>Les plus grands épisodes de la période</h3>
+<h3>Les grands feux de la période</h3>
+<div class="table-defilante">
 <table id="table-episodes">
-  <caption class="visuellement-cache">Plus grands épisodes de feu, du plus grand au plus petit</caption>
-  <thead><tr><th>Épisode</th><th>Du</th><th>Au</th><th class="nombre">Mailles-jours</th><th class="nombre">Mailles distinctes</th><th class="nombre">Détections</th></tr></thead>
+  <caption class="visuellement-cache">Ensembles de grands feux, du plus grand au plus petit</caption>
+  <thead><tr><th>Ensemble de feux</th><th>Du</th><th>Au</th><th class="nombre">Feux</th><th class="nombre">Mailles-jours</th><th class="nombre">Détections</th></tr></thead>
   <tbody>
   {% for e in episodes %}
     <tr>
-      <td><button type="button" class="lien-episode" data-lat="{{ e.latitude }}" data-lon="{{ e.longitude }}"><span class="pastille" style="color: {{ e.couleur }}" aria-hidden="true"></span>{{ e.nom_court }}</button></td>
-      <td>{{ e.date_debut | date_fr }}</td>
-      <td>{{ e.date_fin | date_fr }}</td>
-      <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
-      <td class="nombre">{{ e.nb_mailles | nombre }}</td>
-      <td class="nombre">{{ e.nb_detections | nombre }}</td>
+      <td><button type="button" class="lien-episode" data-lat="{{ e.lat }}" data-lon="{{ e.lon }}"><span class="pastille" style="color: {{ e.couleur }}" aria-hidden="true"></span>{{ e.nom_court }}</button></td>
+      <td>{{ e.debut | date_fr }}</td>
+      <td>{{ e.fin | date_fr }}</td>
+      <td class="nombre">{{ e.nb | nombre }}</td>
+      <td class="nombre">{{ e.mj | nombre }}</td>
+      <td class="nombre">{{ e.n | nombre }}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 </section>
 <p class="aide"><small>
   Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0), le plan IGN passé en niveaux de
