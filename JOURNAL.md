@@ -745,3 +745,10 @@ Demande de Titouan : corriger l'effet satellite sur la cible du modèle. Trois o
 **Choix du fournisseur : Workers AI (Cloudflare), Gemma 4 26B.** Premier choix, Mistral : son offre API gratuite n'existe plus (erreur 402 « You need a subscription » au premier essai, la documentation d'aide était périmée). Workers AI tourne dans le compte du proxy, sans clé, et l'allocation gratuite couvre près de 90 questions par jour. Gemini gratuit interdit de servir des utilisateurs européens ; Groq gratuit (8 000 jetons par minute) ne passe même pas une question avec le résumé.
 
 **Architecture.** Un Cloudflare Worker appelle le modèle, limite le débit (4/min par IP, 30/min au total) et ajoute un résumé des données (`donnees/contexte-ia.md`, régénéré chaque jour avec le site). Le chat n'apparaît que si la variable `SITE_CHAT_URL` est définie. Détails : [docs/etape-18-chat.md](docs/etape-18-chat.md).
+
+## Modèle de risque : réentraînement annuel (2026-12-16)
+
+Le modèle ne se réentraînait que si le nombre de départements à météo complète changeait : bloqué à 96, il ne l'était plus jamais.
+- Réentraînement au premier passage à partir du 1er novembre (saison juin-octobre terminée), en plus du changement de couverture météo et de `--force`.
+- Le modèle final apprend sur tous les mois avant la coupure : années complètes, plus janvier-octobre de l'année en cours après le 1er novembre. La saison qui vient de finir compte donc dès novembre.
+- L'évaluation (validation temporelle) est inchangée.

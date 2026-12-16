@@ -133,7 +133,7 @@ uv run feux-meteo            # météo quotidienne par département (rattrapage 
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert
 uv run feux-site             # tableau de bord dans site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
-uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), --force pour réentraîner
+uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), réentraîné chaque 1er novembre, --force pour forcer
 uv run feux-calibrage        # seuils de grand feu par satellite (à reporter dans grand_feu_capteurs)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
@@ -245,7 +245,7 @@ uv run feux-meteo            # daily weather per department (backfilled in chunk
 uv run feux-publish          # dbt build + checks, then publish if everything is green
 uv run feux-site             # dashboard in site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) and dbt docs (site/dbt)
-uv run feux-prediction       # large-fire risk model (meta.modele_risque), --force to retrain
+uv run feux-prediction       # large-fire risk model (meta.modele_risque), retrained every November 1st, --force to force
 python -m http.server 8000 --directory site   # then open http://localhost:8000 (filters read JSON files)
 uv run feux-rapport          # summary of the last run
 uv run feux-historique --simulation   # history: plan and duration, downloads nothing
