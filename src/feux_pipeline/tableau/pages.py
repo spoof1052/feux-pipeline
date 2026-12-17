@@ -36,6 +36,7 @@ class Page:
     gabarit: str
     contexte: Callable[[Publication], dict[str, Any]]
     menu: str = ""  # libellé court dans le menu (par défaut : le titre)
+    dans_menu: bool = True  # False : page liée depuis le pied de page seulement
 
     @property
     def libelle_menu(self) -> str:
@@ -76,7 +77,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
     )
     geojson = carto.collection_departements(departements)
     carte = graphiques.carte_departements(
-        geojson, {d["code_departement"]: d["mailles"] for d in par_dep}, "Mailles-jours en feu"
+        geojson, {d["code_departement"]: d["mailles"] for d in par_dep}, "km² en feu"
     )
 
     if per["nb_jours"] > JOURS_MAX_SERIE_QUOTIDIENNE:
@@ -92,7 +93,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         les_jours = _jours(per["debut"], per["fin"]) if per["debut"] else []
         serie = graphiques.html(
             graphiques.serie_quotidienne(
-                les_jours, [par_jour.get(j, 0) for j in les_jours], "Mailles en feu"
+                les_jours, [par_jour.get(j, 0) for j in les_jours], "km² en feu"
             ),
             "serie-quotidienne",
         )
@@ -205,7 +206,7 @@ def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dic
     series: dict[str, list[float | None]] = {
         i: [valeurs.get((a, i), 0) if a >= debuts[i] else None for a in annees] for i in instruments
     }
-    figure = graphiques.series_annuelles(annees, series, "Mailles-jours en feu")
+    figure = graphiques.series_annuelles(annees, series, "km² en feu")
     tableau = [{"annee": a, **{i: series[i][k] for i in instruments}} for k, a in enumerate(annees)]
     return graphiques.html(figure, "serie-annuelle"), [], tableau
 
@@ -256,7 +257,7 @@ def regions(pub: Publication) -> dict[str, Any]:
             graphiques.barres_horizontales(
                 [r["nom_region"] for r in lignes],
                 [r["mailles"] for r in lignes],
-                "Mailles-jours en feu",
+                "km² en feu",
             ),
             "regions-total",
         ),
@@ -264,7 +265,7 @@ def regions(pub: Publication) -> dict[str, Any]:
             graphiques.barres_horizontales(
                 [r["nom_region"] for r in par_densite],
                 [r["densite"] for r in par_densite],
-                "Mailles-jours pour 10 000 km²",
+                "km² en feu pour 10 000 km²",
             ),
             "regions-densite",
         ),
@@ -408,13 +409,11 @@ def saison(pub: Publication) -> dict[str, Any]:
                 etiquettes,
                 regions_metro,
                 grille(vegetation),
-                "Mailles-jours en feu",
+                "km² en feu",
                 z_tous=grille(valeurs),
             )
             if filtre
-            else graphiques.carte_chaleur(
-                etiquettes, regions_metro, grille(valeurs), "Mailles-jours en feu"
-            )
+            else graphiques.carte_chaleur(etiquettes, regions_metro, grille(valeurs), "km² en feu")
         )
         chaleur = graphiques.html(figure, "chaleur-mois-regions")
         mois_couverts = [{"mois": m, "jours": jours_couverts[m]} for m in mois]
@@ -540,7 +539,7 @@ def _profil_saisonnier(
             for reg in regions_metro
         ]
 
-    libelle = "Mailles-jours en feu par an (moyenne)"
+    libelle = "km² en feu par an (moyenne)"
     figure = (
         graphiques.carte_chaleur(
             list(MOIS_COURTS),
@@ -579,7 +578,7 @@ def _infobulle(p: dict[str, Any]) -> str:
     if p.get("site_industriel_proche"):
         statut += f" ({p['site_industriel_proche']})"
     if p.get("libelle_episode"):
-        statut += f" · épisode {p['libelle_episode']}"
+        statut += f" · feu {p['libelle_episode']}"
     pixel = ""
     if p["taille_pixel_scan_km"] and p["taille_pixel_trace_km"]:
         pixel = (
@@ -886,6 +885,7 @@ def methode(pub: Publication) -> dict[str, Any]:
         "periode": periode(pub),
         "exclusions": exclusions,
         "capteurs": capteurs,
+        "seuil_grand_feu": exploration.SEUIL_GRAND_FEU,
     }
 
 
@@ -1133,9 +1133,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
             "couleurs": {"recent": graphiques.ORANGE, "ancien": graphiques.ANCIENS},
         },
         "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
-        "barres": graphiques.html(
-            graphiques.barres_annees("Mailles-jours en feu"), "recherche-annees"
-        ),
+        "barres": graphiques.html(graphiques.barres_annees("km² en feu"), "recherche-annees"),
     }
 
 
@@ -1166,6 +1164,6 @@ PAGES: tuple[Page, ...] = (
         detection,
         menu="Feux déclarés",
     ),
-    Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, menu="Santé"),
-    Page("methode.html", "Méthode et limites", "methode.html.j2", methode, menu="Méthode"),
+    Page("methode.html", "Aspects techniques", "methode.html.j2", methode),
+    Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, dans_menu=False),
 )

@@ -1,31 +1,17 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <h2>Carte des feux</h2>
 <p class="aide">
-  Les feux probables sont regroupés en <strong>épisodes</strong> : des mailles d'environ 1 km en feu,
-  voisines (à 2 mailles près) et le même jour ou le jour suivant, de proche en proche. Vue de loin,
-  la carte compte les <strong>mailles-jours en feu</strong> dans des carrés d'environ 15 km : plus le
-  carré est foncé, plus il a brûlé. Cliquez sur un carré ou sur un épisode du tableau pour zoomer :
-  chaque maille de 1 km apparaît alors, colorée selon son épisode. Par défaut, la carte montre les
-  <strong>grands feux</strong> des {{ jours_carte }} derniers jours (épisodes d'au moins
-  {{ filtres_carte.seuil }} mailles-jours), sans les brûlages agricoles ni les écobuages (feux de
-  végétation qui démarrent entre novembre et avril avec au moins 20 % de lande ou de pelouse :
-  brûlage pastoral des estives).
-  Cochez les cases pour les ajouter. Choisissez une année pour revoir un été passé.
-</p>
-<p class="aide">
-  L'option « Toutes les détections » montre chaque détection des {{ jours_carte }} derniers jours à la
-  précision du satellite. Le rectangle est le <strong>pixel au sol</strong> : le feu est quelque part à
-  l'intérieur. Il mesure environ 375 m de côté pour VIIRS et 1 km pour MODIS à la verticale du
-  satellite (les rectangles apparaissent en zoomant). Les détections écartées (confiance faible, site
-  industriel, source de chaleur persistante) sont en gris pâle. Zoomez, puis passez en photos
-  aériennes pour voir ce qui brûle.
+  Les grands feux des {{ jours_carte }} derniers jours. Plus un carré est foncé, plus il a brûlé :
+  cliquez dessus pour zoomer, ou choisissez une année pour revoir un été passé.
+  {% call info("Lecture de la carte") %}<span class="ligne">De loin, la carte regroupe les feux dans des carrés d'environ 15 km. En zoomant, chaque carré de 1 km² vu en feu apparaît, coloré selon son feu.</span><span class="ligne">Par défaut, les brûlages agricoles et les écobuages sont masqués : cochez les cases pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% endcall %}
 </p>
 {% if carte %}
 <form class="filtres" id="filtres-carte" aria-label="Choisir la période et le département">
-  <label>Afficher
+  <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : au moins {{ filtres_carte.seuil }} km² touchés en cumulant les jours.</span><span class="ligne"><strong>Toutes les détections</strong> : chaque point chaud à la précision du satellite. Le rectangle est le pixel au sol (375 m pour VIIRS, 1 km pour MODIS) : le feu est quelque part dedans. Les détections écartées (site industriel, source persistante, faible confiance) sont en gris pâle. Zoomez puis passez en photos aériennes pour voir ce qui brûle.</span>{% endcall %}
     <select id="carte-feux">
-      <option value="grands">Grands feux ({{ filtres_carte.seuil }} mailles-jours et plus)</option>
+      <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
       <option value="detections">Toutes les détections, même écartées</option>
     </select>
@@ -53,7 +39,8 @@
   </label>
 </form>
 <p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
-<p class="aide cache" id="carte-aide-annee">Une maille-jour est une maille d'environ 1 km² vue en feu un jour donné : les {{ filtres_carte.seuil }} mailles-jours d'un grand feu peuvent être 5 mailles un seul jour, ou une maille cinq jours de suite. Les grands feux qui vont ensemble (à moins de 30 km et de 7 jours d'écart) forment un ensemble : un nom et une couleur, gardée une fois zoomé. Les noms des plus petits ensembles s'affichent quand la place le permet ; les autres mailles sont en orange clair. Survolez un carré pour voir son plus grand feu.</p>
+<p class="aide cache" id="carte-aide-annee">Survolez un carré pour voir son plus grand feu.
+  {% call info("Ensembles de feux") %}Les grands feux proches (moins de 30 km et 7 jours d'écart) forment un ensemble : un nom et une couleur, gardée une fois zoomé. Les noms des plus petits s'affichent quand la place le permet ; les autres feux sont en orange clair.{% endcall %}</p>
 <figure class="graphique carte-plan">{{ carte | safe }}</figure>
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
@@ -62,7 +49,7 @@
 <div class="table-defilante">
 <table id="table-episodes">
   <caption class="visuellement-cache">Ensembles de grands feux, du plus grand au plus petit</caption>
-  <thead><tr><th>Ensemble de feux</th><th>Du</th><th>Au</th><th class="nombre">Feux</th><th class="nombre">Mailles-jours</th><th class="nombre">Détections</th></tr></thead>
+  <thead><tr><th>Ensemble de feux</th><th>Du</th><th>Au</th><th class="nombre">Feux</th><th class="nombre">km² en feu</th><th class="nombre">Détections</th></tr></thead>
   <tbody>
   {% for e in episodes %}
     <tr>
@@ -78,12 +65,8 @@
 </table>
 </div>
 </section>
-<p class="aide"><small>
-  Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0), le plan IGN passé en niveaux de
-  gris. Ils sont chargés par votre
-  navigateur depuis les serveurs de l'IGN. C'est la seule ressource externe du site.
-  La forme du pixel est approchée par un rectangle orienté nord-sud.
-</small></p>
+<p class="aide"><small>Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0).
+  {% call info("Fonds de carte") %}Le plan IGN est passé en niveaux de gris et chargé par votre navigateur depuis les serveurs de l'IGN : c'est la seule ressource externe du site. La forme du pixel satellite est approchée par un rectangle orienté nord-sud.{% endcall %}</small></p>
 {% else %}
 <p>Aucune détection publiée pour l'instant.</p>
 {% endif %}

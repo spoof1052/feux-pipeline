@@ -670,7 +670,7 @@ def test_carte_des_points(publication: Path):
     assert [e["nom_court"] for e in ctx["episodes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
     assert ctx["episodes"][0]["couleur"] == graphiques.COULEURS_EPISODES[0]
     assert ctx["nb_episodes"] == 2
-    assert "Feu probable · épisode Var, décembre 2026" in ctx["carte"]
+    assert "Feu probable · feu Var, décembre 2026" in ctx["carte"]
 
 
 def test_nom_court_episode():
@@ -1017,7 +1017,7 @@ def test_flux_rss(publication: Path):
     racine = ElementTree.fromstring(xml)
     items = racine.findall("channel/item")
     assert [i.findtext("guid") for i in items] == ["feux-pipeline:vn", "feux-pipeline:dom"]
-    assert items[0].findtext("title") == "Feu de végétation : Var (3 mailles-jours)"
+    assert items[0].findtext("title") == "Feu de végétation : Var (3 km² en feu)"
     assert items[0].findtext("link") == "https://exemple.github.io/feux/carte.html#dep=83"
     assert items[0].findtext("pubDate") == "Thu, 03 Dec 2026 12:00:00 +0000"
     assert "90 % de forêt ou de lande" in items[0].findtext("description")
