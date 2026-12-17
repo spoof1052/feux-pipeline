@@ -1138,8 +1138,8 @@ def recherche(pub: Publication) -> dict[str, Any]:
 
 
 PAGES: tuple[Page, ...] = (
-    Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble),
-    Page("carte.html", "Carte des feux", "carte.html.j2", carte),
+    Page("index.html", "Vue d'ensemble", "index.html.j2", vue_ensemble, menu="Accueil"),
+    Page("carte.html", "Carte des feux", "carte.html.j2", carte, menu="Carte"),
     Page("en-cours.html", "Feux en cours", "en_cours.html.j2", feux_en_cours, menu="En cours"),
     Page(
         "recherche.html",
@@ -1155,8 +1155,20 @@ PAGES: tuple[Page, ...] = (
         prevision,
         menu="Prédiction",
     ),
-    Page("regions.html", "Quelles régions brûlent le plus ?", "regions.html.j2", regions),
-    Page("saison.html", "La saison commence-t-elle plus tôt ?", "saison.html.j2", saison),
+    Page(
+        "regions.html",
+        "Quelles régions brûlent le plus ?",
+        "regions.html.j2",
+        regions,
+        menu="Régions",
+    ),
+    Page(
+        "saison.html",
+        "La saison commence-t-elle plus tôt ?",
+        "saison.html.j2",
+        saison,
+        menu="Saisons",
+    ),
     Page(
         "detection.html",
         "Les satellites voient-ils les feux déclarés ?",
@@ -1164,6 +1176,6 @@ PAGES: tuple[Page, ...] = (
         detection,
         menu="Feux déclarés",
     ),
-    Page("methode.html", "Aspects techniques", "methode.html.j2", methode),
+    Page("methode.html", "Aspects techniques", "methode.html.j2", methode, menu="Technique"),
     Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, dans_menu=False),
 )
