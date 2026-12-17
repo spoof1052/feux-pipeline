@@ -119,7 +119,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         "premier_departement": premier_departement(pub),
         "filtres": exploration.donnees_filtres(pub),
         "bdiff": resume_bdiff(pub),
-        "carte": graphiques.html(carte, "carte-departements"),
+        "carte": graphiques.html(carte, "carte-departements", fixe=True),
         "serie": serie,
         "jours": jours,
         "annees_serie": annees_serie,
