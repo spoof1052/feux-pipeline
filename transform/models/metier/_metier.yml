@@ -56,6 +56,10 @@ models:
               arguments:
                 min_value: -5.5
                 max_value: 10
+      - name: contour_carte
+        description: >
+          Contour allégé (GeoJSON, environ 60 m près), dessiné par la carte des feux du site
+          quand on zoome sur un département. Vide pour les communes chargées avant son ajout.
 
   - name: dim_regions
     description: Référentiel des régions, avec leur surface pour normaliser les comparaisons.
@@ -71,6 +75,8 @@ models:
         description: Vrai pour les régions de métropole et la Corse.
       - name: superficie_km2
         description: Somme des surfaces des départements (métropole uniquement).
+      - name: geometrie_geojson
+        description: Contour de la région (union de ses départements), en GeoJSON.
 
   - name: fct_detections
     description: >

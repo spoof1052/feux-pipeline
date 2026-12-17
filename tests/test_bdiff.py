@@ -118,9 +118,11 @@ def test_centres_de_toutes_les_communes_de_metropole():
             commune("97411", "Saint-Denis", "974", rectangle(55.4, -20.9, 55.5, -20.8)),
         ],
     }
-    [(code, nom, dep, lon, lat)] = bdiff.centres_communes(data)
+    [(code, nom, dep, lon, lat, contour)] = bdiff.centres_communes(data)
     assert (code, nom, dep) == ("56179", "Pont-Scorff", "56")
     assert lon == pytest.approx(-3.4) and lat == pytest.approx(47.85)
+    # Contour allégé, gardé pour la carte du site
+    assert json.loads(contour)["type"] == "Polygon"
 
 
 def test_centre_d_une_commune_en_plusieurs_morceaux():
@@ -167,6 +169,12 @@ def test_run_charge_les_feux_et_leurs_communes(settings, tmp_path):
     # Second lancement : les communes sont déjà là, pas de nouveau téléchargement.
     bdiff.run(s)
     assert route.call_count == 1
+    # Base plus ancienne, sans contours : un nouveau téléchargement les ajoute.
+    con = duckdb.connect(str(s.duckdb_path))
+    con.execute("update raw.ref_communes_centres set contour_carte = null")
+    con.close()
+    bdiff.run(s)
+    assert route.call_count == 2
     con = duckdb.connect(str(s.duckdb_path))
     assert con.execute("select count(*) from raw.bdiff_incendies").fetchone() == (2,)
     con.close()

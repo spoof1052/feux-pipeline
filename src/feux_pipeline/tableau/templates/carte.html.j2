@@ -3,17 +3,16 @@
 {% block contenu %}
 <h2>Carte des feux</h2>
 <p class="aide">
-  Les grands feux des {{ jours_carte }} derniers jours. Plus un carré est foncé, plus il a brûlé :
-  cliquez dessus pour zoomer, ou choisissez une année pour revoir un été passé.
-  {% call info("Lecture de la carte") %}<span class="ligne">De loin, la carte regroupe les feux dans des carrés d'environ 15 km. En zoomant, chaque carré de 1 km² vu en feu apparaît, coloré selon son feu.</span><span class="ligne">Par défaut, les brûlages agricoles et les écobuages sont masqués : cochez les cases pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% endcall %}
+  Les grands feux des {{ jours_carte }} derniers jours. Cliquez une région ou un feu pour zoomer,
+  puis un département et une commune ; choisissez une année pour revoir un été passé.
+  {% call info("Lecture de la carte") %}<span class="ligne">Chaque point résume les km² vus en feu autour de lui : du jaune (1 km²) au rouge sombre (50 et plus). Plus on zoome, plus la grille s'affine, jusqu'à un point par km² au niveau de la commune.</span><span class="ligne">Le fil en haut à gauche, ou un clic sur la mer, fait remonter d'un niveau.</span><span class="ligne">Par défaut, les brûlages agricoles et les écobuages sont masqués : cochez les cases pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% endcall %}
 </p>
 {% if carte %}
 <form class="filtres" id="filtres-carte" aria-label="Choisir la période et le département">
-  <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : au moins {{ filtres_carte.seuil }} km² touchés en cumulant les jours.</span><span class="ligne"><strong>Toutes les détections</strong> : chaque point chaud à la précision du satellite. Le rectangle est le pixel au sol (375 m pour VIIRS, 1 km pour MODIS) : le feu est quelque part dedans. Les détections écartées (site industriel, source persistante, faible confiance) sont en gris pâle. Zoomez puis passez en photos aériennes pour voir ce qui brûle.</span>{% endcall %}
+  <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : au moins {{ filtres_carte.seuil }} km² touchés en cumulant les jours.</span><span class="ligne"><strong>Tous les feux probables</strong> : aussi les petits feux, sans les détections écartées (site industriel, source persistante, faible confiance).</span>{% endcall %}
     <select id="carte-feux">
       <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
-      <option value="detections">Toutes les détections, même écartées</option>
     </select>
   </label>
   <label class="case"><input type="checkbox" id="carte-agricoles"> Brûlages agricoles</label>
@@ -38,10 +37,25 @@
     </select>
   </label>
 </form>
-<p class="fraicheur" id="carte-resume" aria-live="polite">{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.</p>
-<p class="aide cache" id="carte-aide-annee">Survolez un carré pour voir son plus grand feu.
-  {% call info("Ensembles de feux") %}Les grands feux proches (moins de 30 km et 7 jours d'écart) forment un ensemble : un nom et une couleur, gardée une fois zoomé. Les noms des plus petits s'affichent quand la place le permet ; les autres feux sont en orange clair.{% endcall %}</p>
-<figure class="graphique carte-plan">{{ carte | safe }}</figure>
+<p class="fraicheur" id="carte-resume" aria-live="polite">{% if nb_points %}{{ nb_points | nombre }} détections, dont {{ nb_probables | nombre }} feux probables en {{ nb_episodes | nombre }} épisodes, depuis le {{ debut_carte | date_fr }}.{% else %}Aucune détection ces {{ jours_carte }} derniers jours.{% endif %}</p>
+<div class="moteur-carte">
+  <div class="carte-scene" id="carte-scene" role="application" aria-label="Carte des feux : cliquez une zone ou un feu pour zoomer">
+    <svg id="carte-svg" aria-hidden="true"><g id="carte-monde"><g id="carte-contexte"></g><g id="carte-zones"></g></g></svg>
+    <canvas id="carte-points" aria-hidden="true"></canvas>
+    <div class="carte-noms" id="carte-noms"></div>
+    <nav class="carte-fil" id="carte-fil" aria-label="Niveau de la carte"></nav>
+    <div class="carte-bulle" id="carte-bulle" role="tooltip" hidden></div>
+    <div class="carte-echelle" id="carte-echelle" aria-hidden="true"></div>
+  </div>
+  <aside class="carte-panneau" aria-live="polite">
+    <div><p class="carte-niveau" id="carte-niveau">Pays</p><p class="carte-titre" id="carte-titre">France</p></div>
+    <div class="carte-chiffres">
+      <p><b id="carte-km2">–</b> km² en feu (cumulés)</p>
+      <p><b id="carte-jours">–</b> jours avec du feu</p>
+    </div>
+    <div class="carte-liste" id="carte-liste"></div>
+  </aside>
+</div>
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
 <section id="section-episodes"{% if not episodes %} class="cache"{% endif %}>
@@ -65,10 +79,10 @@
 </table>
 </div>
 </section>
-<p class="aide"><small>Fonds de carte : © IGN, Géoplateforme (Licence Ouverte Etalab 2.0).
-  {% call info("Fonds de carte") %}Le plan IGN est passé en niveaux de gris et chargé par votre navigateur depuis les serveurs de l'IGN : c'est la seule ressource externe du site. La forme du pixel satellite est approchée par un rectangle orienté nord-sud.{% endcall %}</small></p>
+<p class="aide"><small>Contours : régions, départements et communes, data.gouv.fr (ODbL), dessinés par le site lui-même, sans fond de carte externe.
+  {% call info("La carte") %}Moteur de carte du site : projection Lambert-93 (la projection officielle française), tracés avec d3-geo (licence ISC). Aucune tuile n'est téléchargée ailleurs.{% endcall %}</small></p>
 {% else %}
 <p>Aucune détection publiée pour l'instant.</p>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if carte %}<script src="{{ "carte.js" | versionne }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if carte %}<script src="{{ "d3-geo.min.js" | versionne }}"></script><script src="{{ "carte.js" | versionne }}"></script>{% endif %}{% endblock %}

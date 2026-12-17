@@ -162,9 +162,9 @@ sources:
             dagster:
               asset_key: ["communes_centres"]
         description: >
-          Centre de chaque commune de métropole (environ 35 000), calculé par `feux-bdiff` à
-          partir du même fichier que les contours, qui ne sont pas gardés. Index de la
-          recherche par commune du site.
+          Centre et contour allégé de chaque commune de métropole (environ 35 000), calculés
+          par `feux-bdiff` à partir du fichier des contours. Index de la recherche par commune
+          du site et fond de la carte des feux zoomée sur un département.
         columns:
           - name: code
             description: Code Insee de la commune.
@@ -180,6 +180,8 @@ sources:
             description: Adresse du fichier téléchargé.
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
+          - name: contour_carte
+            description: Contour allégé de la commune (GeoJSON), pour la carte du site.
 
   - name: bdiff
     description: >

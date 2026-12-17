@@ -94,7 +94,8 @@ create table if not exists raw.ref_communes (
     loaded_at timestamp
 );
 
--- Centre de chaque commune de métropole, sans son contour : index de la recherche du site.
+-- Centre de chaque commune de métropole : index de la recherche du site. Avec son contour
+-- allégé (GeoJSON), dessiné par la carte des feux quand on zoome sur un département.
 create table if not exists raw.ref_communes_centres (
     code varchar primary key,
     nom varchar not null,
@@ -102,8 +103,12 @@ create table if not exists raw.ref_communes_centres (
     longitude double not null,
     latitude double not null,
     source_url varchar,
-    loaded_at timestamp
+    loaded_at timestamp,
+    contour_carte varchar
 );
+-- Bases créées avant l'ajout du contour : la colonne est ajoutée vide, ce qui déclenche un
+-- nouveau téléchargement des communes (feux-bdiff).
+alter table raw.ref_communes_centres add column if not exists contour_carte varchar;
 
 -- Surfaces brûlées en France cartographiées par EFFIS (Copernicus), rechargées en entier.
 create table if not exists raw.effis_surfaces_brulees (

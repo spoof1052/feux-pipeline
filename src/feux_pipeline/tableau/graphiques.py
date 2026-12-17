@@ -45,11 +45,7 @@ RAMPE = [
 # pour un daltonien). Le plus grand prend la première ; des ensembles voisins sur la carte
 # prennent des teintes différentes (exploration.regrouper).
 COULEURS_EPISODES = ("#1d4ed8", "#be185d", "#0f766e", "#713f12")
-# Les autres feux : orange clair, la couleur du feu, en retrait des épisodes nommés (qui
-# n'utilisent pas d'orange pour rester distincts).
-AUTRES_EPISODES = "#fb923c"
 ANCIENS = "#78716c"  # recherche par commune : feux de plus de douze mois, gris moyen
-ECARTEE = "#c8c3be"  # détections écartées : gris pâle, en retrait
 POLICE = "'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui
 # indique un fichier local, vide, copié dans le site : aucune requête vers l'extérieur.
@@ -526,10 +522,11 @@ def carte_chaleur(
     return _mise_en_page(fig, max(260, 26 * len(lignes) + 80))
 
 
-# --- Carte des points de feu -------------------------------------------------------------
-# Fonds de carte de l'IGN (Géoplateforme) : service public, gratuit, sans clé ni cookie,
+# --- Carte de la recherche par commune ----------------------------------------------------
+# Fond de carte de l'IGN (Géoplateforme) : service public, gratuit, sans clé ni cookie,
 # Licence Ouverte Etalab 2.0. C'est la seule ressource externe du site : le navigateur du
-# visiteur télécharge les tuiles chez l'IGN quand il ouvre la carte.
+# visiteur télécharge les tuiles chez l'IGN quand il ouvre la page « Ma commune ». La carte
+# des feux, elle, est dessinée par le site lui-même (statique/carte.js).
 TUILES_IGN = (
     "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal"
     "&TILEMATRIXSET=PM_0_19&FORMAT={format}&LAYER={couche}"
@@ -568,200 +565,6 @@ def style_ign(
 
 
 STYLE_PLAN = style_ign("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png", PEINTURE_PLAN)
-STYLE_PHOTOS = style_ign("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")
-
-
-def empreinte(lat: float, lon: float, scan_km: float, trace_km: float) -> list[list[float]]:
-    """Rectangle du pixel au sol, centré sur la détection.
-
-    Approximation : balayage d'est en ouest, trace du nord au sud (les satellites VIIRS et
-    MODIS ont une orbite quasi polaire ; l'inclinaison réelle de quelques degrés est ignorée).
-    """
-    demi_lat = trace_km / 2 / 111.32
-    demi_lon = scan_km / 2 / (111.32 * math.cos(math.radians(lat)))
-    return [
-        [lon - demi_lon, lat - demi_lat],
-        [lon + demi_lon, lat - demi_lat],
-        [lon + demi_lon, lat + demi_lat],
-        [lon - demi_lon, lat + demi_lat],
-        [lon - demi_lon, lat - demi_lat],
-    ]
-
-
-def _pixels(groupe: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {},
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [
-                        empreinte(
-                            p["latitude"],
-                            p["longitude"],
-                            p["taille_pixel_scan_km"] or 0.375,
-                            p["taille_pixel_trace_km"] or 0.375,
-                        )
-                    ],
-                },
-            }
-            for p in groupe
-        ],
-    }
-
-
-def _points_episode(groupe: list[dict[str, Any]], couleur: str, nom: str) -> go.Scattermap:
-    """Points d'un épisode nommé : un point net par détection, sans halo."""
-    return go.Scattermap(
-        lat=[p["latitude"] for p in groupe],
-        lon=[p["longitude"] for p in groupe],
-        mode="markers",
-        name=nom,
-        legendgroup=nom,
-        marker={"size": 7, "color": couleur},
-        text=[p["infobulle"] for p in groupe],
-        hovertemplate="%{text}<extra></extra>",
-    )
-
-
-def carte_points(
-    points: list[dict[str, Any]],
-    episodes: list[dict[str, Any]] | None = None,
-    contours: dict[str, Any] | None = None,
-) -> go.Figure:
-    """Chaque détection : son pixel au sol (rectangle) et un point au centre.
-
-    `points` : dictionnaires avec latitude, longitude, taille_pixel_scan_km,
-    taille_pixel_trace_km, est_feu_probable, `ensemble` (None si écartée ou hors des
-    ensembles nommés) et `infobulle` (texte HTML).
-    `episodes` : les ensembles de feux nommés (g, nom_court, couleur), le plus grand en
-    premier ; chacun a son entrée de légende.
-    `contours` : contours des départements (GeoJSON), tracés en trait très fin : la forme
-    de la France reste lisible même si les fonds de l'IGN ne se chargent pas.
-
-    Les grands noms écrits sur la carte ne sont pas des traces Plotly : MapLibre ne sait
-    écrire du texte qu'avec des polices téléchargées sur un serveur (« glyphs »), ce qui
-    ajouterait une ressource externe. Ils sont posés en HTML par carte.html.j2.
-    """
-    episodes = episodes or []
-    groupes: list[tuple[str, str, list[dict[str, Any]], bool]] = [
-        ("Écartées", ECARTEE, [p for p in points if not p["est_feu_probable"]], False)
-    ]
-    for e in episodes:
-        groupe = [p for p in points if p["est_feu_probable"] and p["ensemble"] == e["g"]]
-        groupes.append((e["nom_court"], e["couleur"], groupe, True))
-    nommes = {e["g"] for e in episodes}
-    groupes.insert(
-        1,
-        (
-            "Autres feux probables",
-            AUTRES_EPISODES,
-            [p for p in points if p["est_feu_probable"] and p["ensemble"] not in nommes],
-            True,
-        ),
-    )
-
-    couches: list[dict[str, Any]] = []
-    if contours:
-        couches.append(
-            {
-                "sourcetype": "geojson",
-                "source": contours,
-                "type": "line",
-                "color": "#a8a29e",
-                "line": {"width": 0.6},
-                "maxzoom": 9,  # contours simplifiés : trop grossiers de près
-            }
-        )
-    traces: list[go.Scattermap] = []
-    for nom, couleur, groupe, nomme in groupes:
-        if not groupe:
-            continue
-        pixels = _pixels(groupe)
-        couches += [
-            {
-                "sourcetype": "geojson",
-                "source": pixels,
-                "type": "fill",
-                "color": couleur,
-                "opacity": 0.22 if nomme else 0.12,
-                "minzoom": 9,  # inutile de dessiner des pixels de 375 m vus de loin
-            },
-            {
-                "sourcetype": "geojson",
-                "source": pixels,
-                "type": "line",
-                "color": couleur,
-                "line": {"width": 1.2},
-                "minzoom": 9,
-            },
-        ]
-        if nomme:
-            traces.append(_points_episode(groupe, couleur, nom))
-        else:
-            traces.append(
-                go.Scattermap(
-                    lat=[p["latitude"] for p in groupe],
-                    lon=[p["longitude"] for p in groupe],
-                    mode="markers",
-                    name=nom,
-                    marker={"size": 5, "color": couleur},
-                    text=[p["infobulle"] for p in groupe],
-                    hovertemplate="%{text}<extra></extra>",
-                )
-            )
-    fig = go.Figure(traces)
-    fig.update_layout(
-        map={
-            "style": STYLE_PLAN,
-            "center": {"lat": 46.6, "lon": 2.4},
-            "zoom": 4.6,
-            "layers": couches,
-        },
-        updatemenus=[
-            {
-                # Liste déroulante : son en-tête affiche le fond choisi.
-                "type": "dropdown",
-                "direction": "down",
-                "showactive": True,
-                "x": 0.01,
-                "y": 0.99,
-                "xanchor": "left",
-                "yanchor": "top",
-                "bgcolor": SURFACE,
-                "bordercolor": GRILLE,
-                "font": {"color": TEXTE},
-                "buttons": [
-                    {
-                        "label": "Plan",
-                        "method": "relayout",
-                        "args": [{"map.style": STYLE_PLAN}],
-                    },
-                    {
-                        "label": "Photos aériennes",
-                        "method": "relayout",
-                        "args": [{"map.style": STYLE_PHOTOS}],
-                    },
-                ],
-            }
-        ],
-    )
-    fig = _mise_en_page(fig, 680)
-    fig.update_layout(
-        showlegend=True,
-        legend={
-            "x": 0.99,
-            "y": 0.99,
-            "xanchor": "right",
-            "bgcolor": "rgba(255,255,255,0.9)",
-            "bordercolor": GRILLE,
-            "borderwidth": 1,
-            "font": {"color": TEXTE},
-        },
-    )
-    return fig
 
 
 def series_capteurs(
@@ -801,7 +604,7 @@ def series_capteurs(
 def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     """Carte vide de la recherche par commune : le navigateur y ajoute les feux trouvés.
 
-    Même fond que la carte des feux ; le cercle de recherche et les points sont
+    Fond IGN en niveaux de gris ; le cercle de recherche et les points sont
     tracés par recherche.js une fois la commune choisie.
     """
     fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))

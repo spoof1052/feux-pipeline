@@ -200,8 +200,8 @@ def db(tmp_path, monkeypatch) -> Path:
         COMMUNES,
         ["33001", "33002", "33003", "33999", "97411", "13001", "13002"],
         centres=[
-            ("33001", "Commune A", "33", -0.9, 44.5),
-            ("33002", "Commune B", "33", -0.2, 44.2),
+            ("33001", "Commune A", "33", -0.9, 44.5, '{"type":"Polygon","coordinates":[]}'),
+            ("33002", "Commune B", "33", -0.2, 44.2, '{"type":"Polygon","coordinates":[]}'),
         ],
         source_url="test",
         now=datetime(2026, 7, 1),
@@ -388,6 +388,10 @@ def test_feux_declares_vus_par_satellite(db):
     assert query(
         db, "select code_commune, nom_departement from metier.dim_communes order by 1"
     ) == [("33001", "Gironde"), ("33002", "Gironde")]
+    # Les régions ont un contour : l'union de leurs départements (carte du site).
+    assert query(
+        db, "select count(*) from metier.dim_regions where geometrie_geojson like '%Polygon%'"
+    ) == [(2,)]
 
 
 def test_meteo_et_depart_des_grands_feux(db, monkeypatch):

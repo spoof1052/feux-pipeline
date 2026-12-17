@@ -154,13 +154,50 @@ summary:hover { background: var(--accent); }
 .table-defilante thead th { position: sticky; top: 0; z-index: 1; }
 .pastille { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.45em; vertical-align: baseline; background: currentColor; }
 
-/* Grands noms des épisodes sur la carte des feux (halo blanc serré pour la lisibilité). */
+/* Menu du fond de la carte « Ma commune » (Plotly) : élément survolé en gris clair. */
 .carte-plan { position: relative; }
-.etiquettes-carte { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
-.etiquette-episode { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--police-titres); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: var(--foreground); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; border-left: 3px solid var(--couleur-episode); padding-left: 0.4em; }
-.etiquette-episode.secondaire { font-weight: 700; font-size: 0.82rem; }
-/* Menu du fond de carte : élément survolé en gris clair. */
 .carte-plan .updatemenu-button:hover .updatemenu-item-rect { fill: var(--accent) !important; }
+
+/* Carte des feux : moteur maison (carte.js). Une scène anthracite fixe et son panneau. */
+.moteur-carte { --mc-fond: #26282c; --mc-terre: #2f3236; --mc-trait: #45484f; --mc-texte: #ecebe9; --mc-texte2: #a8a6a2; --mc-accent: #f4a53b;
+  display: grid; grid-template-columns: minmax(0, 1fr) 18rem; margin: 0.75rem 0 1rem; border-radius: calc(var(--radius) * 1.6); overflow: hidden; background: #202226; box-shadow: var(--ombre); color: var(--mc-texte); }
+.carte-scene { position: relative; height: min(76vh, 680px); min-height: 420px; background: var(--mc-fond); overflow: hidden; }
+.carte-scene svg, .carte-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.carte-scene canvas { pointer-events: none; }
+.carte-scene:not(.prete)::after { content: "Chargement de la carte…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--mc-texte2); font-size: 0.85rem; }
+.carte-scene .zone { fill: var(--mc-terre); stroke: var(--mc-trait); stroke-width: 0.8; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill 0.2s; }
+.carte-scene .zone:hover { fill: #383b41; }
+.carte-scene .zone.active { fill: #33363b; stroke: #6b6f78; stroke-width: 1.3; cursor: default; }
+.carte-scene .voisine { fill: #2a2c30; stroke: #36383d; stroke-width: 0.6; vector-effect: non-scaling-stroke; cursor: pointer; }
+.carte-scene .voisine:hover { fill: #2e3034; }
+.carte-fil { position: absolute; top: 0.9rem; left: 1rem; right: 1rem; display: flex; flex-wrap: wrap; gap: 0.3rem; z-index: 3; font-size: 0.82rem; }
+.carte-fil button { font: inherit; border: 0; cursor: pointer; color: var(--mc-texte2); padding: 0.3rem 0.7rem; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
+.carte-fil button { position: relative; }
+.carte-fil button + button { margin-left: 0.9rem; }
+.carte-fil button + button::before { content: "›"; position: absolute; left: -0.75rem; color: #8a8e97; font-weight: 400; }
+.carte-fil button:hover, .carte-fil button:focus-visible { color: var(--mc-texte); background: rgba(255, 255, 255, 0.1); }
+.carte-fil button[aria-current] { color: #1d1f22; background: var(--mc-texte); font-weight: 600; cursor: default; }
+.carte-noms { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.nom-feu { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; white-space: nowrap; font: 600 0.78rem var(--police-titres); color: var(--mc-texte); background: rgba(24, 25, 28, 0.82); border: 0; border-left: 3px solid var(--couleur-feu); border-radius: 0 6px 6px 0; padding: 0.2rem 0.5rem; }
+.nom-feu:hover, .nom-feu:focus-visible { background: rgba(40, 42, 46, 0.95); }
+.carte-bulle { position: absolute; z-index: 4; pointer-events: none; max-width: 16rem; background: rgba(20, 21, 24, 0.95); border: 1px solid #3e4148; border-radius: 0.6rem; padding: 0.45rem 0.7rem; font-size: 0.8rem; line-height: 1.45; }
+.carte-bulle .discret { color: var(--mc-texte2); }
+.carte-echelle { position: absolute; left: 1rem; bottom: 0.8rem; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; align-items: center; font-size: 0.72rem; color: var(--mc-texte2); }
+.carte-echelle i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: -0.05rem; }
+.carte-panneau { padding: 1.3rem 1.2rem; display: flex; flex-direction: column; gap: 0.9rem; border-left: 1px solid #2e3035; max-height: min(76vh, 680px); overflow-y: auto; }
+.carte-panneau p { margin: 0; }
+.carte-niveau { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mc-texte2); }
+.carte-titre { font: 700 1.55rem/1.1 var(--police-titres); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.carte-chiffres { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.carte-chiffres p { background: #27292e; border-radius: 0.7rem; padding: 0.6rem 0.75rem; font-size: 0.72rem; color: var(--mc-texte2); }
+.carte-chiffres b { display: block; font: 700 1.35rem/1.15 var(--police-titres); color: var(--mc-accent); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.carte-liste { display: flex; flex-direction: column; gap: 0.1rem; }
+.carte-liste h3 { margin: 0.2rem 0 0.4rem; font-size: 0.78rem; font-weight: 500; color: var(--mc-texte2); letter-spacing: 0; }
+.carte-liste button { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center; padding: 0.45rem 0.55rem 0.55rem; border: 0; border-radius: 0.5rem; background: none; color: var(--mc-texte); font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer; }
+.carte-liste button:disabled { cursor: default; }
+.carte-liste button:not(:disabled):hover, .carte-liste button:focus-visible { background: #2b2d32; }
+.carte-liste em { font-style: normal; font-size: 0.8rem; color: var(--mc-texte2); font-variant-numeric: tabular-nums; }
+.carte-liste .barre { position: absolute; left: 0.55rem; bottom: 0.2rem; height: 2px; border-radius: 2px; background: var(--mc-accent); opacity: 0.55; }
 
 /* Filtres de période et recherche par commune : champs façon shadcn. */
 .filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1.2rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.8rem 1rem; margin: 0.9rem 0; box-shadow: var(--ombre); }
@@ -221,6 +258,11 @@ summary:hover { background: var(--accent); }
 .lien-episode { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
 .lien-episode:hover, .lien-episode:focus-visible { color: var(--primary); }
 
+/* Écran moyen ou étroit : le panneau de la carte passe sous la scène. */
+@media (max-width: 900px) {
+  .moteur-carte { grid-template-columns: 1fr; }
+  .carte-panneau { border-left: 0; border-top: 1px solid #2e3035; max-height: none; }
+}
 @media (max-width: 600px) {
   html { scroll-padding-top: 6rem; }
   .conteneur { padding: 0 1rem; }
@@ -243,7 +285,8 @@ summary:hover { background: var(--accent); }
   caption { white-space: normal; }
   /* Barre d'outils Plotly inutile au doigt. */
   .modebar-container { display: none !important; }
-  .etiquette-episode { font-size: 0.8rem; }
+  .carte-scene { height: 72vh; min-height: 380px; }
+  .carte-echelle span:first-child { flex-basis: 100%; }
   .filtres { padding: 0.7rem; }
   .filtres label { flex: 1 1 100%; justify-content: space-between; }
   .filtres select { flex: 1 1 auto; width: 0; }

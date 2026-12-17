@@ -29,7 +29,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from feux_pipeline.tableau import graphiques
+from feux_pipeline.tableau import carto, graphiques
 from feux_pipeline.tableau.donnees import Publication
 
 # Saison estivale (juin à octobre), comme dans agg_saison_region_annee.
@@ -56,6 +56,10 @@ ENSEMBLE_JOURS = 7
 # Deux ensembles à moins de VOISINS_KM l'un de l'autre ne prennent pas la même couleur
 # (quand c'est possible : 4 couleurs seulement, lisibles par les daltoniens).
 VOISINS_KM = 80
+# Contours de la carte des feux, allégés selon l'échelle où on les voit : une région
+# remplit la carte à un zoom d'environ 3, un département d'environ 8.
+TOLERANCE_REGION = 0.006
+TOLERANCE_DEPARTEMENT = 0.002
 
 
 def nom_tuile(lat: float, lon: float) -> str:
@@ -333,6 +337,67 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     }
 
 
+def _entite(ident: str, nom: str, geojson: str, tolerance: float, **props: Any) -> dict:
+    geometrie = json.loads(geojson)
+    if tolerance:
+        geometrie = carto.simplifier_geometrie(geometrie, tolerance)
+    return {
+        "type": "Feature",
+        "id": ident,
+        "properties": {"nom": nom, **props},
+        "geometry": carto.orienter_pour_d3(geometrie),
+    }
+
+
+def fonds_de_carte(pub: Publication) -> dict[str, Any]:
+    """Contours de la carte des feux : régions et départements de métropole, et les communes
+    de chaque département (un fichier par département, chargé quand on zoome dessus)."""
+    regions = pub.lignes(
+        "select code_region, nom_region, geometrie_geojson from dim_regions "
+        "where est_metropole and geometrie_geojson is not null order by code_region"
+    )
+    deps = pub.lignes(
+        "select code_departement, nom_departement, code_region, geometrie_geojson "
+        "from dim_departements where est_metropole and geometrie_geojson is not null "
+        "order by code_departement"
+    )
+    communes = pub.lignes(
+        "select code_commune, nom_commune, code_departement, contour_carte from dim_communes "
+        "where contour_carte is not null order by code_commune"
+    )
+    par_dep: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for c in communes:
+        par_dep[c["code_departement"]].append(
+            # Contour déjà allégé à l'ingestion (feux-bdiff).
+            _entite(c["code_commune"], c["nom_commune"], c["contour_carte"], 0)
+        )
+
+    def collection(features: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"type": "FeatureCollection", "features": features}
+
+    return {
+        "regions": collection(
+            [
+                _entite(r["code_region"], r["nom_region"], r["geometrie_geojson"], TOLERANCE_REGION)
+                for r in regions
+            ]
+        ),
+        "departements": collection(
+            [
+                _entite(
+                    d["code_departement"],
+                    d["nom_departement"],
+                    d["geometrie_geojson"],
+                    TOLERANCE_DEPARTEMENT,
+                    region=d["code_region"],
+                )
+                for d in deps
+            ]
+        ),
+        "communes": {dep: collection(f) for dep, f in par_dep.items()},
+    }
+
+
 def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
     """Écrit les fichiers de l'exploration dans `dossier`. Renvoie leur taille en octets."""
     tailles: dict[str, int] = {}
@@ -344,6 +409,13 @@ def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
     for dep, contenu in feux_declares_par_departement(pub).items():
         tailles[f"bdiff/{dep}.json"] = _ecrire(dossier / "bdiff" / f"{dep}.json", contenu)
     tailles["episodes.json"] = _ecrire(dossier / "episodes.json", grands_episodes(pub))
+    fonds = fonds_de_carte(pub)
+    for nom in ("regions", "departements"):
+        tailles[f"fonds/{nom}.json"] = _ecrire(dossier / "fonds" / f"{nom}.json", fonds[nom])
+    for dep, contenu in fonds["communes"].items():
+        tailles[f"fonds/communes/{dep}.json"] = _ecrire(
+            dossier / "fonds" / "communes" / f"{dep}.json", contenu
+        )
     return tailles
 
 

@@ -8,6 +8,7 @@ puis on arrondit les coordonnées. Pur Python : pas besoin de l'extension spatia
 
 from __future__ import annotations
 
+import itertools
 import json
 from typing import Any
 
@@ -106,3 +107,29 @@ def collection_departements(departements: list[dict[str, Any]]) -> dict[str, Any
             if d.get("geometrie_geojson")
         ],
     }
+
+
+def _aire_signee(anneau: list[list[float]]) -> float:
+    """Aire (formule du lacet, en degrés carrés) : positive si l'anneau tourne à gauche."""
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in itertools.pairwise(anneau)) / 2
+
+
+def orienter_pour_d3(geometrie: dict[str, Any]) -> dict[str, Any]:
+    """Anneau extérieur dans le sens des aiguilles d'une montre, trous dans l'autre sens.
+
+    C'est l'inverse de la norme GeoJSON (RFC 7946), mais c'est ce qu'attend d3-geo, qui
+    travaille sur la sphère : un contour tourné dans l'autre sens y désigne tout le globe
+    sauf la zone, et chaque point du monde serait « dedans ».
+    """
+
+    def polygone(p: list) -> list:
+        return [a if (_aire_signee(a) < 0) == (i == 0) else a[::-1] for i, a in enumerate(p)]
+
+    if geometrie["type"] == "Polygon":
+        return {"type": "Polygon", "coordinates": polygone(geometrie["coordinates"])}
+    if geometrie["type"] == "MultiPolygon":
+        return {
+            "type": "MultiPolygon",
+            "coordinates": [polygone(p) for p in geometrie["coordinates"]],
+        }
+    raise ValueError(f"Géométrie non gérée : {geometrie['type']}")
