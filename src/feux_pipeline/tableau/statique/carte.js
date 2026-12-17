@@ -334,6 +334,25 @@
     });
   }
 
+  // --- Fond de carte -------------------------------------------------------------------------
+  // En passant du plan au satellite (ou l'inverse), Plotly perd les couches posées sur le fond
+  // (contours, grille, pixels) : MapLibre garde au mieux les calques sans leurs données. Une
+  // fois la carte au repos, si aucune couche n'a plus ses données, on les vide puis on les
+  // redonne, ce qui force Plotly à les recréer.
+  var reposeEnCours = false;
+  function reposerCouches(carteMl) {
+    var couches = graphique.layout.map.layers || [];
+    if (reposeEnCours || !couches.length) return;
+    var intactes = carteMl.getStyle().layers.some(function (l) {
+      return l.id.indexOf("plotly-layout-layer") === 0 && carteMl.getSource(l.source);
+    });
+    if (intactes) return;
+    reposeEnCours = true;
+    Plotly.relayout(graphique, { "map.layers": [] })
+      .then(function () { return Plotly.relayout(graphique, { "map.layers": couches }); })
+      .then(function () { reposeEnCours = false; }, function () { reposeEnCours = false; });
+  }
+
   // --- Département -------------------------------------------------------------------------
   function zoomer() {
     var b = choixDep.value ? F.emprises[choixDep.value] : null;
@@ -393,6 +412,7 @@
     // Redessiner avant que la carte ait fini son premier rendu laisse l'ancienne figure à
     // l'écran (Plotly ignore la mise à jour) : on attend que MapLibre soit au repos.
     var sous = graphique._fullLayout.map && graphique._fullLayout.map._subplot;
+    if (sous && sous.map) sous.map.on("idle", function () { reposerCouches(sous.map); });
     if (sous && sous.map && !sous.map.loaded()) sous.map.once("idle", appliquerPeriode);
     else appliquerPeriode(); // par défaut : les grands feux des 30 derniers jours
   });

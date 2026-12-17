@@ -665,7 +665,8 @@ def test_carte_des_points(publication: Path):
     assert "Écartée : site industriel (Aciérie)" in ctx["carte"]
     assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
     assert "Écartée : confiance faible" in ctx["carte"]
-    assert "Photos aériennes" in ctx["carte"]
+    assert "Satellite" in ctx["carte"]
+    assert "tiles.openfreemap.org" in ctx["carte"] and "data.geopf.fr" not in ctx["carte"]
     # Ensembles : le plus grand prend la première couleur et son nom est écrit sur la carte.
     assert [e["nom_court"] for e in ctx["episodes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
     assert ctx["episodes"][0]["couleur"] == graphiques.COULEURS_EPISODES[0]
@@ -883,9 +884,13 @@ def test_generer_le_site(publication: Path, tmp_path: Path):
     for page in pages.PAGES:
         html = (sortie / page.fichier).read_text(encoding="utf-8")
         assert 'src="http' not in html and "cdn." not in html, page.fichier
-        # seule ressource externe : les tuiles de l'IGN, sur la carte des feux
-        hotes = set(re.findall(r"https://([a-z0-9.-]+)/[^\"' ]*(?:tiles|wmts)", html))
-        assert hotes <= {"data.geopf.fr"}, page.fichier
+        # seules ressources externes : les fonds de carte (OpenFreeMap, EOX)
+        hotes = {
+            h
+            for h, chemin in re.findall(r"https://([a-z0-9.-]+)(/[^\"' ]*)?", html)
+            if "tiles" in h + chemin or "wmts" in chemin
+        }
+        assert hotes <= {"tiles.openfreemap.org", "tiles.maps.eox.at"}, page.fichier
 
 
 def test_chaque_page_a_une_csp_qui_couvre_ses_scripts(publication: Path, tmp_path: Path):

@@ -527,48 +527,182 @@ def carte_chaleur(
 
 
 # --- Carte des points de feu -------------------------------------------------------------
-# Fonds de carte de l'IGN (Géoplateforme) : service public, gratuit, sans clé ni cookie,
-# Licence Ouverte Etalab 2.0. C'est la seule ressource externe du site : le navigateur du
-# visiteur télécharge les tuiles chez l'IGN quand il ouvre la carte.
-TUILES_IGN = (
-    "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal"
-    "&TILEMATRIXSET=PM_0_19&FORMAT={format}&LAYER={couche}"
-    "&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}"
-)
-ATTRIBUTION_IGN = "© IGN, Géoplateforme"
-# Plan IGN en niveaux de gris, éclairci : les feux restent la seule couleur de la carte.
-PEINTURE_PLAN = {
-    "raster-saturation": -1,
-    "raster-brightness-min": 0.15,
-    "raster-contrast": -0.1,
-    "raster-opacity": 0.8,
+# Fonds de carte, sans la Géoplateforme de l'IGN :
+# - le plan : tuiles vectorielles OpenStreetMap servies par OpenFreeMap (gratuit, sans clé ni
+#   cookie), dessinées avec le style du site ci-dessous ;
+# - l'image satellite : Sentinel-2 cloudless d'EOX (mosaïque sans nuages, pixel de 10 m),
+#   assez fine pour voir une zone brûlée.
+# Ce sont les seules ressources externes du site : le navigateur du visiteur télécharge les
+# tuiles chez ces deux hôtes quand il ouvre une carte.
+HOTE_PLAN = "https://tiles.openfreemap.org"
+HOTE_SATELLITE = "https://tiles.maps.eox.at"
+ATTRIBUTION_PLAN = "© contributeurs OpenStreetMap, OpenFreeMap"
+ATTRIBUTION_SATELLITE = "Sentinel-2 cloudless 2024 par EOX (données Copernicus Sentinel modifiées)"
+# Plan sombre, gris anthracite : les feux (jaune, orange, rouge) y ressortent comme des
+# braises. La mer plus foncée que la terre, la forêt teintée de vert (c'est elle qui brûle),
+# routes et limites à peine marquées. Rien n'est vif : les feux restent la seule couleur.
+MER = "#1f2125"
+TERRE = "#2e3035"
+FORET = "#2f3833"
+VILLE = "#36383e"
+ROUTE = "#3d4046"
+GRANDE_ROUTE = "#565a62"
+LIMITE = "#474a51"
+CONTOURS = "#5b5f67"  # contours des départements, tracés depuis nos données
+FRONTIERE = "#8b8f97"
+TEXTE_CARTE = "#e7e5e4"
+TEXTE_CARTE_SECONDAIRE = "#a8a29e"
+# Légende, menu et infobulles posés sur la carte : panneaux sombres assortis au plan.
+PANNEAU_CARTE = {
+    "bgcolor": "rgba(31,33,37,0.88)",
+    "bordercolor": LIMITE,
+    "font": {"color": TEXTE_CARTE},
 }
+# Les noms des lieux : en français quand OpenStreetMap le donne, sinon le nom local.
+NOM = ["coalesce", ["get", "name:fr"], ["get", "name"]]
 
 
-def style_ign(
-    couche: str, format_image: str, peinture: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    """Style MapLibre minimal : un fond clair et une couche de tuiles raster IGN."""
+def _selon_zoom(*paliers: float) -> list[Any]:
+    """Valeur qui grandit avec le zoom : paliers (zoom, valeur) alternés."""
+    return ["interpolate", ["exponential", 1.5], ["zoom"], *paliers]
+
+
+def _route(ident: str, classes: list[str], couleur: str, largeur: Any, minzoom: float) -> dict:
     return {
-        "version": 8,
-        "sources": {
-            "ign": {
-                "type": "raster",
-                "tiles": [TUILES_IGN.format(format=format_image, couche=couche)],
-                "tileSize": 256,
-                "maxzoom": 19,
-                "attribution": ATTRIBUTION_IGN,
-            }
-        },
-        "layers": [
-            {"id": "fond", "type": "background", "paint": {"background-color": SURFACE}},
-            {"id": "ign", "type": "raster", "source": "ign", "paint": peinture or {}},
-        ],
+        "id": ident,
+        "type": "line",
+        "source": "osm",
+        "source-layer": "transportation",
+        "minzoom": minzoom,
+        "filter": ["match", ["get", "class"], classes, True, False],
+        "layout": {"line-cap": "round", "line-join": "round"},
+        "paint": {"line-color": couleur, "line-width": largeur},
     }
 
 
-STYLE_PLAN = style_ign("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png", PEINTURE_PLAN)
-STYLE_PHOTOS = style_ign("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")
+def _noms(ident: str, classes: list[str], taille: Any, couleur: str, minzoom: float) -> dict:
+    return {
+        "id": ident,
+        "type": "symbol",
+        "source": "osm",
+        "source-layer": "place",
+        "minzoom": minzoom,
+        "filter": ["match", ["get", "class"], classes, True, False],
+        "layout": {
+            "text-field": NOM,
+            "text-font": ["Noto Sans Regular"],
+            "text-size": taille,
+            "text-max-width": 8,
+        },
+        "paint": {"text-color": couleur, "text-halo-color": MER, "text-halo-width": 1.4},
+    }
+
+
+STYLE_PLAN: dict[str, Any] = {
+    "version": 8,
+    "glyphs": HOTE_PLAN + "/fonts/{fontstack}/{range}.pbf",
+    "sources": {
+        "osm": {"type": "vector", "url": HOTE_PLAN + "/planet", "attribution": ATTRIBUTION_PLAN}
+    },
+    "layers": [
+        {"id": "terre", "type": "background", "paint": {"background-color": TERRE}},
+        {
+            "id": "foret",
+            "type": "fill",
+            "source": "osm",
+            "source-layer": "landcover",
+            "filter": ["==", ["get", "class"], "wood"],
+            "paint": {"fill-color": FORET},
+        },
+        {
+            "id": "ville",
+            "type": "fill",
+            "source": "osm",
+            "source-layer": "landuse",
+            "filter": ["match", ["get", "class"], ["residential", "industrial"], True, False],
+            "paint": {"fill-color": VILLE},
+        },
+        {
+            "id": "cours-d-eau",
+            "type": "line",
+            "source": "osm",
+            "source-layer": "waterway",
+            "minzoom": 8,
+            "paint": {"line-color": MER, "line-width": _selon_zoom(8, 0.5, 14, 2)},
+        },
+        {
+            "id": "eau",
+            "type": "fill",
+            "source": "osm",
+            "source-layer": "water",
+            "paint": {"fill-color": MER},
+        },
+        {
+            "id": "batiments",
+            "type": "fill",
+            "source": "osm",
+            "source-layer": "building",
+            "minzoom": 14,
+            "paint": {"fill-color": ROUTE},
+        },
+        _route(
+            "petites-routes", ["minor", "service", "track"], ROUTE, _selon_zoom(12, 0.5, 16, 4), 12
+        ),
+        _route("routes", ["secondary", "tertiary"], ROUTE, _selon_zoom(8, 0.5, 16, 6), 8),
+        _route(
+            "grandes-routes",
+            ["motorway", "trunk", "primary"],
+            GRANDE_ROUTE,
+            _selon_zoom(5, 0.4, 16, 8),
+            5,
+        ),
+        {
+            "id": "limites",
+            "type": "line",
+            "source": "osm",
+            "source-layer": "boundary",
+            "minzoom": 6,
+            "filter": [
+                "all",
+                ["in", ["get", "admin_level"], ["literal", [4, 6]]],
+                ["==", ["get", "maritime"], 0],
+            ],
+            "paint": {"line-color": LIMITE, "line-width": 0.8, "line-dasharray": [3, 2]},
+        },
+        {
+            "id": "frontieres",
+            "type": "line",
+            "source": "osm",
+            "source-layer": "boundary",
+            "filter": ["all", ["==", ["get", "admin_level"], 2], ["==", ["get", "maritime"], 0]],
+            "paint": {"line-color": FRONTIERE, "line-width": _selon_zoom(3, 0.6, 10, 1.6)},
+        },
+        _noms("villages", ["village", "hamlet"], 11, TEXTE_CARTE_SECONDAIRE, 10),
+        _noms("bourgs", ["town"], _selon_zoom(8, 11, 14, 15), TEXTE_CARTE_SECONDAIRE, 8),
+        _noms("villes", ["city"], _selon_zoom(5, 11, 12, 18), TEXTE_CARTE, 5),
+    ],
+}
+STYLE_SATELLITE: dict[str, Any] = {
+    "version": 8,
+    # Même adresse de polices que le plan, même inutilisée : MapLibre refuse de passer
+    # d'un style qui en a à un style qui n'en a pas.
+    "glyphs": STYLE_PLAN["glyphs"],
+    "sources": {
+        "satellite": {
+            "type": "raster",
+            "tiles": [
+                HOTE_SATELLITE + "/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"
+            ],
+            "tileSize": 256,
+            "maxzoom": 15,  # pixel de 10 m : au-delà, l'image serait seulement agrandie
+            "attribution": ATTRIBUTION_SATELLITE,
+        }
+    },
+    "layers": [
+        {"id": "fond", "type": "background", "paint": {"background-color": MER}},
+        {"id": "satellite", "type": "raster", "source": "satellite"},
+    ],
+}
 
 
 def empreinte(lat: float, lon: float, scan_km: float, trace_km: float) -> list[list[float]]:
@@ -639,11 +773,10 @@ def carte_points(
     `episodes` : les ensembles de feux nommés (g, nom_court, couleur), le plus grand en
     premier ; chacun a son entrée de légende.
     `contours` : contours des départements (GeoJSON), tracés en trait très fin : la forme
-    de la France reste lisible même si les fonds de l'IGN ne se chargent pas.
+    de la France reste lisible même si les tuiles du fond ne se chargent pas.
 
-    Les grands noms écrits sur la carte ne sont pas des traces Plotly : MapLibre ne sait
-    écrire du texte qu'avec des polices téléchargées sur un serveur (« glyphs »), ce qui
-    ajouterait une ressource externe. Ils sont posés en HTML par carte.html.j2.
+    Les noms des grands épisodes ne sont pas des traces Plotly : ils sont posés en HTML par
+    carte.html.j2, avec la police et les couleurs du site.
     """
     episodes = episodes or []
     groupes: list[tuple[str, str, list[dict[str, Any]], bool]] = [
@@ -670,7 +803,7 @@ def carte_points(
                 "sourcetype": "geojson",
                 "source": contours,
                 "type": "line",
-                "color": "#a8a29e",
+                "color": CONTOURS,
                 "line": {"width": 0.6},
                 "maxzoom": 9,  # contours simplifiés : trop grossiers de près
             }
@@ -730,9 +863,7 @@ def carte_points(
                 "y": 0.99,
                 "xanchor": "left",
                 "yanchor": "top",
-                "bgcolor": SURFACE,
-                "bordercolor": GRILLE,
-                "font": {"color": TEXTE},
+                **PANNEAU_CARTE,
                 "buttons": [
                     {
                         "label": "Plan",
@@ -740,9 +871,9 @@ def carte_points(
                         "args": [{"map.style": STYLE_PLAN}],
                     },
                     {
-                        "label": "Photos aériennes",
+                        "label": "Satellite",
                         "method": "relayout",
-                        "args": [{"map.style": STYLE_PHOTOS}],
+                        "args": [{"map.style": STYLE_SATELLITE}],
                     },
                 ],
             }
@@ -755,11 +886,11 @@ def carte_points(
             "x": 0.99,
             "y": 0.99,
             "xanchor": "right",
-            "bgcolor": "rgba(255,255,255,0.9)",
-            "bordercolor": GRILLE,
+            **PANNEAU_CARTE,
+            "grouptitlefont": PANNEAU_CARTE["font"],
             "borderwidth": 1,
-            "font": {"color": TEXTE},
         },
+        hoverlabel={**PANNEAU_CARTE, "bgcolor": MER},
     )
     return fig
 
@@ -812,7 +943,7 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
                 "sourcetype": "geojson",
                 "source": contours,
                 "type": "line",
-                "color": "#a8a29e",
+                "color": CONTOURS,
                 "line": {"width": 0.6},
             }
         )
@@ -831,11 +962,11 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
             "x": 0.01,
             "y": 0.01,
             "yanchor": "bottom",
-            "bgcolor": "rgba(255,255,255,0.9)",
-            "bordercolor": GRILLE,
+            **PANNEAU_CARTE,
+            "grouptitlefont": PANNEAU_CARTE["font"],
             "borderwidth": 1,
-            "font": {"color": TEXTE},
         },
+        hoverlabel={**PANNEAU_CARTE, "bgcolor": MER},
     )
     return fig
 
