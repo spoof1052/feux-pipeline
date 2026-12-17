@@ -172,10 +172,11 @@ summary:hover { background: var(--accent); }
 .carte-scene .voisine:hover { fill: #2e3034; }
 .carte-fil { position: absolute; top: 0.9rem; left: 1rem; right: 1rem; display: flex; flex-wrap: wrap; gap: 0.3rem; z-index: 3; font-size: 0.82rem; }
 .carte-fil button { font: inherit; border: 0; cursor: pointer; color: var(--mc-texte2); padding: 0.3rem 0.7rem; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
-.carte-fil button + button::before { content: "›"; margin-right: 0.45rem; color: #60636b; }
+.carte-fil button { position: relative; }
+.carte-fil button + button { margin-left: 0.9rem; }
+.carte-fil button + button::before { content: "›"; position: absolute; left: -0.75rem; color: #8a8e97; font-weight: 400; }
 .carte-fil button:hover, .carte-fil button:focus-visible { color: var(--mc-texte); background: rgba(255, 255, 255, 0.1); }
 .carte-fil button[aria-current] { color: #1d1f22; background: var(--mc-texte); font-weight: 600; cursor: default; }
-.carte-fil button[aria-current]::before { color: #6b6f78; }
 .carte-noms { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .nom-feu { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; white-space: nowrap; font: 600 0.78rem var(--police-titres); color: var(--mc-texte); background: rgba(24, 25, 28, 0.82); border: 0; border-left: 3px solid var(--couleur-feu); border-radius: 0 6px 6px 0; padding: 0.2rem 0.5rem; }
 .nom-feu:hover, .nom-feu:focus-visible { background: rgba(40, 42, 46, 0.95); }

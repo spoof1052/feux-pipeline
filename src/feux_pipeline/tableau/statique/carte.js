@@ -225,6 +225,15 @@
   }
 
   // --- Ensembles de grands feux : leurs noms posés sur la carte ------------------------------
+  var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  // « Aude, 5–7 août » (même format que nom_court_episode côté Python).
+  function nomCourt(e) {
+    var d = e.debut.split("-").map(Number), f = e.fin.split("-").map(Number), jours;
+    if (e.debut === e.fin) jours = f[2] + " " + MOIS[f[1] - 1];
+    else if (d[0] === f[0] && d[1] === f[1]) jours = d[2] + "\u2013" + f[2] + " " + MOIS[f[1] - 1];
+    else jours = d[2] + " " + MOIS[d[1] - 1] + " \u2013 " + f[2] + " " + MOIS[f[1] - 1];
+    return e.nom + ", " + jours;
+  }
   var nommes = [], nomDeRang = {};
   function poserNoms(n) {
     noms.textContent = "";
@@ -452,7 +461,7 @@
         repli = "Aucun grand feu sur cette période : la carte montre tous les feux probables. ";
       }
       nommes = (annee ? res[1][annee + "-" + saison] || [] : etiquettesPeriode).map(function (e) {
-        return { g: e.g, rangs: e.rangs, nom: e.nom_court || e.nom, couleur: e.couleur, lat: e.lat, lon: e.lon };
+        return { g: e.g, rangs: e.rangs, nom: e.nom_court || nomCourt(e), couleur: e.couleur, lat: e.lat, lon: e.lon };
       });
       nomDeRang = {}; nommes.forEach(function (e) { e.rangs.forEach(function (r) { nomDeRang[r] = e; }); });
       // On garde la zone affichée : on redescend le même chemin avec les nouveaux feux.
