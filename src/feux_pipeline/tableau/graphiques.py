@@ -76,9 +76,14 @@ def _mise_en_page(fig: go.Figure, hauteur: int) -> go.Figure:
     return fig
 
 
-def html(fig: go.Figure, ident: str) -> str:
+# Carte fixe : ni zoom, ni déplacement, ni barre d'outils ; le survol reste.
+CONFIG_FIXE = {**CONFIG, "scrollZoom": False, "doubleClick": False, "displayModeBar": False}
+
+
+def html(fig: go.Figure, ident: str, *, fixe: bool = False) -> str:
     """Fragment HTML d'une figure (sans le JavaScript de Plotly)."""
-    return fig.to_html(full_html=False, include_plotlyjs=False, config=CONFIG, div_id=ident)
+    config = CONFIG_FIXE if fixe else CONFIG
+    return fig.to_html(full_html=False, include_plotlyjs=False, config=config, div_id=ident)
 
 
 # Classes de la carte des départements : du crème (peu) au brun-rouge (beaucoup).
@@ -181,14 +186,25 @@ def carte_departements(
             },
         )
     )
+    # Cadre fixe serré sur la métropole et la Corse (pas de fitbounds : Plotly y ajoute une
+    # marge qui dézoome) ; la carte occupe tout le cadre au-dessus de la légende.
     fig.update_geos(
-        fitbounds="locations",
+        fitbounds=False,
         visible=False,
         projection={"type": "conic conformal", "parallels": [44, 49], "rotation": {"lon": 3}},
+        lonaxis={"range": [-4.9, 9.6]},
+        lataxis={"range": [41.3, 51.15]},
+        center={"lon": 2.4, "lat": 46.3},
         bgcolor="rgba(0,0,0,0)",
+        domain={"x": [0, 1], "y": [0.08, 1]},
     )
     fig = _mise_en_page(fig, 560)
     fig.update_layout(
+        # Hauteur donnée par le CSS (#carte-departements) : plus basse sur mobile.
+        height=None,
+        autosize=True,
+        dragmode=False,
+        margin={"l": 0, "r": 0, "t": 0, "b": 4},
         paper_bgcolor="rgba(0,0,0,0)",
         font={"color": TEXTE_CARTE},
         hoverlabel={

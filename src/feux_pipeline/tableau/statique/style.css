@@ -106,6 +106,8 @@ main > section:first-of-type > h2:first-child { margin-top: 0.5rem; }
 .graphique { min-width: 0; overflow: hidden; margin: 0.75rem 0 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem; box-shadow: var(--ombre); }
 /* Carte de l'accueil : fond sombre à grille de points, comme la carte des feux. */
 .graphique.carte-sombre { background: #26282c radial-gradient(circle, #3b3e44 1.1px, transparent 1.4px) 0 0 / 8px 8px; border-color: #2e3035; border-radius: calc(var(--radius) * 1.6); }
+.graphique.carte-sombre #carte-departements { height: 560px !important; }
+@media (max-width: 600px) { .graphique.carte-sombre #carte-departements { height: 440px !important; } }
 .deux-colonnes > * { min-width: 0; } /* sinon un graphique peut déborder de sa colonne */
 .deux-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1.5rem; }
 .petits-multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
