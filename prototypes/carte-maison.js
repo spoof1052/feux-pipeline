@@ -111,7 +111,7 @@ aside h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:-.02em; lin
   let vue = { k: 1, x: 0, y: 0 };
   function cadrer(feature) {
     const [[x0, y0], [x1, y1]] = chemin.bounds(feature);
-    const k = Math.min(40, 0.86 / Math.max((x1 - x0) / W, (y1 - y0) / (H - 40)));
+    const k = Math.min(150, 0.86 / Math.max((x1 - x0) / W, (y1 - y0) / (H - 40)));
     return { k, x: W / 2 - k * (x0 + x1) / 2, y: (H + 20) / 2 - k * (y0 + y1) / 2 };
   }
 
@@ -149,10 +149,14 @@ aside h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:-.02em; lin
   // de 1 km. Les cellules sans feu restent des points sombres (le motif de fond).
   const ESPACE = 8;
   let grille = []; // {x, y (écran à vue courante), mj, mailles}
+  let pasEcran = ESPACE; // espacement des points à l'écran (plus grand au niveau commune)
   function construireGrille() {
     const n = pile[pile.length - 1];
     const zone = n.feature || france;
-    const pas = ESPACE / vue.k; // en pixels de projection
+    // Jamais plus fin que la maille de 1 km (0,01°) : au niveau commune, un point par maille.
+    const pasMaille = Math.abs(proj([3.01, 46.5])[0] - proj([3, 46.5])[0]);
+    const pas = Math.max(ESPACE / vue.k, pasMaille); // en pixels de projection
+    pasEcran = pas * vue.k;
     const [[x0, y0], [x1, y1]] = chemin.bounds(zone);
     const cellules = new Map();
     n.mailles.forEach((m) => {
@@ -175,12 +179,12 @@ aside h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:-.02em; lin
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.globalAlpha = alpha;
-    const r0 = ESPACE * 0.16;
+    const r0 = Math.min(ESPACE * 0.16, 2.5);
     for (const g of grille) {
       const x = vue.x + vue.k * g.px, y = vue.y + vue.k * g.py;
       if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
       if (!g.mj) { ctx.fillStyle = "#3a3d43"; ctx.beginPath(); ctx.arc(x, y, r0, 0, 7); ctx.fill(); continue; }
-      const r = Math.min(ESPACE * 0.48, r0 + 1.1 + Math.sqrt(g.mj) * 0.55);
+      const r = pasEcran > ESPACE * 1.5 ? pasEcran * 0.38 : Math.min(ESPACE * 0.48, r0 + 1.1 + Math.sqrt(g.mj) * 0.55);
       ctx.fillStyle = couleur(g.mj);
       ctx.shadowColor = couleur(g.mj); ctx.shadowBlur = g.mj >= 15 ? 8 : 3;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
@@ -286,7 +290,7 @@ aside h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:-.02em; lin
   // Survol et clic sur un point de feu : bulle détaillée ; le clic descend d'un niveau.
   function pointSous(ev) {
     const r = scene.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-    let best = null, dmin = ESPACE * 0.7;
+    let best = null, dmin = Math.max(ESPACE, pasEcran) * 0.7;
     for (const g of grille) {
       if (!g.mj) continue;
       const d = Math.hypot(vue.x + vue.k * g.px - x, vue.y + vue.k * g.py - y);
