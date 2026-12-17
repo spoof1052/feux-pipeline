@@ -1,9 +1,10 @@
+{% from "_macros.html.j2" import info %}
 {# Barre de filtres commune à l'accueil et aux régions : année et saison. Les données
    viennent du bloc JSON écrit juste en dessous ; filtres.js refait les graphiques. #}
 <form class="filtres" aria-label="Filtrer la période">
-  <label>Feux
+  <label>Feux {% call info("Grand feu") %}Un feu qui a touché au moins {{ filtres.seuil }} km² en cumulant ses jours : {{ filtres.seuil }} km² en un jour, ou 1 km² pendant {{ filtres.seuil }} jours. Ce seuil écarte la plupart des brûlages d'une journée. <a href="methode.html#grand-feu">Définitions</a>{% endcall %}
     <select id="filtre-feux">
-      <option value="grands">Grands feux ({{ filtres.seuil }} mailles-jours et plus)</option>
+      <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
     </select>
   </label>

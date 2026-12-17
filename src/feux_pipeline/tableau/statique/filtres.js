@@ -159,7 +159,7 @@
     var total = 0, touches = 0;
     Object.keys(parDep).forEach(function (c) { if (D.departements[c]) { total += parDep[c].m; if (parDep[c].m > 0) touches++; } });
     if (resume) {
-      resume.textContent = nombre(total) + " mailles-jours en feu" + (feux === "grands" ? " dans de grands feux" : "") +
+      resume.textContent = nombre(total) + " km² en feu" + (feux === "grands" ? " dans de grands feux" : "") +
         ", " + touches + " départements touchés" +
         (annee ? " en " + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
     }

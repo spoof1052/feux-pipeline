@@ -1,6 +1,34 @@
 {% extends "base.html.j2" %}
 {% block contenu %}
-<h2>Méthode et limites</h2>
+<h2>Aspects techniques</h2>
+<p class="aide">
+  Les définitions, méthodes et limites derrière les chiffres du site. L'état de la collecte et des
+  contrôles du jour est sur la page <a href="sante.html">Santé du pipeline</a>.
+</p>
+
+<section id="lexique">
+  <h3>Les mots du site</h3>
+  <dl class="lexique">
+    <dt id="detection">Détection</dt>
+    <dd>Un point anormalement chaud vu par un satellite, pas un incendie confirmé. Un pixel couvre environ 14 ha (VIIRS) à 100 ha (MODIS) : le feu est quelque part à l'intérieur.</dd>
+    <dt id="feu-probable">Feu probable</dt>
+    <dd>Une détection gardée après tri : ni de faible confiance, ni sur un site industriel, ni sur une source de chaleur qui revient tous les jours (voir plus bas).</dd>
+    <dt id="feu">Feu</dt>
+    <dd>Les feux probables sont découpés en carrés d'environ 1 km² (0,01°). Un feu regroupe les carrés vus en feu voisins (à 2 km près), le même jour ou le jour suivant, de proche en proche. Les tables de données l'appellent « épisode ».</dd>
+    <dt id="grand-feu">Grand feu</dt>
+    <dd>Un feu d'au moins {{ seuil_grand_feu }} km² en feu (voir ci-dessous) : par exemple {{ seuil_grand_feu }} km² en un jour, ou 1 km² brûlant {{ seuil_grand_feu }} jours de suite. Ce seuil écarte la plupart des brûlages d'une journée.</dd>
+    <dt id="km2-en-feu">km² en feu</dt>
+    <dd>La mesure des cartes et graphiques : la surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Elle ne dépend pas du nombre de satellites en service, ce qui permet de comparer les années. Dans les tables de données, elle s'appelle « mailles-jours ».</dd>
+    <dt id="ensemble">Ensemble de feux</dt>
+    <dd>Des grands feux proches (moins de 30 km et 7 jours d'écart), réunis sous un nom sur la carte.</dd>
+    <dt id="ecobuage">Écobuage</dt>
+    <dd>Brûlage pastoral des estives, souvent autorisé : feu de végétation qui démarre entre novembre et avril, sur au moins 20 % de lande ou de pelouse.</dd>
+    <dt id="brulage-agricole">Brûlage agricole</dt>
+    <dd>Feu sur des terres cultivées, d'après l'occupation du sol (Corine Land Cover 2018).</dd>
+    <dt id="satellites">MODIS et VIIRS</dt>
+    <dd>Les deux instruments. MODIS (pixels de 1 km) observe depuis 2000 ; VIIRS (375 m) depuis 2012 et voit des feux plus petits. Les courbes les séparent : les additionner ferait croire à une hausse en 2012.</dd>
+  </dl>
+</section>
 
 <section>
   <h3>D'où viennent les données</h3>
@@ -44,11 +72,6 @@
     <tbody>{% for e in exclusions %}<tr><td>{{ e.motif }}</td><td class="nombre">{{ e.nb | nombre }}</td></tr>{% endfor %}</tbody>
   </table>
   <p>
-    La mesure principale est la <strong>maille en feu</strong> : une maille de 0,01° (~1 km²) où au moins un
-    satellite a vu un feu dans la journée. Contrairement au nombre de détections, elle ne dépend pas du
-    nombre de satellites en service, ce qui permet de comparer des années entre elles.
-  </p>
-  <p>
     FIRMS publie chaque détection deux fois : en quasi temps réel (NRT), puis dans une archive
     retraitée (SP), avec plusieurs mois de retard. Pour un satellite et un jour donnés, l'archive
     remplace le NRT dès qu'elle est chargée : une détection n'est jamais comptée deux fois.
@@ -70,7 +93,7 @@
   </table>
 </section>
 
-<section>
+<section id="bdiff">
   <h3>Quelle part des feux déclarés est détectée ?</h3>
   <p>
     Les détections sont croisées avec la Base de données sur les incendies de forêts en France
@@ -89,8 +112,13 @@
   </p>
 </section>
 
-<section>
-  <h3>Données ouvertes et documentation</h3>
+<section id="telecharger">
+  <h3>Télécharger les données</h3>
+  <p>
+    Tables publiées au format Parquet (détail dans le <a href="donnees/manifest.json">manifeste</a>) :
+    {% for t in manifeste.lignes %}{% if not loop.first %} · {% endif %}<a href="donnees/{{ t }}.parquet" title="{{ t }}">{{ libelles_tables.get(t, t) }}</a>{% endfor %}
+    {% if depot %} · <a href="{{ depot }}">code source</a>{% endif %}
+  </p>
   <p>
     Les tables principales (détections, mailles en feu, épisodes, feux déclarés, départements)
     sont téléchargeables au format GeoParquet, lisible par QGIS, GeoPandas ou DuckDB :
@@ -109,7 +137,7 @@
   <h3>Limites connues</h3>
   <ul>
     <li>Les satellites passent quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>
-    <li>Une détection ne donne pas la surface brûlée : la maille dit qu'il y a un feu, pas son étendue.</li>
+    <li>Une détection ne donne pas la surface brûlée : un km² « en feu » dit qu'il y a un feu dedans, pas qu'il a entièrement brûlé.</li>
     <li>Les données « temps quasi réel » des derniers mois sont provisoires ; elles sont remplacées par l'archive consolidée de la NASA quand elle est chargée.</li>
     <li>Les outre-mer ne sont pas couverts par la zone interrogée. La BDIFF recense aussi leurs feux, mais ils sont exclus des taux de détection.</li>
     <li>Les satellites voient tous les feux, quelle qu'en soit la cause : écobuage, brûlage agricole, incendie. Seuls les feux déclarés de la BDIFF sont des incendies de forêt.</li>

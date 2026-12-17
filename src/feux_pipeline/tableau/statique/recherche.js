@@ -187,8 +187,8 @@
       communes.nom[i] + " (" + communes.dep[i] + "), dans un rayon de " + rayon + " km" +
       (saison === "ete" ? ", en été" : saison === "hors_ete" ? ", hors été" : "");
     document.getElementById("r-mailles").textContent = nombre(points.length);
-    document.getElementById("r-mailles-libelle").textContent = "mailles-jours en feu" +
-      (feux === "grands" ? " dans de grands feux" : "") + " (environ 1 km² vu en feu un jour donné)";
+    document.getElementById("r-mailles-libelle").textContent = "km² en feu" +
+      (feux === "grands" ? " dans de grands feux" : "") + ", cumulés jour après jour";
     document.getElementById("r-annees").textContent = Object.keys(parAnnee).length;
     document.getElementById("r-dernier").textContent = dernier >= 0 ? dateFr(dateDuJour(dernier)) : "aucun";
     var feux = [];
@@ -208,7 +208,7 @@
         marker: { size: taille, color: couleur, opacity: 0.85 },
         text: pts.map(function (p) {
           return dateFr(p.d) + "<br>" + p.n + " détection(s)" + (p.frp !== null ? ", " + nombre(p.frp, 1) + " MW" : "") +
-            "<br>épisode de " + p.e + " maille(s)-jour(s), à " + nombre(p.km, 1) + " km du centre de la commune";
+            "<br>" + (p.e < P.seuil ? "Petit feu (moins de " + P.seuil + " km²)" : "Grand feu · " + nombre(p.e) + " km² en feu") + ", à " + nombre(p.km, 1) + " km du centre de la commune";
         }),
         hovertemplate: "%{text}<extra></extra>"
       };

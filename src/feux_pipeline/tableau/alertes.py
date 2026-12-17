@@ -133,7 +133,7 @@ def description(e: dict[str, Any]) -> str:
     """Une phrase lisible dans un lecteur de flux."""
     jours = "jour" if e["nb_jours"] == 1 else "jours"
     texte = (
-        f"{e['nb_mailles_jours']} mailles-jours en feu (environ {e['nb_mailles']} km² touchés) "
+        f"{e['nb_mailles_jours']} km² en feu cumulés (environ {e['nb_mailles']} km² touchés) "
         f"sur {e['nb_jours']} {jours}, du {e['date_debut']:%d/%m/%Y} au {e['date_fin']:%d/%m/%Y}."
     )
     if e.get("type_feu"):
@@ -163,7 +163,7 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
             "    <item>\n"
             f"      <title>{genre}"
             f" : {escape(e['nom_departement'] or 'hors département')}"
-            f" ({e['nb_mailles_jours']} mailles-jours)</title>\n"
+            f" ({e['nb_mailles_jours']} km² en feu)</title>\n"
             f"      <link>{escape(base + lien_carte(e))}</link>\n"
             f"      <description>{escape(description(e))}</description>\n"
             f'      <guid isPermaLink="false">feux-pipeline:{escape(e["episode_id"])}</guid>\n'

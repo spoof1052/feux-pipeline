@@ -1,3 +1,4 @@
+{% from "_macros.html.j2" import info %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -18,11 +19,11 @@
     <div class="conteneur">
       <div class="entete-haut">
         <h1><a href="index.html"><span class="logo" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 2c.6 3.2 2.4 4.9 4 6.6 1.6 1.7 3 3.6 3 6.4A7 7 0 0 1 5 15c0-2.4 1-4.2 2.6-5.6.2 1.7.9 2.9 2.1 3.6C9.4 9.1 10.4 5.2 12 2Z"/></svg></span>Feux détectés par satellite en France</a></h1>
-        <p class="surtitre">Pipeline ouvert · mis à jour chaque jour</p>
+        <p class="surtitre">Mis à jour chaque matin</p>
       </div>
       <nav aria-label="Pages">
         <ul>
-          {% for p in pages %}
+          {% for p in pages if p.dans_menu %}
           <li><a href="{{ p.fichier }}"{% if p.fichier == page.fichier %} aria-current="page"{% endif %}>{{ p.libelle_menu }}</a></li>
           {% endfor %}
         </ul>
@@ -33,8 +34,8 @@
   <main class="conteneur">
     <p class="fraicheur">
       Données du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}
-      · publiées le {{ manifeste.publie_le | date_fr }} après {{ manifeste.controles.build.pass | default(0) | nombre }} contrôles réussis
-      {% if manifeste.alertes %}<span class="alerte">· {{ manifeste.alertes }} alerte(s) non bloquante(s), voir <a href="methode.html">Méthode</a></span>{% endif %}
+      · mises à jour le {{ manifeste.publie_le | date_fr }}
+      {% call info("Contrôles des données") %}Publiées après {{ manifeste.controles.build.pass | default(0) | nombre }} contrôles de qualité réussis.{% if manifeste.alertes %} {{ manifeste.alertes }} alerte(s) non bloquante(s).{% endif %} Détails dans <a href="sante.html">Santé du pipeline</a>.{% endcall %}
     </p>
     {% block contenu %}{% endblock %}
   </main>
@@ -47,12 +48,12 @@
         · surfaces brûlées : <a href="https://forest-fire.emergency.copernicus.eu/">EFFIS</a> (© Union européenne, CC BY 4.0)
         · météo : <a href="https://open-meteo.com/">Open-Meteo</a> (réanalyse ERA5, Copernicus, CC BY 4.0)
         · contours des départements et des communes : <a href="https://www.data.gouv.fr/">data.gouv.fr</a>, licence ODbL.
-        Une détection satellite n'est pas un incendie confirmé : voir <a href="methode.html">Méthode et limites</a>.
+        Une détection satellite n'est pas un incendie confirmé.
       </p>
       <p>
-        Données publiées téléchargeables (format Parquet, détail dans le <a href="donnees/manifest.json">manifeste</a>) :
-        {% for t in manifeste.lignes %}{% if not loop.first %} · {% endif %}<a href="donnees/{{ t }}.parquet" title="{{ t }}">{{ libelles_tables.get(t, t) }}</a>{% endfor %}
-        {% if depot %} · <a href="{{ depot }}">code source</a>{% endif %}
+        <a href="methode.html">Aspects techniques</a> · <a href="sante.html">Santé du pipeline</a>
+        · <a href="methode.html#telecharger">Télécharger les données</a>
+        {% if depot %} · <a href="{{ depot }}">Code source</a>{% endif %}
       </p>
       <p>Nous remercions le système FIRMS (Fire Information for Resource Management System) de la NASA, qui fait partie de l'ESDIS, pour l'usage de ses données.</p>
       <p>Site statique : aucun cookie, aucun traceur. Seuls les fonds de carte viennent d'ailleurs (OpenFreeMap, EOX).</p>
@@ -64,6 +65,37 @@
     window.addEventListener("load", function () {
       document.querySelectorAll(".js-plotly-plot").forEach(function (g) { Plotly.Plots.resize(g); });
     });
+    // Bulles d'information : un toucher ou Entrée les ouvre et les ferme, Échap les ferme,
+    // et une bulle qui déborderait de l'écran est ramenée dedans.
+    // La bulle est en position fixe : on la place sous le « i », ou au-dessus s'il manque la place.
+    function placer(bouton, bulle) {
+      var b = bouton.getBoundingClientRect(), r = bulle.getBoundingClientRect();
+      var largeur = document.documentElement.clientWidth, hauteur = document.documentElement.clientHeight;
+      var gauche = Math.min(Math.max(8, b.left + b.width / 2 - r.width / 2), largeur - 8 - r.width);
+      var haut = b.bottom + 6 + r.height > hauteur && b.top - 6 - r.height > 0 ? b.top - 6 - r.height : b.bottom + 6;
+      bulle.style.left = gauche + "px";
+      bulle.style.top = haut + "px";
+    }
+    function fermer(sauf) {
+      document.querySelectorAll('.info-bouton[aria-expanded="true"]').forEach(function (b) {
+        if (b !== sauf) b.setAttribute("aria-expanded", "false");
+      });
+    }
+    document.querySelectorAll(".info").forEach(function (info) {
+      var bouton = info.firstElementChild, bulle = bouton.nextElementSibling;
+      ["mouseenter", "focusin"].forEach(function (e) { info.addEventListener(e, function () { placer(bouton, bulle); }); });
+      bouton.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ouvrir = bouton.getAttribute("aria-expanded") !== "true";
+        fermer(bouton);
+        bouton.setAttribute("aria-expanded", String(ouvrir));
+        if (ouvrir) placer(bouton, bulle);
+      });
+    });
+    document.addEventListener("click", function (e) { if (!e.target.closest(".info-bulle")) fermer(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermer(); });
+    // Une bulle fixe ne suit pas le défilement : on ferme celles ouvertes au toucher.
+    window.addEventListener("scroll", function () { fermer(); }, { passive: true });
     // Sur mobile, le menu défile à l'horizontale : on y amène la page courante.
     var courante = document.querySelector("nav [aria-current]");
     if (courante && courante.parentNode.parentNode.scrollWidth > courante.parentNode.parentNode.clientWidth) {
@@ -81,7 +113,7 @@
       <button id="chat-fermer" class="chat-fermer" type="button" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
     <div id="chat-fil" class="chat-fil" aria-live="polite">
-      <p class="chat-bulle chat-reponse">Posez une question sur les feux en France : régions, départements, grands épisodes, saisons, feux déclarés…</p>
+      <p class="chat-bulle chat-reponse">Posez une question sur les feux en France : régions, départements, grands feux, saisons, feux déclarés…</p>
     </div>
     <form id="chat-formulaire" class="chat-formulaire">
       <label for="chat-champ" class="visuellement-cache">Votre question</label>

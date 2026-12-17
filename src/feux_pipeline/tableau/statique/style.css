@@ -259,3 +259,18 @@ summary:hover { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Bulle d'information (macro info) : visible au survol, au focus clavier, ou au toucher. */
+.info { position: relative; display: inline-block; vertical-align: 0.1em; margin-left: 0.25rem; }
+.info-bouton { width: 1.05rem; height: 1.05rem; padding: 0; border: 1px solid var(--input); border-radius: 50%; background: var(--card); color: var(--muted-foreground); font: italic 600 0.68rem/1 Georgia, serif; cursor: help; }
+.info-bouton:hover, .info-bouton[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
+/* position: fixed, placée par le script de base.html.j2 : échappe aux tuiles et tableaux en overflow: hidden. */
+.info-bulle { position: fixed; z-index: 1100; left: 0; top: 0; width: max-content; max-width: min(22rem, calc(100vw - 1rem)); padding: 0.65rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--foreground); box-shadow: 0 6px 20px rgba(28, 25, 23, 0.14); font-size: 0.82rem; font-weight: 400; font-style: normal; line-height: 1.45; text-align: left; letter-spacing: normal; text-transform: none; visibility: hidden; opacity: 0; transition: opacity 0.12s; }
+/* Pont invisible entre le « i » et la bulle : la souris peut y entrer pour suivre un lien. */
+.info-bulle::before { content: ""; position: absolute; left: 0; right: 0; top: -0.45rem; height: 0.45rem; }
+.info:hover .info-bulle, .info:focus-within .info-bulle, .info-bouton[aria-expanded="true"] + .info-bulle { visibility: visible; opacity: 1; }
+.info-bulle .ligne { display: block; margin: 0 0 0.4rem; } .info-bulle .ligne:last-child { margin: 0; }
+.lexique { display: grid; grid-template-columns: max-content 1fr; gap: 0.55rem 1.25rem; max-width: 90ch; }
+.lexique dt { font-weight: 600; }
+.lexique dd { margin: 0; color: var(--muted-foreground); }
+@media (max-width: 640px) { .lexique { grid-template-columns: 1fr; gap: 0.15rem; } .lexique dd { margin-bottom: 0.6rem; } }
