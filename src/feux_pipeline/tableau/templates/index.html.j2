@@ -20,7 +20,7 @@
   {% include "_filtres.html.j2" %}
   <p class="aide">Plus le département est foncé, plus il a brûlé sur la période choisie.
     {% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}</p>
-  <figure class="graphique">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
   <p class="aide">
     <strong>{{ premier_departement.nom_departement }}, en tête, brûle surtout en hiver</strong>

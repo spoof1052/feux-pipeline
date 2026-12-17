@@ -83,6 +83,13 @@ def html(fig: go.Figure, ident: str) -> str:
 
 # Classes de la carte des départements : du crème (peu) au brun-rouge (beaucoup).
 COULEURS_CLASSES = ("#fdeedc", "#fdba74", "#f97316", "#c2410c", "#7c2d12")
+# Carte de l'accueil, sur fond sombre comme la carte des feux : de l'ocre éteint (peu) au
+# rouge (beaucoup), la rampe des points de la carte des feux.
+COULEURS_CARTE = ("#5b5233", "#f7d35c", "#f4a53b", "#ec7030", "#c63a2b")
+FOND_CARTE = "#26282c"
+TRAIT_CARTE = "#45484f"
+TEXTE_CARTE = "#ecebe9"
+TEXTE_CARTE_2 = "#a8a6a2"
 
 
 def _arrondi_lisible(v: float) -> int:
@@ -117,13 +124,17 @@ def _fmt(v: float) -> str:
 def carte_departements(
     geojson: dict[str, Any], valeurs: dict[str, float], libelle: str
 ) -> go.Figure:
-    """Carte choroplèthe en classes de quantiles : une valeur par département (0 si aucun)."""
+    """Carte choroplèthe en classes de quantiles : une valeur par département (0 si aucun).
+
+    Même apparence que la carte des feux : fond sombre (sa grille de points vient du CSS),
+    projection conique conforme de Lambert, couleurs de la rampe des feux.
+    """
     codes = [f["id"] for f in geojson["features"]]
     noms = [f["properties"]["nom"] for f in geojson["features"]]
     brutes = [valeurs.get(c, 0) for c in codes]
     bornes = bornes_classes(brutes)
     nb = len(bornes) + 1
-    couleurs = COULEURS_CLASSES[len(COULEURS_CLASSES) - nb :]
+    couleurs = COULEURS_CARTE[len(COULEURS_CARTE) - nb :]
     classe = [sum(1 for b in bornes if v >= b) for v in brutes]
     # Échelle en paliers : chaque classe occupe une bande de couleur unie.
     echelle = []
@@ -147,23 +158,46 @@ def carte_departements(
             colorscale=echelle,
             zmin=-0.5,
             zmax=nb - 0.5,
-            marker={"line": {"color": GRILLE, "width": 0.6}},
+            marker={"line": {"color": TRAIT_CARTE, "width": 0.6}},
             customdata=list(zip(noms, brutes, strict=True)),
             hovertemplate="<b>%{customdata[0]}</b> (%{location})<br>"
             + libelle
             + " : %{customdata[1]:,}<extra></extra>",
             colorbar={
-                "title": {"text": libelle, "side": "right"},
-                "thickness": 14,
+                # Légende en bandeau sous la carte : la carte garde toute la largeur (mobile).
+                "orientation": "h",
+                "x": 0.5,
+                "xanchor": "center",
+                "y": 0,
+                "yanchor": "top",
+                "len": 0.96,
+                "title": {"text": libelle, "side": "top", "font": {"color": TEXTE_CARTE_2}},
+                "thickness": 10,
+                "outlinewidth": 0,
                 "tickvals": list(range(nb)),
                 "ticktext": textes,
+                "tickfont": {"color": TEXTE_CARTE_2, "size": 10},
+                "tickangle": 0,
             },
         )
     )
     fig.update_geos(
-        fitbounds="locations", visible=False, projection_type="mercator", bgcolor=SURFACE
+        fitbounds="locations",
+        visible=False,
+        projection={"type": "conic conformal", "parallels": [44, 49], "rotation": {"lon": 3}},
+        bgcolor="rgba(0,0,0,0)",
     )
-    return _mise_en_page(fig, 560)
+    fig = _mise_en_page(fig, 560)
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        font={"color": TEXTE_CARTE},
+        hoverlabel={
+            "bgcolor": FOND_CARTE,
+            "bordercolor": TRAIT_CARTE,
+            "font": {"color": TEXTE_CARTE},
+        },
+    )
+    return fig
 
 
 def carte_niveaux(

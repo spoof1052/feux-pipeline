@@ -12,7 +12,7 @@
   var choixFeux = document.getElementById("filtre-feux");
   var resume = document.getElementById("filtre-resume");
   var ESPACE = " ";
-  var COULEURS = D.couleurs; // graphiques.COULEURS_CLASSES, du moins au plus brûlé
+  var COULEURS = D.couleurs; // graphiques.COULEURS_CARTE, du moins au plus brûlé
   var LIBELLE_SAISON = { tout: "", ete: ", été (juin à octobre)", hors_ete: ", hors été" };
 
   function nombre(v, dec) {
