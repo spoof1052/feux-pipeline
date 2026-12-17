@@ -49,9 +49,11 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
     )
     table(
         "dim_regions",
-        "select * from (values ('93', 'Provence-Alpes-Côte d''Azur', 2, true, 11060.0), "
-        "('53', 'Bretagne', 1, true, 6733.0)) as t(code_region, nom_region, nb_departements, "
-        "est_metropole, superficie_km2)",
+        "select * from (values ('93', 'Provence-Alpes-Côte d''Azur', 2, true, 11060.0, "
+        f"'{json.dumps(carre(5, 43, 2))}'), "
+        f"('53', 'Bretagne', 1, true, 6733.0, '{json.dumps(carre(-4.5, 48))}')) "
+        "as t(code_region, nom_region, nb_departements, est_metropole, superficie_km2, "
+        "geometrie_geojson)",
     )
     table(
         "fct_detections",
@@ -150,11 +152,13 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
         "dim_communes",
         """
         select * from (values
-            ('13001', 'Aix-en-Provence', '13', 'Bouches-du-Rhône', 43.53, 5.44),
-            ('83001', 'Saint-Étienne-du-Var', '83', 'Var', 43.41, 6.21),
-            ('83002', 'Le Luc', '83', 'Var', 43.39, 6.31)
+            ('13001', 'Aix-en-Provence', '13', 'Bouches-du-Rhône', 43.53, 5.44,
+             '{"type":"Polygon","coordinates":[[[5.4,43.5],[5.5,43.5],[5.5,43.6],[5.4,43.5]]]}'),
+            ('83001', 'Saint-Étienne-du-Var', '83', 'Var', 43.41, 6.21,
+             '{"type":"Polygon","coordinates":[[[6.2,43.4],[6.3,43.4],[6.3,43.5],[6.2,43.4]]]}'),
+            ('83002', 'Le Luc', '83', 'Var', 43.39, 6.31, null)
         ) as t(code_commune, nom_commune, code_departement, nom_departement, latitude,
-               longitude)
+               longitude, contour_carte)
         """,
     )
     table(
@@ -662,15 +666,14 @@ def test_carte_des_points(publication: Path):
     pub.fermer()
     assert ctx["nb_points"] == 5
     assert ctx["nb_probables"] == 3
-    assert "Écartée : site industriel (Aciérie)" in ctx["carte"]
-    assert "Pixel au sol : 390 m \N{MULTIPLICATION SIGN} 360 m" in ctx["carte"]
-    assert "Écartée : confiance faible" in ctx["carte"]
-    assert "Photos aériennes" in ctx["carte"]
+    # La carte est dessinée dans le navigateur (carte.js) : la page n'en porte que les données.
+    assert ctx["carte"] is True
     # Ensembles : le plus grand prend la première couleur et son nom est écrit sur la carte.
     assert [e["nom_court"] for e in ctx["episodes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
     assert ctx["episodes"][0]["couleur"] == graphiques.COULEURS_EPISODES[0]
+    assert [e["nom"] for e in ctx["etiquettes"]] == ["Bouches-du-Rhône, 1 déc.", "Var, 3 déc."]
     assert ctx["nb_episodes"] == 2
-    assert "Feu probable · feu Var, décembre 2026" in ctx["carte"]
+    assert ctx["filtres_carte"]["departements"]["83"] == "Var"
 
 
 def test_nom_court_episode():
@@ -796,6 +799,21 @@ def test_fichiers_de_l_exploration(publication: Path, tmp_path: Path):
     episodes = json.loads((dossier / "episodes.json").read_text())
     assert [e["nom"] for e in episodes["2026-tout"]] == ["Bouches-du-Rhône", "Var"]
     assert episodes["2026-hors_ete"] == episodes["2026-tout"] and "2026-ete" not in episodes
+    # Contours de la carte des feux : régions, départements (avec leur région), communes
+    # par département (celles sans contour sont omises).
+    regions = json.loads((dossier / "fonds" / "regions.json").read_text())
+    assert [f["id"] for f in regions["features"]] == ["53", "93"]
+    deps = json.loads((dossier / "fonds" / "departements.json").read_text())
+    assert {f["id"]: f["properties"]["region"] for f in deps["features"]} == {
+        "13": "93",
+        "29": "53",
+        "83": "93",
+    }
+    var = json.loads((dossier / "fonds" / "communes" / "83.json").read_text())
+    assert [(f["id"], f["properties"]["nom"]) for f in var["features"]] == [
+        ("83001", "Saint-Étienne-du-Var")
+    ]
+    assert var["features"][0]["geometry"]["type"] == "Polygon"
     assert all(t > 0 for t in tailles.values())
 
 
@@ -834,15 +852,6 @@ def test_page_de_recherche_sans_index(publication: Path, tmp_path: Path):
     build.generer(publication, sortie)
     html = (sortie / "recherche.html").read_text(encoding="utf-8")
     assert "Pas encore disponible" in html and "recherche.js" not in html
-
-
-def test_empreinte_du_pixel():
-    rect = graphiques.empreinte(45.0, 2.0, 1.0, 0.5)
-    assert rect[0] == rect[-1]
-    hauteur_km = (rect[2][1] - rect[0][1]) * 111.32
-    largeur_km = (rect[1][0] - rect[0][0]) * 111.32 * 0.7071
-    assert round(hauteur_km, 3) == 0.5
-    assert round(largeur_km, 2) == 1.0
 
 
 # --- site complet -----------------------------------------------------------------------
@@ -1149,3 +1158,16 @@ def test_une_chance_sur():
     assert pages._une_chance_sur(0.9) == "presque certain"
     assert pages._une_chance_sur(0.000123) == "1 sur 8\N{NARROW NO-BREAK SPACE}100"
     assert pages._une_chance_sur(0) == "moins de 1 sur 1 000 000"
+
+
+def test_contours_orientes_pour_d3():
+    # GeoJSON (RFC 7946) : extérieur dans le sens inverse des aiguilles d'une montre.
+    # d3-geo attend l'inverse, sinon la zone désigne tout le globe sauf elle.
+    exterieur = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
+    trou = [[0.2, 0.2], [0.2, 0.8], [0.8, 0.8], [0.8, 0.2], [0.2, 0.2]]
+    g = carto.orienter_pour_d3({"type": "Polygon", "coordinates": [exterieur, trou]})
+    assert g["coordinates"][0] == exterieur[::-1]  # retourné : sens horaire
+    assert g["coordinates"][1] == trou[::-1]  # trou retourné : sens anti-horaire
+    # Déjà dans le bon sens : inchangé (et MultiPolygon traité morceau par morceau).
+    multi = carto.orienter_pour_d3({"type": "MultiPolygon", "coordinates": [[exterieur[::-1]]]})
+    assert multi["coordinates"] == [[exterieur[::-1]]]

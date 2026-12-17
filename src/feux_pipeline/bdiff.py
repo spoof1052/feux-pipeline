@@ -42,6 +42,7 @@ import httpx
 from feux_pipeline import storage
 from feux_pipeline.config import ConfigError, Settings, load_settings
 from feux_pipeline.reference import ReferentielError, download
+from feux_pipeline.tableau.carto import simplifier_geometrie
 
 log = logging.getLogger("feux_pipeline.bdiff")
 
@@ -64,6 +65,10 @@ DEBUT_ENTETE = "Année"
 MAX_LIGNES_AVANT_ENTETE = 10
 # En dessous, l'appariement manquerait trop de communes : le fichier est suspect.
 MIN_PART_COMMUNES_TROUVEES = 0.9
+
+# Contour des communes pour la carte du site : ~60 m près, assez pour une commune affichée
+# sur quelques centaines de pixels, et le fichier d'un département reste léger.
+TOLERANCE_CONTOUR_COMMUNE = 0.0006
 
 
 class BdiffError(RuntimeError):
@@ -239,9 +244,12 @@ def est_metropole(code_departement: str | None) -> bool:
     return code_departement is not None and len(code_departement) == 2
 
 
-def centres_communes(data: dict[str, Any]) -> list[tuple[str, str, str, float, float]]:
-    """(code, nom, département, longitude, latitude) de chaque commune de métropole."""
-    centres: dict[str, tuple[str, str, str, float, float]] = {}
+def centres_communes(
+    data: dict[str, Any],
+) -> list[tuple[str, str, str, float, float, str]]:
+    """(code, nom, département, longitude, latitude, contour allégé) de chaque commune de
+    métropole. Le contour (GeoJSON) sert à la carte des feux, zoomée sur un département."""
+    centres: dict[str, tuple[str, str, str, float, float, str]] = {}
     for feature in data.get("features", []):
         props = feature.get("properties") or {}
         code, dep, geometrie = props.get("code"), props.get("departement"), feature.get("geometry")
@@ -250,7 +258,10 @@ def centres_communes(data: dict[str, Any]) -> list[tuple[str, str, str, float, f
         if geometrie.get("type") not in {"Polygon", "MultiPolygon"}:
             continue
         lon, lat = centre_geometrie(geometrie)
-        centres[code] = (str(code), str(props.get("nom") or ""), str(dep), lon, lat)
+        contour = json.dumps(
+            simplifier_geometrie(geometrie, TOLERANCE_CONTOUR_COMMUNE), separators=(",", ":")
+        )
+        centres[code] = (str(code), str(props.get("nom") or ""), str(dep), lon, lat, contour)
     return list(centres.values())
 
 
@@ -285,7 +296,7 @@ def charger_communes(
     lignes: Sequence[tuple[str, str, str | None, str]],
     demandees: Iterable[str],
     *,
-    centres: Sequence[tuple[str, str, str, float, float]] = (),
+    centres: Sequence[tuple[str, str, str, float, float, str]] = (),
     source_url: str,
     now: datetime,
 ) -> int:
@@ -293,7 +304,8 @@ def charger_communes(
     try:
         con.execute("delete from raw.ref_communes_centres")
         con.executemany(
-            "insert into raw.ref_communes_centres values (?, ?, ?, ?, ?, ?, ?)",
+            "insert into raw.ref_communes_centres (code, nom, code_departement, longitude, "
+            "latitude, contour_carte, source_url, loaded_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
             [(*c, source_url, now) for c in centres],
         )
         con.execute("delete from raw.ref_communes")
@@ -345,8 +357,12 @@ def run(
         demandes = {
             r[0] for r in con.execute("select code from raw.ref_communes_demandees").fetchall()
         }
-        # Les centres de toutes les communes (recherche du site) : téléchargés une fois.
-        sans_centres = not storage.scalaire(con, "select count(*) from raw.ref_communes_centres")
+        # Les centres et contours de toutes les communes (recherche et carte du site) :
+        # téléchargés une fois, ou de nouveau s'il manque des contours (base plus ancienne).
+        sans_centres = not storage.scalaire(
+            con,
+            "select count(*) > 0 and count(*) = count(contour_carte) from raw.ref_communes_centres",
+        )
         if codes - demandes or force or sans_centres:
             log.info("Téléchargement des contours des communes : %s", settings.ref_communes_url)
             data = lire_geojson(_telecharger_communes(settings.ref_communes_url, http))

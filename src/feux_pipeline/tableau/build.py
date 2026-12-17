@@ -96,7 +96,7 @@ def date_fr(valeur: date | datetime | str | None) -> str:
 # balise <meta>. Chaque script écrit dans la page (figures Plotly, étiquettes de la carte)
 # est autorisé par son empreinte SHA-256, calculée après génération : un script injecté,
 # dont l'empreinte n'est pas dans la liste, ne s'exécuterait pas.
-HOTE_TUILES = "https://data.geopf.fr"  # fonds de carte de l'IGN, seule ressource externe
+HOTE_TUILES = "https://data.geopf.fr"  # fond IGN de « Ma commune », seule ressource externe
 SCRIPT_EN_LIGNE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL)
 BALISE_CSP = "<!-- csp -->"
 

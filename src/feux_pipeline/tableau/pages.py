@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from html import escape
 from typing import Any
 
 from feux_pipeline import risque_jour
@@ -562,39 +561,6 @@ def _profil_saisonnier(
 
 
 JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publiés
-# Grille de la carte : vue de loin, les mailles-jours en feu sont comptées dans des carrés
-# de 0,15° (~15 km) ; à partir de ce zoom, chaque maille de 1 km apparaît.
-PAS_GRILLE = 0.15
-ZOOM_GRILLE_FINE = 7.5
-BORNES_GRILLE = (2, 5, 15, 50)  # classes fixes : 1, 2-4, 5-14, 15-49, 50 et plus
-# Plus soutenue que celle des départements en bas de l'échelle : la classe « 1 maille-jour »,
-# la plus fréquente, doit rester visible sur le plan clair.
-COULEURS_GRILLE = ("#fdba74", "#fb923c", "#ea580c", "#c2410c", "#7c2d12")
-
-
-def _infobulle(p: dict[str, Any]) -> str:
-    """Texte de l'info-bulle d'une détection (HTML échappé)."""
-    statut = "Feu probable" if p["est_feu_probable"] else f"Écartée : {p['motif_exclusion']}"
-    if p.get("site_industriel_proche"):
-        statut += f" ({p['site_industriel_proche']})"
-    if p.get("libelle_episode"):
-        statut += f" · feu {p['libelle_episode']}"
-    pixel = ""
-    if p["taille_pixel_scan_km"] and p["taille_pixel_trace_km"]:
-        pixel = (
-            f"<br>Pixel au sol : {p['taille_pixel_scan_km'] * 1000:.0f} m"
-            f" \N{MULTIPLICATION SIGN} {p['taille_pixel_trace_km'] * 1000:.0f} m"
-        )
-    frp = "" if p["frp_mw"] is None else f"<br>Puissance : {p['frp_mw']:.1f} MW".replace(".", ",")
-    lignes = [
-        f"<b>{escape(statut)}</b>",
-        f"{p['acquis_le_utc']:%d/%m/%Y %H:%M} UTC",
-        f"{escape(p['plateforme'])} ({escape(p['instrument'])}),"
-        f" confiance {escape(p['classe_confiance'])}",
-        f"{escape(p['nom_departement'])} ({escape(p['code_departement'])})",
-        f"{p['latitude']:.4f}, {p['longitude']:.4f}".replace(".", ","),
-    ]
-    return "<br>".join(lignes) + frp + pixel
 
 
 def nom_court_episode(e: dict[str, Any]) -> str:
@@ -649,43 +615,24 @@ def carte(pub: Publication) -> dict[str, Any]:
         g["nom_court"] = nom_court_episode(
             {"nom_departement": g["nom"], "date_debut": g["debut"], "date_fin": g["fin"]}
         )
-    ensemble_par_rang = {r: g["g"] for g in episodes for r in g["rangs"]}
-    rang_par_episode = {e["episode_id"]: ensemble_par_rang.get(e["rang"]) for e in lignes}
-
-    points = pub.lignes(
+    # Résumé des 30 derniers jours, sous les filtres (la carte le remplace une fois chargée).
+    resume = pub.lignes(
         f"""
         select
-            f.acquis_le_utc, f.latitude, f.longitude, f.instrument, f.plateforme,
-            f.classe_confiance, f.frp_mw, f.taille_pixel_scan_km, f.taille_pixel_trace_km,
-            f.est_feu_probable, f.motif_exclusion, f.site_industriel_proche,
-            f.code_departement, d.nom_departement, m.episode_id, e.libelle as libelle_episode
+            count(*) as nb_points,
+            count(*) filter (where f.est_feu_probable) as nb_probables,
+            count(distinct m.episode_id) as nb_episodes,
+            min(f.acquis_le_utc) as debut
         from fct_detections as f
-        join dim_departements as d using (code_departement)
         left join fct_mailles_jours as m
             on f.est_feu_probable
             and m.maille_id = f.maille_id
             and m.date_acquisition = f.date_acquisition
-        left join agg_episodes as e on e.episode_id = m.episode_id
         where {fenetre}
-        order by f.acquis_le_utc
         """
-    )
-    for p in points:
-        for col in (
-            "latitude",
-            "longitude",
-            "frp_mw",
-            "taille_pixel_scan_km",
-            "taille_pixel_trace_km",
-        ):
-            p[col] = None if p[col] is None else float(p[col])  # DECIMAL -> float pour le calcul
-        p["ensemble"] = rang_par_episode.get(p["episode_id"])
-        p["infobulle"] = _infobulle(p)
-    contours = carto.collection_departements(
-        pub.lignes(
-            "select code_departement, nom_departement, geometrie_geojson from dim_departements "
-            "where est_metropole"
-        )
+    )[0]
+    departements = pub.lignes(
+        "select code_departement, nom_departement from dim_departements where est_metropole"
     )
     per = periode(pub)
     return {
@@ -700,25 +647,17 @@ def carte(pub: Publication) -> dict[str, Any]:
                 },
                 reverse=True,
             ),
-            "emprises": exploration.emprises_departements(contours),
-            "departements": {f["id"]: f["properties"]["nom"] for f in contours["features"]},
+            "departements": {d["code_departement"]: d["nom_departement"] for d in departements},
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
             "seuil": exploration.SEUIL_GRAND_FEU,
             "jours_carte": JOURS_CARTE,
-            "grille": {
-                "pas": PAS_GRILLE,
-                "zoom_fin": ZOOM_GRILLE_FINE,
-                "bornes": list(BORNES_GRILLE),
-                "couleurs": list(COULEURS_GRILLE),
-                "autres": graphiques.AUTRES_EPISODES,
-            },
         },
         # Au début de la collecte, la fenêtre de 30 jours n'est pas remplie : on annonce les
         # jours réellement montrés.
         "jours_carte": min(JOURS_CARTE, per["nb_jours"]),
-        "nb_points": len(points),
-        "nb_probables": sum(1 for p in points if p["est_feu_probable"]),
-        "nb_episodes": len({p["episode_id"] for p in points if p["episode_id"]}),
+        "nb_points": resume["nb_points"],
+        "nb_probables": resume["nb_probables"],
+        "nb_episodes": resume["nb_episodes"],
         "episodes": episodes,
         "etiquettes": [
             {
@@ -731,12 +670,9 @@ def carte(pub: Publication) -> dict[str, Any]:
             }
             for g in episodes
         ],
-        "debut_carte": points[0]["acquis_le_utc"] if points else None,
-        "carte": graphiques.html(
-            graphiques.carte_points(points, episodes, contours), "carte-points"
-        )
-        if points
-        else None,
+        "debut_carte": resume["debut"],
+        # La carte (moteur maison, carte.js) dessine les mailles en feu de toutes les années.
+        "carte": bool(pub.valeur("select count(*) from fct_mailles_jours")),
     }
 
 
