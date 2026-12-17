@@ -22,7 +22,7 @@
   var BORNES = [2, 5, 15, 50];
   var ESPACE = 8; // écart entre deux points de la grille, en pixels à l'écran
   var MAILLE = 0.01; // maille de la grille des données : 0,01° (environ 1 km)
-  var DUREE = 750; // animation d'un changement de niveau, en ms
+  var DUREE = 420; // animation d'un changement de niveau, en ms
   var NOM_NIVEAU = { pays: "Pays", region: "Région", departement: "Département", commune: "Commune" };
   var NOM_ENFANTS = { region: "Régions les plus touchées", departement: "Départements les plus touchés", commune: "Communes les plus touchées" };
 
@@ -264,7 +264,15 @@
       if (z === n) return;
       var p = document.createElementNS(SVGNS, "path");
       p.setAttribute("d", chemin(z.feature)); p.setAttribute("class", "voisine");
-      p.addEventListener("click", function () { remonter(pile.length - 2).then(function () { descendre(z); }); });
+      p.addEventListener("click", function () { voisine(z); });
+      calqueContexte.appendChild(p);
+    });
+    // Au niveau département, les départements des autres régions sont aussi cliquables.
+    if (n.type === "departement") departements.features.forEach(function (f) {
+      if (f.properties.region === parent.code) return;
+      var p = document.createElementNS(SVGNS, "path");
+      p.setAttribute("d", chemin(f)); p.setAttribute("class", "voisine");
+      p.addEventListener("click", function () { allerAuDepartement(String(f.id)); });
       calqueContexte.appendChild(p);
     });
     var zones = n.enfants.length ? n.enfants : [n];
@@ -354,9 +362,10 @@
     return new Promise(function (fin) {
       var depart = vue, t0 = performance.now();
       function etape(t) {
-        var u = Math.min(1, (t - t0) / DUREE), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        // Effet discret : glissement court qui ralentit à l'arrivée, points seulement atténués.
+        var u = Math.min(1, (t - t0) / DUREE), e = 1 - Math.pow(1 - u, 3);
         poserVue({ k: depart.k * Math.pow(cible.k / depart.k, e), x: depart.x + (cible.x - depart.x) * e, y: depart.y + (cible.y - depart.y) * e });
-        dessiner(1 - u * 1.6);
+        dessiner(1 - 0.6 * Math.sin(Math.PI * u));
         if (u < 1) requestAnimationFrame(etape); else fin();
       }
       requestAnimationFrame(etape);
@@ -366,9 +375,7 @@
     occupe = true;
     cacherBulle(); noms.textContent = "";
     scene.setAttribute("aria-busy", "true");
-    return enfantsDe(n).then(function (enfants) {
-      n.enfants = enfants;
-      repartir(enfants, n.mailles);
+    return preparer(n).then(function () {
       tracer(n); majFil(); majPanneau(n);
       var cible = cadrer(n.feature);
       return anime ? animer(cible) : poserVue(cible);
@@ -380,6 +387,16 @@
     if (occupe || !z) return Promise.resolve();
     pile.push(z);
     return afficher(z, true);
+  }
+  // Passe à une zone du même niveau sans remonter au parent : un seul mouvement.
+  function voisine(z) {
+    if (occupe || pile.length < 2) return Promise.resolve();
+    pile[pile.length - 1] = z;
+    return afficher(z, true);
+  }
+  // Calcule les enfants d'un niveau et leurs feux, sans rien dessiner.
+  function preparer(n) {
+    return enfantsDe(n).then(function (enfants) { n.enfants = enfants; repartir(enfants, n.mailles); });
   }
   function remonter(i) {
     if (occupe || i < 0) return Promise.resolve();
@@ -400,15 +417,14 @@
   function allerAuDepartement(code) {
     var f = departements.features.filter(function (d) { return String(d.id) === code; })[0];
     if (!f) return Promise.resolve();
-    pile = pile.slice(0, 1);
+    if (occupe) return Promise.resolve();
     var reg = pile[0].enfants.filter(function (z) { return z.code === f.properties.region; })[0];
-    var dep = null;
-    if (!reg) return afficher(pile[0], true);
-    pile.push(reg);
-    return afficher(reg, false).then(function () {
-      dep = reg.enfants.filter(function (z) { return z.code === code; })[0];
+    if (!reg) { pile = pile.slice(0, 1); return afficher(pile[0], true); }
+    // La région est préparée sans être affichée : on glisse directement vers le département.
+    return preparer(reg).then(function () {
+      var dep = reg.enfants.filter(function (z) { return z.code === code; })[0];
       if (!dep) return null;
-      pile.push(dep);
+      pile = [pile[0], reg, dep];
       return afficher(dep, true);
     });
   }
