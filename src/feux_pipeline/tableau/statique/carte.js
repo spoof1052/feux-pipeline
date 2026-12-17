@@ -460,8 +460,9 @@
         choixFeux.value = feux = "tous";
         repli = "Aucun grand feu sur cette période : la carte montre tous les feux probables. ";
       }
+      // episodes.json donne debut et fin ; les étiquettes de la page ont déjà leur nom court.
       nommes = (annee ? res[1][annee + "-" + saison] || [] : etiquettesPeriode).map(function (e) {
-        return { g: e.g, rangs: e.rangs, nom: e.nom_court || nomCourt(e), couleur: e.couleur, lat: e.lat, lon: e.lon };
+        return { g: e.g, rangs: e.rangs, nom: e.debut ? nomCourt(e) : e.nom, couleur: e.couleur, lat: e.lat, lon: e.lon };
       });
       nomDeRang = {}; nommes.forEach(function (e) { e.rangs.forEach(function (r) { nomDeRang[r] = e; }); });
       // On garde la zone affichée : on redescend le même chemin avec les nouveaux feux.
