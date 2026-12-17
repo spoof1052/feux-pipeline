@@ -154,17 +154,11 @@ summary:hover { background: var(--accent); }
 .table-defilante thead th { position: sticky; top: 0; z-index: 1; }
 .pastille { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.45em; vertical-align: baseline; background: currentColor; }
 
-/* Grands noms des épisodes sur la carte des feux (texte clair, halo sombre serré : le plan est anthracite). */
+/* Grands noms des épisodes sur la carte des feux (halo blanc serré pour la lisibilité). */
 .carte-plan { position: relative; }
 .etiquettes-carte { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
-.etiquette-episode { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--police-titres); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: #f5f5f4; text-shadow: 0 0 2px #1f2125, 0 0 2px #1f2125, 0 0 3px #1f2125; border-left: 3px solid var(--couleur-episode); padding-left: 0.4em; }
+.etiquette-episode { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--police-titres); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: var(--foreground); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; border-left: 3px solid var(--couleur-episode); padding-left: 0.4em; }
 .etiquette-episode.secondaire { font-weight: 700; font-size: 0.82rem; }
-/* Crédits des fonds de carte, assortis au plan anthracite. */
-.js-plotly-plot .maplibregl-ctrl.maplibregl-ctrl-attrib { background: rgba(31, 33, 37, 0.8); color: #a8a29e; }
-.js-plotly-plot .maplibregl-ctrl-attrib a { color: #d6d3d1; }
-/* Menu du fond de carte : l'élément choisi (bleu très pâle chez Plotly, réglable seulement
-   en JavaScript) passe en gris moyen pour que son texte clair reste lisible. */
-.carte-plan .updatemenu-item-rect[style*="244, 250, 255"] { fill: #474a51 !important; }
 /* Menu du fond de carte : élément survolé en gris clair. */
 .carte-plan .updatemenu-button:hover .updatemenu-item-rect { fill: var(--accent) !important; }
 

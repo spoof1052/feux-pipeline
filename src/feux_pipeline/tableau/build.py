@@ -29,7 +29,7 @@ from plotly.offline import get_plotlyjs
 from feux_pipeline.publish import TABLES, TABLES_PREDICTION
 from feux_pipeline.tableau import alertes, contexte_ia, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
-from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE, HOTE_PLAN, HOTE_SATELLITE
+from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
 from feux_pipeline.tableau.pages import PAGES
 
 log = logging.getLogger("feux_pipeline.tableau")
@@ -96,6 +96,7 @@ def date_fr(valeur: date | datetime | str | None) -> str:
 # balise <meta>. Chaque script écrit dans la page (figures Plotly, étiquettes de la carte)
 # est autorisé par son empreinte SHA-256, calculée après génération : un script injecté,
 # dont l'empreinte n'est pas dans la liste, ne s'exécuterait pas.
+HOTE_TUILES = "https://data.geopf.fr"  # fonds de carte de l'IGN, seule ressource externe
 SCRIPT_EN_LIGNE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL)
 BALISE_CSP = "<!-- csp -->"
 
@@ -117,15 +118,9 @@ def politique_csp(html: str, chat_url: str | None = None) -> str:
         # Plotly pose des styles calculés sur ses éléments (attributs style) : impossible
         # de les lister par empreinte. Un style ne peut pas exécuter de code.
         "style-src": ["'self'", "'unsafe-inline'"],
-        "img-src": ["'self'", "data:", "blob:", HOTE_PLAN, HOTE_SATELLITE],
-        # Les fonds de carte (tuiles, polices des noms de lieux) et le proxy du chat, s'il
-        # est configuré : les seules adresses joignables.
-        "connect-src": [
-            "'self'",
-            HOTE_PLAN,
-            HOTE_SATELLITE,
-            *([origine(chat_url)] if chat_url else []),
-        ],
+        "img-src": ["'self'", "data:", "blob:", HOTE_TUILES],
+        # Le proxy du chat, s'il est configuré, est la seule autre adresse joignable.
+        "connect-src": ["'self'", HOTE_TUILES, *([origine(chat_url)] if chat_url else [])],
         "font-src": ["'self'", "data:"],
         # MapLibre (la carte des feux) découpe son travail dans un « worker » créé en mémoire.
         "worker-src": ["blob:"],

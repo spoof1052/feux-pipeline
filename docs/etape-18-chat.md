@@ -30,7 +30,7 @@ navigateur ──question──▶ proxy Cloudflare Worker ──question + rés
 - Limites de débit Cloudflare : 4 questions par minute et par adresse IP, 30 par minute pour tout le site.
 - Question de 1 000 caractères au plus, 8 messages d'historique, corps de 16 Ko, réponse de 1 500 jetons, sans réflexion préalable du modèle.
 - Réponse affichée en texte brut (`textContent`) : rien n'est interprété comme du HTML.
-- La politique de sécurité du contenu (CSP) n'autorise que l'adresse du Worker en plus des fonds de carte.
+- La politique de sécurité du contenu (CSP) n'autorise que l'adresse du Worker en plus de l'IGN.
 
 ## Mise en service
 
