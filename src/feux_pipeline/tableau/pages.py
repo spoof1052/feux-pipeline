@@ -577,7 +577,7 @@ def nom_court_episode(e: dict[str, Any]) -> str:
 
 
 def carte(pub: Publication) -> dict[str, Any]:
-    """Chaque point de feu à la précision du satellite, coloré par épisode."""
+    """Carte des feux : résumé, filtres et étiquettes ; le dessin est fait par carte.js."""
     fenetre = (
         f"f.date_acquisition > (select max(date_acquisition) from fct_detections) - {JOURS_CARTE}"
     )

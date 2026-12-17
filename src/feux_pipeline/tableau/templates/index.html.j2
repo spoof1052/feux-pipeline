@@ -18,7 +18,7 @@
 <section aria-labelledby="titre-carte">
   <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
   {% include "_filtres.html.j2" %}
-  <p class="aide">Plus le département est foncé, plus il a brûlé sur la période choisie.
+  <p class="aide">Du jaune au rouge, plus le département a brûlé sur la période choisie.
     {% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}</p>
   <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
@@ -68,7 +68,7 @@
     <li><a href="regions.html">Quelles régions brûlent le plus ?</a> Classement en volume et rapporté à la surface.</li>
     <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Début de la saison estivale, année après année, depuis 2001.</li>
     <li><a href="detection.html">Les satellites voient-ils les feux de forêt déclarés ?</a>{% if bdiff %} {{ bdiff.taux | nombre(1) }} % des feux déclarés aux pompiers depuis {{ bdiff.premiere_annee }}, mais {{ bdiff.part_surface | nombre(1) }} % de la surface brûlée : les petits feux leur échappent, pas les grands.{% else %} Croisement avec la base BDIFF des feux déclarés aux pompiers.{% endif %}</li>
-    <li><a href="carte.html">Où brûle-t-il en ce moment ?</a> Chaque détection des 30 derniers jours, à la précision du satellite.</li>
+    <li><a href="carte.html">Où brûle-t-il en ce moment ?</a> Les feux des 30 derniers jours, de la France entière jusqu'à la commune.</li>
   </ul>
 </section>
 {% endblock %}
