@@ -82,7 +82,8 @@ main > h2:first-of-type:not(.visuellement-cache) { font-size: clamp(1.9rem, 4vw,
 main > section:first-of-type > h2:first-child { margin-top: 0.5rem; }
 
 /* Badge de fraîcheur des données. */
-.fraicheur { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin: 0 0 1.25rem; padding: 0.35rem 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 0.82rem; line-height: 1.4; }
+/* Texte en ligne (pas en flex) : sur mobile, le « i » suit la fin du texte au lieu de passer seul à la ligne. */
+.fraicheur { display: inline-block; text-wrap: balance; margin: 0 0 1.25rem; padding: 0.35rem 0.85rem; border: 1px solid var(--border); border-radius: 1.1rem; background: var(--card); color: var(--muted-foreground); font-size: 0.82rem; line-height: 1.4; }
 .alerte { color: var(--lien); }
 
 /* Accroche de la page d'accueil. */
