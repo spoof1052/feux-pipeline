@@ -1,10 +1,11 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <h2>Feux en cours</h2>
 <p class="aide">
-  Grands feux de végétation vus par satellite le {{ fin | date_fr }} ou la veille. Page recalculée chaque matin
-  par le pipeline. Pour être prévenu sans revenir ici : <a href="{{ flux }}">flux RSS des nouveaux grands feux</a>
-  (à coller dans un lecteur de flux).
+  Grands feux de végétation vus par satellite le {{ fin | date_fr }} ou la veille.
+  Être prévenu : <a href="{{ flux }}">flux RSS des nouveaux grands feux</a>.
+  {% call info("Flux RSS") %}Page recalculée chaque matin. Le flux RSS se colle dans un lecteur de flux (Feedly, Thunderbird…) pour recevoir chaque nouvelle alerte.{% endcall %}
 </p>
 
 {% if fin is none %}
@@ -16,7 +17,7 @@
   <table>
     <thead><tr>
       <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu</th>
-      <th scope="col" class="nombre">Mailles-jours</th><th scope="col" class="nombre">Km² touchés</th>
+      <th scope="col" class="nombre">km² en feu (cumulés)</th><th scope="col" class="nombre">Surface touchée (km²)</th>
       <th scope="col">Occupation du sol</th><th scope="col">Carte</th>
     </tr></thead>
     <tbody>
@@ -48,7 +49,7 @@
   <table>
     <thead><tr>
       <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
-      <th scope="col" class="nombre">Mailles-jours</th><th scope="col">Occupation du sol</th>
+      <th scope="col" class="nombre">km² en feu</th><th scope="col">Occupation du sol</th>
     </tr></thead>
     <tbody>
     {% for e in recentes %}
@@ -70,11 +71,7 @@
 {% endif %}
 
 <aside class="limite">
-  <strong>Ce qui déclenche une alerte.</strong> Un épisode de feu en végétation naturelle (forêt, lande,
-  maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} mailles-jours, ou tout
-  épisode non agricole d'au moins {{ seuils.tous }} mailles-jours. Les brûlages agricoles n'alertent jamais.
-  En février et mars, la plupart des alertes sont des écobuages pastoraux, souvent autorisés. Les satellites
-  passent quelques fois par jour et la page est publiée le matin : ce n'est pas un outil d'urgence.
-  En cas de feu, appelez le 18 ou le 112.
+  <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
+  {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">En février et mars, la plupart des alertes sont des écobuages, souvent autorisés. Les satellites passent quelques fois par jour et la page est publiée le matin.</span>{% endcall %}
 </aside>
 {% endblock %}

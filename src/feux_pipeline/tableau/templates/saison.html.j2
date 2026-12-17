@@ -1,28 +1,25 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <h2>La saison des feux commence-t-elle plus tôt ?</h2>
 <p class="aide">
-  En France, il y a des feux toute l'année : écobuage et brûlages agricoles en fin d'hiver,
-  surtout en montagne, incendies de végétation en été, surtout autour de la Méditerranée.
-  On regarde donc d'abord quand chaque région brûle, mois par mois, puis le début de la
-  saison <strong>estivale</strong> (juin à octobre), la seule où « plus tôt » a un sens.
+  Il y a des feux toute l'année : écobuages en fin d'hiver, incendies en été. D'abord quand chaque région brûle, puis le début de la saison <strong>estivale</strong> (juin à octobre), la seule où « plus tôt » a un sens.
 </p>
 
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
   {% if filtre_ecobuages and (profil or chaleur) %}
   <p class="aide">
-    Par défaut, les cartes de chaleur écartent les <strong>écobuages</strong> (feux de
-    végétation qui démarrent entre novembre et avril avec au moins 20 % de lande ou de pelouse :
-    brûlage pastoral des estives) et les
-    <strong>brûlages agricoles</strong>. Cochez la case pour voir tous les feux.
+    Par défaut, sans les écobuages ni les brûlages agricoles.
+    {% call info("Écobuages") %}Brûlage pastoral des estives : feu de végétation qui démarre entre novembre et avril, sur au moins 20 % de lande ou de pelouse. Cochez la case pour voir tous les feux.{% endcall %}
   </p>
   <form class="filtres" aria-label="Choisir les feux des cartes de chaleur">
     <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages agricoles</label>
   </form>
   {% endif %}
   {% if profil %}
-  <p class="aide">Profil saisonnier : mailles-jours en feu par région et par mois de l'année, en moyenne sur les années où ce mois a été entièrement collecté (nombre d'années dans le tableau ci-dessous).</p>
+  <p class="aide">Une année type, région par région.
+    {% call info("Calcul") %}Moyenne de chaque mois sur les années où il a été entièrement collecté (nombre d'années dans le tableau ci-dessous).{% endcall %}</p>
   <figure class="graphique">{{ profil.html | safe }}</figure>
   <details>
     <summary>Années collectées par mois</summary>
@@ -34,7 +31,8 @@
   <h4>Les {{ mois_chronologie }} derniers mois</h4>
   {% endif %}
   {% if chaleur %}
-  <p class="aide">Mailles-jours en feu par région et par mois. Un astérisque (*) signale un mois que la collecte ne couvre pas en entier ; une case vide, un mois sans aucune collecte (ce n'est pas un mois sans feu).</p>
+  <p class="aide">Mois par mois.
+    {% call info("Cases particulières") %}Un astérisque (*) signale un mois que la collecte ne couvre pas en entier ; une case vide, un mois sans aucune collecte (ce n'est pas un mois sans feu).{% endcall %}</p>
   <figure class="graphique">{{ chaleur | safe }}</figure>
   <details>
     <summary>Jours collectés par mois</summary>
@@ -51,19 +49,13 @@
 <section aria-labelledby="titre-estivale">
   <h3 id="titre-estivale">Le début de la saison estivale, année après année</h3>
   <p class="aide">
-    Le début de saison d'une région est le jour où elle atteint 10 % de ses mailles en feu
-    de juin à octobre. Le premier feu serait trop sensible à un événement isolé. Deux séries,
-    chacune d'un seul instrument : MODIS (pixels de 1 km, la plus longue, depuis 2001) et
-    VIIRS (375 m, depuis 2012). Si elles disent la même chose, le constat ne tient pas à
-    l'instrument.
+    Le jour où chaque région a fait 10 % de ses feux de l'été.
+    {% call info("Pourquoi 10 %") %}Le premier feu serait trop sensible à un événement isolé. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012). Si elles disent la même chose, le constat ne tient pas à l'instrument.{% endcall %}
   </p>
   {% if pentes %}
   <p class="aide">
-    Pente : tendance de la droite des moindres carrés, en jours par décennie, pour les séries
-    d'au moins {{ min_annees_pente }} saisons. À gauche du zéro, la saison commence plus tôt. Quand
-    les deux points d'une région sont proches, MODIS et VIIRS disent la même chose. C'est une
-    description, pas un test statistique : d'une année à l'autre, le début de saison varie
-    beaucoup plus que cette pente.
+    À gauche du zéro, la saison commence plus tôt qu'avant.
+    {% call info("La pente") %}Tendance de la droite des moindres carrés, en jours par décennie, pour les séries d'au moins {{ min_annees_pente }} saisons. Deux points proches : MODIS et VIIRS disent la même chose. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette pente.{% endcall %}
   </p>
   <figure class="graphique">{{ points_pentes | safe }}</figure>
   <details>
@@ -103,7 +95,7 @@
   <details>
     <summary>Voir les saisons estivales par région</summary>
     <table>
-      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col">Instrument</th><th scope="col" class="nombre">Mailles-jours</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
+      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col">Instrument</th><th scope="col" class="nombre">km² en feu</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
       <tbody>
         {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td>{{ r.instrument }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }} / {{ r.nb_jours_saison }}</td></tr>{% endfor %}
       </tbody>
@@ -116,11 +108,8 @@
   <h3 id="titre-secheresse">Les grands feux démarrent quand il n'a pas plu</h3>
   {% if secheresse %}
   <p class="aide">
-    Chaque jour, la météo au centre de chaque département (réanalyse ERA5, servie par
-    <a href="https://open-meteo.com/">Open-Meteo</a>) est comparée aux départs de grands feux
-    (épisodes d'au moins 5 mailles-jours). On compte combien de grands feux démarrent pour 1 000
-    départements-jours, selon le nombre de jours écoulés depuis la dernière pluie d'au moins 1 mm.
-    {% if secheresse.rapport %}De juin à octobre, un grand feu démarre environ {{ secheresse.rapport }} fois plus souvent après {{ secheresse.classe_seche }} sans pluie que le jour d'une pluie.{% endif %}
+    {% if secheresse.rapport %}De juin à octobre, un grand feu démarre environ <strong>{{ secheresse.rapport }} fois plus souvent</strong> après {{ secheresse.classe_seche }} sans pluie que le jour d'une pluie.{% else %}Départs de grands feux selon le nombre de jours sans pluie.{% endif %}
+    {% call info("Calcul") %}Chaque jour, la météo au centre de chaque département (réanalyse ERA5, servie par Open-Meteo) est comparée aux départs de grands feux. On compte les départs pour 1 000 départements-jours, selon les jours écoulés depuis la dernière pluie d'au moins 1 mm.{% endcall %}
   </p>
   {% if secheresse.barres %}<figure class="graphique">{{ secheresse.barres | safe }}</figure>{% endif %}
   <details>
@@ -133,10 +122,8 @@
     </table>
   </details>
   <aside class="limite">
-    <strong>Une corrélation, pas encore une prévision.</strong> Un seul point météo par département,
-    et des jours sans pluie qui comptent aussi les jours où il n'y avait rien à brûler. Calculé sur
-    {{ secheresse.nb_departements_jours | nombre }} départements-jours et {{ secheresse.nb_departs | nombre }}
-    départs de grands feux ; l'historique météo se charge par morceaux (quota gratuit d'Open-Meteo).
+    <strong>Une corrélation, pas une prévision.</strong>
+    {% call info("Les limites") %}Un seul point météo par département, et des jours sans pluie qui comptent aussi les jours où il n'y avait rien à brûler. Calculé sur {{ secheresse.nb_departements_jours | nombre }} départements-jours et {{ secheresse.nb_departs | nombre }} départs de grands feux.{% endcall %}
   </aside>
   {% else %}
   <p class="aide">La météo n'est pas encore chargée : cette section apparaîtra d'elle-même.</p>

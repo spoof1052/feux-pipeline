@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <div class="accroche">
   <p class="accroche-titre">Où brûle la France, <em>vu de l'espace</em></p>
@@ -8,7 +9,7 @@
   <h2 id="chiffres" class="visuellement-cache">Chiffres clés</h2>
   <div class="tuiles">
     <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
-    <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">mailles-jours en feu <small>(mailles de ~1 km² touchées, cumulées sur les jours)</small></span></div>
+    <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">km² en feu {% call info("km² en feu") %}Surface vue en feu, cumulée jour après jour : un km² qui brûle 3 jours compte 3 fois. C'est la mesure des cartes et graphiques du site.{% endcall %}</span></div>
     <div class="tuile"><span class="valeur">{{ nb_departements_recents }}</span><span class="libelle">départements sur {{ nb_departements }} avec un feu probable ces {{ jours_recents }} derniers jours</span></div>
     <div class="tuile"><span class="valeur">{{ periode.nb_jours | nombre }}</span><span class="libelle">jours observés</span></div>
   </div>
@@ -17,14 +18,14 @@
 <section aria-labelledby="titre-carte">
   <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
   {% include "_filtres.html.j2" %}
-  <p class="aide">Mailles-jours en feu par département de métropole, sur la période choisie. Par défaut, seuls les <strong>grands feux</strong> comptent : les épisodes d'au moins {{ filtres.seuil }} mailles-jours (une maille fait environ 1 km²), ce qui écarte la plupart des brûlages d'un jour. Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase plus la carte. Les outre-mer sont hors de la zone interrogée.</p>
+  <p class="aide">Plus le département est foncé, plus il a brûlé sur la période choisie.
+    {% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}</p>
   <figure class="graphique">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
   <p class="aide">
-    <strong>{{ premier_departement.nom_departement }}, en tête, brûle surtout en hiver :</strong>
-    {{ premier_departement.part_hors_ete }} % de ses mailles-jours en feu tombent hors de la saison
-    estivale (juin à octobre). Ce sont surtout des écobuages, brûlages pastoraux autorisés, et non
-    des incendies de forêt. Les satellites voient tous les feux, sans distinguer leur cause.
+    <strong>{{ premier_departement.nom_departement }}, en tête, brûle surtout en hiver</strong>
+    ({{ premier_departement.part_hors_ete }} % hors de juin à octobre) : des écobuages, brûlages
+    pastoraux autorisés, plutôt que des incendies de forêt.
   </p>
   {% endif %}
 </section>
@@ -32,7 +33,8 @@
 <section aria-labelledby="titre-serie">
   {% if annees_serie %}
   <h2 id="titre-serie">Année après année</h2>
-  <p class="aide">Mailles-jours en feu en France chaque année, une ligne par instrument : MODIS (pixels de 1 km, depuis 2000) et VIIRS (375 m, depuis 2012). VIIRS voit des feux plus petits ; additionner les deux ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes (voir les dates en haut de page).</p>
+  <p class="aide">Une courbe par satellite.
+    {% call info("Pourquoi deux courbes") %}MODIS (pixels de 1 km) observe depuis 2000, VIIRS (375 m) depuis 2012 et voit des feux plus petits : les additionner ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes.{% endcall %}</p>
   <figure class="graphique">{{ serie | safe }}</figure>
   <details>
     <summary>Voir les données</summary>
@@ -45,12 +47,13 @@
   </details>
   {% else %}
   <h2 id="titre-serie">Jour après jour</h2>
-  <p class="aide">Nombre de mailles en feu en France chaque jour, tous satellites confondus. Une même zone vue par deux satellites ne compte qu'une fois.</p>
+  <p class="aide">Surface vue en feu en France chaque jour, tous satellites confondus.
+    {% call info("Calcul") %}Le territoire est découpé en carrés d'environ 1 km² : on compte ceux où au moins un satellite a vu un feu. Une zone vue par deux satellites ne compte qu'une fois.{% endcall %}</p>
   <figure class="graphique">{{ serie | safe }}</figure>
   <details>
     <summary>Voir les données</summary>
     <table>
-      <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">Mailles en feu</th></tr></thead>
+      <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">km² en feu</th></tr></thead>
       <tbody>
         {% for j in jours %}<tr><td>{{ j.jour | date_fr }}</td><td class="nombre">{{ j.mailles | nombre }}</td></tr>{% endfor %}
       </tbody>

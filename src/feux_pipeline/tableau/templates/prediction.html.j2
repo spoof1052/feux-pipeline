@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <h2>Risque de départ de feu, jour par jour</h2>
 {% if jour is none %}
@@ -17,11 +18,9 @@
   {% endif %}
 </p>
 <p class="aide">
-  Risque qu'un <strong>grand feu de végétation naturelle</strong> démarre le <span id="jour-texte">{{ jour | date_fr }}</span> dans chaque département
-  de métropole (écobuages et brûlages agricoles exclus). Calculé le <span id="calcule-texte">{{ calcule_le | date_fr }}</span> par un modèle entraîné
-  le <span id="modele-texte">{{ modele_entraine_le | date_fr }}</span> sur l'historique des départs vus par satellite et la météo de chaque jour.
-  Jours disponibles : du {{ premier_jour | date_fr }} au {{ dernier_jour | date_fr }} (prévisions jusqu'à 15 jours après le {{ aujourd_hui | date_fr }}).
-  Ce n'est pas la vigilance officielle : pour elle, voir la Météo des forêts sur <a href="https://meteofrance.com/">meteofrance.com</a>.
+  Risque qu'un <strong>grand feu de végétation</strong> démarre le <span id="jour-texte">{{ jour | date_fr }}</span> dans chaque département.
+  Ce n'est pas la vigilance officielle : voir la Météo des forêts sur <a href="https://meteofrance.com/">meteofrance.com</a>.
+  {% call info("Le modèle") %}Calculé le <span id="calcule-texte">{{ calcule_le | date_fr }}</span> par un modèle entraîné le <span id="modele-texte">{{ modele_entraine_le | date_fr }}</span> sur l'historique des départs vus par satellite et la météo de chaque jour. Écobuages et brûlages agricoles exclus. Jours disponibles : du {{ premier_jour | date_fr }} au {{ dernier_jour | date_fr }} (prévisions jusqu'à 15 jours). <a href="#titre-limites-risque">Limites</a>{% endcall %}
 </p>
 
 <div class="tuiles">
@@ -33,9 +32,8 @@
 <section aria-labelledby="titre-carte-risque">
   <h3 id="titre-carte-risque">Carte du risque</h3>
   <p class="aide">
-    Seuils fixes sur la probabilité qu'un grand feu naturel démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }},
-    « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. En moyenne, c'est environ 1 sur 5 000.
-    Un jour sans risque, tous les départements restent en « Faible ». Grisé : pas de météo pour ce département.
+    Grisé : pas de météo pour ce département.
+    {% call info("Les niveaux") %}Seuils fixes sur la probabilité qu'un grand feu démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }}, « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. En moyenne, c'est environ 1 sur 5 000. Un jour sans risque, tous les départements restent en « Faible ».{% endcall %}
   </p>
   <figure class="graphique">{{ carte | safe }}</figure>
 </section>

@@ -144,9 +144,11 @@
     var d = new Date(JOUR_ZERO + j * 86400000);
     return (d.getUTCDate() === 1 ? "1er" : d.getUTCDate()) + " " + MOIS[d.getUTCMonth()] + " " + d.getUTCFullYear();
   }
+  // Sous le seuil, le chiffre (souvent 1 km², la taille du pixel) tromperait : on dit « petit feu ».
+  function tailleFeu(e) { return e < F.seuil ? "petit feu (moins de " + F.seuil + " km²)" : "grand feu · " + nombre(e) + " km² en feu"; }
   function libelleEpisode(m, noms) {
     var e = noms[m.ep];
-    return e ? "<b>" + e.nom + "</b>" + (e.nb > 1 ? " (ensemble de " + e.nb + " feux)" : "") : "épisode de " + pluriel(m.e, "maille-jour").replace("maille-jours", "mailles-jours") + ", vu le " + jourFr(m.j);
+    return e ? "<b>" + e.nom + "</b>" + (e.nb > 1 ? " (ensemble de " + e.nb + " feux)" : "") : tailleFeu(m.e) + ", vu le " + jourFr(m.j);
   }
   function plusGrand(acc, t, k) {
     if (!acc.top || t.e[k] > acc.top.e) acc.top = { e: t.e[k], ep: t.ep[k], j: t.j[k] };
@@ -192,7 +194,7 @@
       var g = gros[c], classe = G.bornes.filter(function (b) { return g.mj >= b; }).length;
       classes[classe].push(carre(g.i * G.pas, g.j * G.pas, G.pas, G.pas * 0.03));
       gLat.push((g.i + 0.5) * G.pas); gLon.push((g.j + 0.5) * G.pas);
-      gTexte.push("<b>" + pluriel(g.mj, "maille-jour").replace("maille-jours", "mailles-jours") + " en feu</b><br>sur " + pluriel(Object.keys(g.jours).length, "jour") +
+      gTexte.push("<b>" + nombre(g.mj) + " km² en feu</b> (cumulés)<br>sur " + pluriel(Object.keys(g.jours).length, "jour") +
         "<br>Plus grand feu : " + libelleEpisode(g.top, noms) + "<br><i>Cliquez pour zoomer</i>");
     });
     classes.forEach(function (f, i) { if (f.length) couches.push(couche(f, G.couleurs[i], false)); });
@@ -203,8 +205,8 @@
       var ens = noms[f.top.ep];
       if (ens) (parEpisode[ens.g] = parEpisode[ens.g] || []).push(carreF); else autres.push(carreF);
       fLat.push((f.i + 0.5) / 100); fLon.push((f.j + 0.5) / 100);
-      fTexte.push("<b>Maille de 1 km</b><br>En feu " + pluriel(f.mj, "jour") + ", dernier le " + jourFr(f.dernier) +
-        (f.frp ? "<br>" + nombre(f.frp, 1) + " MW cumulés" : "") + "<br>Épisode : " + libelleEpisode(f.top, noms));
+      fTexte.push("<b>Carré de 1 km²</b><br>En feu " + pluriel(f.mj, "jour") + ", dernier le " + jourFr(f.dernier) +
+        (f.frp ? "<br>" + nombre(f.frp, 1) + " MW cumulés" : "") + "<br>Feu : " + libelleEpisode(f.top, noms));
     });
     if (autres.length) couches.push(couche(autres, G.autres, true));
     nommes.forEach(function (e) { if (parEpisode[e.g]) couches.push(couche(parEpisode[e.g], e.couleur, true)); });
@@ -221,7 +223,7 @@
       var bas = i === 0 ? 1 : G.bornes[i - 1], haut = i < G.bornes.length ? G.bornes[i] - 1 : null;
       traces.push({ type: "scattermap", lat: [null], lon: [null], mode: "markers", marker: { size: 12, color: c },
         name: haut === null ? bas + " et plus" : bas === haut ? String(bas) : bas + "–" + haut,
-        legendgroup: "classes", legendgrouptitle: { text: "Mailles-jours par carré de 15 km" }, hoverinfo: "skip" });
+        legendgroup: "classes", legendgrouptitle: { text: "km² en feu par carré de 15 km" }, hoverinfo: "skip" });
     });
     return { traces: traces, couches: couches, nbMailles: nbMj, nbDetections: n, dessines: parEpisode };
   }
@@ -293,7 +295,7 @@
       return;
     }
     var periode = annee ? String(annee) : "des " + F.jours_carte + " derniers jours";
-    resume.textContent = "Chargement des mailles en feu " + (annee ? "de " + annee : periode) + "…";
+    resume.textContent = "Chargement des feux " + (annee ? "de " + annee : periode) + "…";
     Promise.all([chargerTuiles(), chargerEpisodes()]).then(function (res) {
       var eps = annee ? res[1][annee + "-" + saison] || [] : null;
       var nommes = annee
@@ -314,7 +316,7 @@
       vueFine = null;
       Plotly.react(graphique, f.traces, layout);
       basculerSurvol();
-      resume.textContent = repli + nombre(f.nbMailles) + " mailles-jours en feu" +
+      resume.textContent = repli + nombre(f.nbMailles) + " km² en feu" +
         (feux === "grands" ? " dans de grands feux" : "") + ecartes(agricoles, ecobuages) +
         (annee ? " en " + annee : " ces " + F.jours_carte + " derniers jours") +
         (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + ", " + nombre(f.nbDetections) + " détections de feux probables.";
@@ -329,7 +331,7 @@
         majTableEpisodes(null);
       }
     }).catch(function (e) {
-      resume.textContent = "Les mailles en feu n'ont pas pu être chargées (" + e.message + "). " +
+      resume.textContent = "Les feux n'ont pas pu être chargés (" + e.message + "). " +
         "En local, servez le site avec « python -m http.server ». Choisissez « Toutes les détections » pour la carte des 30 derniers jours.";
     });
   }

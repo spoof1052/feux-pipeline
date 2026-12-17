@@ -1,0 +1,5 @@
+{# Bulle d'information : un « i » survolable (ou touché, ou atteint au clavier) qui garde les
+   explications techniques hors du texte courant. Usage : {% call info() %}texte{% endcall %} #}
+{% macro info(libelle="En savoir plus") -%}
+<span class="info"><button type="button" class="info-bouton" aria-label="{{ libelle }}" aria-expanded="false">i</button><span class="info-bulle" role="tooltip">{{ caller() }}</span></span>
+{%- endmacro %}

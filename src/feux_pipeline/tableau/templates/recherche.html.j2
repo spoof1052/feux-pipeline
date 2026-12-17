@@ -1,12 +1,10 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
 {% block contenu %}
 <h2>Des feux près de chez moi ?</h2>
 <p class="aide">
-  Tapez le nom d'une commune de métropole : la page cherche les feux vus par satellite autour de
-  son centre depuis {{ periode.debut.year }}, année par année, et les feux de forêt déclarés aux
-  pompiers dans la commune (base BDIFF, depuis 2006). Par défaut, seuls les grands feux comptent
-  (épisodes d'au moins {{ parametres.seuil }} mailles-jours) ; l'option « Tous les feux probables »
-  ajoute les petits feux et les brûlages.
+  Tapez le nom d'une commune de métropole : les feux vus par satellite autour d'elle depuis {{ periode.debut.year }}, et les feux de forêt déclarés aux pompiers.
+  {% call info("Sources") %}Feux vus par satellite autour du centre de la commune (par défaut, les grands feux seulement : au moins {{ parametres.seuil }} km² touchés en cumulant les jours). Feux déclarés : base BDIFF, depuis 2006.{% endcall %}
 </p>
 {% if nb_communes %}
 <form class="filtres" id="form-recherche" role="search" aria-label="Rechercher une commune">
@@ -18,7 +16,7 @@
   </div>
   <label>Feux
     <select id="choix-feux">
-      <option value="grands">Grands feux ({{ parametres.seuil }} mailles-jours et plus)</option>
+      <option value="grands">Grands feux ({{ parametres.seuil }} km² en feu et plus)</option>
       <option value="tous">Tous les feux probables</option>
     </select>
   </label>
@@ -46,13 +44,13 @@
     <div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>
   </div>
   <h4>Où ?</h4>
-  <p class="aide">Chaque point est une maille d'environ 1 km² vue en feu un jour donné, placée au centre de la maille. En orange, les douze derniers mois ; en gris, avant.</p>
+  <p class="aide">Chaque point est un km² vu en feu un jour donné. En orange, les douze derniers mois ; en gris, avant.</p>
   <figure class="graphique carte-plan">{{ carte | safe }}</figure>
   <h4>Année après année</h4>
   <figure class="graphique">{{ barres | safe }}</figure>
   <h4>Les jours où ça a le plus brûlé</h4>
   <table id="table-jours">
-    <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">Mailles en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Puissance (MW)</th><th scope="col" class="nombre">Plus proche</th></tr></thead>
+    <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">km² en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Puissance (MW)</th><th scope="col" class="nombre">Plus proche</th></tr></thead>
     <tbody></tbody>
   </table>
   <h4>Les feux de forêt déclarés dans la commune</h4>
@@ -64,11 +62,8 @@
 </section>
 
 <aside class="limite">
-  <strong>À lire avec prudence.</strong> Le centre d'une commune n'est pas votre maison : pour
-  une grande commune, choisissez un rayon plus large. Un satellite voit un feu à quelques
-  centaines de mètres près, quelques fois par jour : un petit feu vite éteint lui échappe
-  (voir <a href="detection.html">les feux déclarés</a>). Les points sont des feux de toute
-  nature, y compris les écobuages et les brûlages agricoles autorisés.
+  <strong>Le centre d'une commune n'est pas votre maison :</strong> pour une grande commune, choisissez un rayon plus large.
+  {% call info("Autres limites") %}Un satellite voit un feu à quelques centaines de mètres près, quelques fois par jour : un petit feu vite éteint lui échappe. Les points sont des feux de toute nature, y compris les écobuages et brûlages agricoles autorisés.{% endcall %}
 </aside>
 <script type="application/json" id="parametres-recherche">{{ parametres | tojson }}</script>
 {% else %}
