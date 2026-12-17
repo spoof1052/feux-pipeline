@@ -53,14 +53,19 @@
   var BASE = "donnees/explorer/";
   var fonds = Promise.all([json(BASE + "fonds/regions.json"), json(BASE + "fonds/departements.json")]);
   var tuiles = null, episodesAnnees = null, communesDe = {};
+  // Un échec (réseau coupé un instant) n'est pas gardé : le prochain filtre réessaie.
+  function oublierSiEchec(promesse, oublier) {
+    promesse.catch(oublier);
+    return promesse;
+  }
   function chargerTuiles() {
-    tuiles = tuiles || json(BASE + "mailles/index.json").then(function (noms) {
+    tuiles = tuiles || oublierSiEchec(json(BASE + "mailles/index.json").then(function (noms) {
       return Promise.all(noms.map(function (n) { return json(BASE + "mailles/" + n + ".json"); }));
-    });
+    }), function () { tuiles = null; });
     return tuiles;
   }
   function chargerEpisodes() {
-    episodesAnnees = episodesAnnees || json(BASE + "episodes.json");
+    episodesAnnees = episodesAnnees || oublierSiEchec(json(BASE + "episodes.json"), function () { episodesAnnees = null; });
     return episodesAnnees;
   }
   function chargerCommunes(dep) {
