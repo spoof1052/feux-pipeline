@@ -33,18 +33,19 @@
 <section aria-labelledby="titre-estivale">
   <h3 id="titre-estivale">La saison estivale commence-t-elle plus tôt ?</h3>
   <p class="aide">
-    Chaque point : le jour où la région a atteint 10 % des feux de son été. Une ligne qui descend, c'est une saison qui démarre de plus en plus tôt.
-    {% call info("Calcul") %}Le premier feu serait trop sensible à un événement isolé, d'où ce seuil de 10 %. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012) ; si elles disent la même chose, le constat ne tient pas à l'instrument. Les tirets donnent la tendance, à partir de {{ min_annees_pente }} saisons. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette tendance.{% endcall %}
+    Une ligne par région, une case par année. Ocre-rouge : la saison a démarré plus tôt que d'habitude dans la région ; bleu-vert : plus tard. Une ligne qui vire au rouge vers la droite, c'est une saison qui avance.
+    {% call info("Calcul") %}Début de saison : le jour où la région a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé). « D'habitude » : la date médiane de la région. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012) ; si elles disent la même chose, le constat ne tient pas à l'instrument. La tendance (droite des moindres carrés) n'est donnée qu'à partir de {{ min_annees_pente }} saisons. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette tendance.{% endcall %}
   </p>
   {% if debut %}
-  <form class="filtres" aria-label="Choisir la région">
-    <label>Région
-      <select id="debut-region">
-        {% for r in debut.regions %}<option value="{{ r.region }}"{% if r.region == debut.initiale %} selected{% endif %}>{{ r.region }}</option>{% endfor %}
+  <form class="filtres" aria-label="Choisir le satellite">
+    <label>Satellite
+      <select id="debut-instrument">
+        {% for i in debut.instruments %}<option value="{{ i.nom }}">{{ i.nom }}</option>{% endfor %}
       </select>
     </label>
-    {% for r in debut.regions %}<span class="filtre-resume" data-region="{{ r.region }}"{% if r.region != debut.initiale %} hidden{% endif %}>{{ r.resume }}</span>{% endfor %}
+    {% for i in debut.instruments %}<span class="filtre-resume" data-instrument="{{ i.nom }}"{% if not loop.first %} hidden{% endif %}>{{ i.resume }}</span>{% endfor %}
   </form>
+  <p class="legende-ecarts" aria-hidden="true"><span>plus tôt</span><span class="degrade"></span><span>plus tard</span><small>que d'habitude dans la région, jusqu'à 3 semaines</small></p>
   <figure class="graphique">{{ debut.html | safe }}</figure>
   {% else %}
   <aside class="limite">
@@ -95,11 +96,28 @@
   }
   if (annee) annee.addEventListener("change", majChaleur);
   if (tous) tous.addEventListener("change", majChaleur);
-  var region = document.getElementById("debut-region");
-  if (region) region.addEventListener("change", function () {
-    montrer("debut-saison", function (t) { return t.meta === region.value; });
-    document.querySelectorAll("[data-region]").forEach(function (el) {
-      el.hidden = el.dataset.region !== region.value;
+  var instrument = document.getElementById("debut-instrument");
+  // Petit écran : noms de régions et tendances abrégés (sinon les noms prennent la moitié
+  // de la largeur). Les versions courtes sont dans la figure (layout.meta, customdata).
+  var rayures = document.getElementById("debut-saison");
+  if (rayures && rayures.layout && window.matchMedia("(max-width: 640px)").matches) {
+    var courts = rayures.layout.meta.courts;
+    var maj = { "xaxis.dtick": 10, "xaxis.domain": [0, 0.84], "xaxis2.domain": [0.85, 1], "annotations[0].text": "j/déc." };
+    rayures.data.slice(0, 2).forEach(function (t) {
+      var axe = t.yaxis === "y2" ? "yaxis2" : "yaxis", noms = t.y;
+      maj[axe + ".tickmode"] = "array";
+      maj[axe + ".tickvals"] = noms;
+      maj[axe + ".ticktext"] = noms.map(function (r) { return courts[r] || r; });
+    });
+    var textes = [];
+    rayures.data.forEach(function (t, i) { if (t.mode === "text") textes.push(i); });
+    Plotly.restyle(rayures, { text: textes.map(function (i) { return rayures.data[i].customdata; }) }, textes);
+    Plotly.relayout(rayures, maj);
+  }
+  if (instrument) instrument.addEventListener("change", function () {
+    montrer("debut-saison", function (t) { return t.meta === instrument.value; });
+    document.querySelectorAll("[data-instrument]").forEach(function (el) {
+      el.hidden = el.dataset.instrument !== instrument.value;
     });
   });
 </script>

@@ -343,97 +343,175 @@ MOIS_AXE = (
 )
 
 
-def graduations_jours(bas: int, haut: int) -> tuple[list[int], list[str]]:
-    """Graduations d'un axe en jour de l'année, en dates lisibles (« 1er juil. »)."""
-    positions, textes = [], []
-    # Le 15 seulement sur une plage courte : sinon les libellés s'entassent.
-    jours_du_mois = (1, 15) if haut - bas <= 75 else (1,)
-    for mois in range(1, 13):
-        for jour in jours_du_mois:
-            j = date(2001, mois, jour).timetuple().tm_yday  # année non bissextile
-            if bas <= j <= haut:
-                positions.append(j)
-                textes.append(f"{'1er' if jour == 1 else jour} {MOIS_AXE[mois - 1]}")
-    return positions, textes
-
-
-def droite_tendance(annees: list[int], jours: list[int]) -> tuple[list[int], list[float]]:
-    """Extrémités de la droite des moindres carrés (pour la tracer)."""
-    n = len(annees)
-    mx, my = sum(annees) / n, sum(jours) / n
-    sxx = sum((x - mx) ** 2 for x in annees)
-    pente = sum((x - mx) * (y - my) for x, y in zip(annees, jours, strict=True)) / sxx
-    x = [min(annees), max(annees)]
-    return x, [my + pente * (xi - mx) for xi in x]
-
-
 def jour_lisible(jour: int) -> str:
     """Jour de l'année en date courte (« 1er juil. »), sur une année non bissextile."""
     d = date(2001, 1, 1) + timedelta(days=jour - 1)
     return f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
 
 
-def debut_saison(
-    par_region: dict[str, dict[str, tuple[list[int], list[int]]]],
-    initiale: str,
-    plage: tuple[int, int] | None = None,
-    annees: tuple[int, int] | None = None,
-    min_tendance: int = 10,
-) -> go.Figure:
-    """Jour où la saison démarre, par année et par instrument : « plus tôt ? ».
+# Écart au début de saison habituel : une rampe divergente, ocre-rouge (plus tôt, comme le
+# feu) et bleu-vert (plus tard), crème au centre (date habituelle). Bornée à trois semaines :
+# au-delà, la case garde la couleur la plus foncée et le survol donne la valeur exacte.
+DIVERGENTE = [
+    [0.0, "#7c2d12"],
+    [0.22, "#ea580c"],
+    [0.4, "#fdba74"],
+    [0.5, "#f5f0ea"],
+    [0.6, "#99d1d6"],
+    [0.78, "#0e7c8a"],
+    [1.0, "#134e4a"],
+]
+ECART_MAX = 21
+PLUS_TOT, PLUS_TARD = "#c2410c", "#0e7c8a"
+# Sur petit écran, la page remplace les noms longs (layout.meta.courts) : sinon ils prennent
+# la moitié de la largeur.
+REGIONS_COURTES = {
+    "Provence-Alpes-Côte d'Azur": "PACA",
+    "Auvergne-Rhône-Alpes": "AURA",
+    "Bourgogne-Franche-Comté": "Bourg.-Fr.-C.",
+    "Nouvelle-Aquitaine": "N.-Aquitaine",
+    "Centre-Val de Loire": "Centre-VdL",
+    "Hauts-de-France": "Hauts-de-Fr.",
+    "Pays de la Loire": "P. de la Loire",
+}
 
-    Une seule figure pour toutes les régions : chaque trace porte sa région dans `meta`, et
-    seule `initiale` est visible ; la page change de région avec une liste déroulante.
-    `plage` (jours de l'année) et `annees` sont communs : l'axe ne bouge pas d'une région à
-    l'autre. La droite de tendance n'est tracée qu'à partir de `min_tendance` saisons.
+
+def ecart_lisible(ecart: float, sujet: str = "") -> str:
+    """« 6 jours plus tôt », « 1 jour plus tard », « à la date habituelle »."""
+    n = round(abs(ecart))
+    if n == 0:
+        return f"{sujet}à la date habituelle"
+    return f"{sujet}{n} jour{'s' if n > 1 else ''} plus {'tôt' if ecart < 0 else 'tard'}"
+
+
+def tendance_courte(pente: float | None, stable: float) -> tuple[str, str, str]:
+    """Texte, texte pour petit écran et couleur de la colonne « tendance » (jours/décennie)."""
+    if pente is None:
+        return "—", "—", TEXTE_SECONDAIRE
+    if abs(pente) < stable:
+        return "stable", "=", TEXTE_SECONDAIRE
+    n = round(abs(pente))
+    if pente < 0:
+        return f"{n} j plus tôt", f"\N{MINUS SIGN}{n} j", PLUS_TOT
+    return f"{n} j plus tard", f"+{n} j", PLUS_TARD
+
+
+def rayures_debut_saison(
+    lignes: list[str], annees: list[int], vues: dict[str, dict[str, Any]], stable: float
+) -> go.Figure:
+    """Rayures du début de saison : une ligne par région, une case par année.
+
+    La couleur dit si la saison a démarré plus tôt (ocre-rouge) ou plus tard (bleu-vert) que
+    d'habitude dans cette région : une ligne qui vire au rouge vers la droite, c'est une
+    saison qui avance. La première ligne est la moyenne des régions ; à droite, la tendance
+    par décennie. Chaque vue (un instrument) donne `ecarts`, `jours`, `habituel`, `pentes`,
+    `moyenne` et `pente_moyenne` ; ses traces portent l'instrument dans `meta`, seule la
+    première vue est visible et la page bascule de l'une à l'autre. Une case vide : saison
+    non couverte par cet instrument.
     """
+    hauteur = 26 * (len(lignes) + 1) + 70
+    trace_h = hauteur - 48  # marges haute (années) et basse
+    part, ecart = 26 / trace_h, 14 / trace_h
+    tableau = 0.8  # largeur des rayures ; le reste pour la colonne des tendances
     fig = go.Figure()
-    for region, series in par_region.items():
-        visible = region == initiale
-        for instrument, (les_annees, jours) in series.items():
-            couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
+    for i, (instrument, vue) in enumerate(vues.items()):
+        visible = i == 0
+
+        def survol(ecarts: list[float | None], jours: list[int | None] | None) -> list[list[str]]:
+            textes: list[list[str]] = []
+            for e, j in zip(ecarts, jours or [None] * len(ecarts), strict=True):
+                if e is None:
+                    textes.append(["", ""])
+                else:
+                    phrase = ecart_lisible(e, "" if j else "En moyenne, ")
+                    phrase += " que d'habitude" if round(e) else ""
+                    textes.append([f"Début : {jour_lisible(j)}<br>" if j else "", phrase])
+            return textes
+
+        commun = {
+            "x": annees,
+            "meta": instrument,
+            "visible": visible,
+            "colorscale": DIVERGENTE,
+            "zmin": -ECART_MAX,
+            "zmax": ECART_MAX,
+            "xgap": 1,
+            "ygap": 2,
+            "hovertemplate": "<b>%{y}</b> · %{x}<br>%{customdata[0]}%{customdata[1]}"
+            + f"<extra>{instrument}</extra>",
+        }
+        fig.add_trace(
+            go.Heatmap(
+                **commun,
+                y=[MOYENNE_REGIONS],
+                z=[vue["moyenne"]],
+                customdata=[survol(vue["moyenne"], None)],
+                yaxis="y2",
+                showscale=False,
+            )
+        )
+        fig.add_trace(
+            go.Heatmap(
+                **commun,
+                y=lignes,
+                z=vue["ecarts"],
+                customdata=[
+                    [
+                        [d[0], d[1] + (f" (le {jour_lisible(round(h))})" if h else "")]
+                        for d in survol(e, j)
+                    ]
+                    for e, j, h in zip(vue["ecarts"], vue["jours"], vue["habituel"], strict=True)
+                ],
+                showscale=False,  # légende en HTML sous le titre (lisible sur mobile)
+            )
+        )
+        for axe, noms, pentes in (
+            ("y2", [MOYENNE_REGIONS], [vue["pente_moyenne"]]),
+            ("y", lignes, vue["pentes"]),
+        ):
+            textes, courts, couleurs = zip(
+                *(tendance_courte(p, stable) for p in pentes), strict=True
+            )
             fig.add_trace(
                 go.Scatter(
-                    x=les_annees,
-                    y=jours,
-                    name=instrument,
-                    meta=region,
+                    x=[0] * len(noms),
+                    y=noms,
+                    xaxis="x2",
+                    yaxis=axe,
+                    meta=instrument,
                     visible=visible,
-                    mode="lines+markers",
-                    line={"color": couleur, "width": 1},
-                    opacity=0.85,
-                    marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
-                    customdata=[jour_lisible(j) for j in jours],
-                    hovertemplate="%{x}<br>Début de saison : %{customdata}<extra>"
-                    + f"{instrument}</extra>",
+                    mode="text",
+                    text=list(textes),
+                    customdata=list(courts),
+                    textposition="middle right",
+                    textfont={"color": list(couleurs), "size": 12},
+                    hoverinfo="skip",
                 )
             )
-            if len(les_annees) >= min_tendance:
-                x, y = droite_tendance(les_annees, jours)
-                fig.add_trace(
-                    go.Scatter(
-                        x=x,
-                        y=y,
-                        meta=region,
-                        visible=visible,
-                        mode="lines",
-                        line={"color": couleur, "width": 3, "dash": "dash"},
-                        name=f"Tendance {instrument}",
-                        showlegend=False,
-                        hoverinfo="skip",
-                    )
-                )
-    tous = [j for series in par_region.values() for _, jours in series.values() for j in jours]
-    bas, haut = plage or (min(tous), max(tous))
-    bas, haut = bas - 4, haut + 4
-    positions, textes = graduations_jours(bas, haut)
-    # Les dates les plus tardives en haut : « plus tôt » se lit comme une pente descendante.
-    fig.update_yaxes(range=[bas, haut], tickvals=positions, ticktext=textes)
-    fig.update_xaxes(showgrid=False, dtick=5)
-    if annees:
-        fig.update_xaxes(range=[annees[0] - 0.5, annees[1] + 0.5])
-    _mise_en_page(fig, 340)
-    _legende_en_haut(fig)
+    fig.update_layout(
+        xaxis={"domain": [0, tableau], "side": "top", "anchor": "y2", "showgrid": False},
+        xaxis2={"domain": [tableau + 0.01, 1], "range": [0, 1], "visible": False},
+        yaxis={"domain": [0, 1 - part - ecart], "autorange": "reversed", "showgrid": False},
+        yaxis2={"domain": [1 - part, 1], "showgrid": False},
+        meta={"courts": {**REGIONS_COURTES, MOYENNE_REGIONS: "Moyenne"}},
+        annotations=[
+            {
+                "text": "Tendance<br>par décennie",
+                "xref": "x2 domain",
+                "yref": "paper",
+                "x": 0,
+                "y": 1,
+                "xanchor": "left",
+                "yanchor": "bottom",
+                "align": "left",
+                "showarrow": False,
+                "font": {"color": TEXTE_SECONDAIRE, "size": 11},
+            }
+        ],
+    )
+    fig.update_xaxes(dtick=5, ticks="")
+    _mise_en_page(fig, hauteur)
+    fig.update_layout(margin={"t": 40, "b": 8}, yaxis2_tickfont={"color": TEXTE, "weight": "bold"})
     return fig
 
 
@@ -502,6 +580,7 @@ def series_annuelles(
 
 
 FRANCE = "France entière"
+MOYENNE_REGIONS = "Moyenne des régions"
 
 
 def _ligne_france(z: list[list[float | None]]) -> list[float | None]:
