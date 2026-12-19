@@ -20,8 +20,8 @@
     </label>
     {% endif %}
     {% if filtre_ecobuages %}
-    <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages agricoles
-      {% call info("Écobuages") %}Brûlage pastoral des estives : feu de végétation qui démarre entre novembre et avril, sur au moins 20 % de lande ou de pelouse. Par défaut, la carte les retire, comme les brûlages agricoles.{% endcall %}</label>
+    <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages
+      {% call info("Écobuages et brûlages") %}<span class="ligne"><strong>Écobuage</strong> : brûlage pastoral, feu de végétation qui démarre entre octobre et avril, sur au moins 20 % de lande ou de pelouse.</span><span class="ligne"><strong>Brûlage</strong> : feu sur des terres cultivées, ou feu d'un seul km² et d'un seul jour entre novembre et mai (déchets verts, rémanents).</span><span class="ligne">Par défaut, la carte les retire.</span>{% endcall %}</label>
     {% endif %}
   </form>
   <figure class="graphique">{{ chaleur | safe }}</figure>

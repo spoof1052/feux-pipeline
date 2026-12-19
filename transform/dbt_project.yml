@@ -87,8 +87,19 @@ vars:
   # de production (décembre 2026) : avec 20 %, la Nouvelle-Aquitaine passe de 6 200 à 360
   # mailles-jours non agricoles en février (2 300 en juillet) ; « lande >= forêt » en laissait
   # 1 700, les estives boisées du Pays basque étant classées forêt par CLC.
-  ecobuage_mois: [11, 12, 1, 2, 3, 4]
+  # Octobre ajouté en décembre 2026 : les brûlages d'automne en lande (Landes, Haute-Corse,
+  # Gironde, Hérault) faisaient 136 des 253 mailles-jours de « végétation naturelle » d'octobre
+  # 2025. Effet de bord : 11 grands feux d'octobre (sur 194, surtout en Haute-Corse) quittent
+  # la cible du modèle de risque.
+  ecobuage_mois: [10, 11, 12, 1, 2, 3, 4]
   ecobuage_min_part_lande: 0.2
+  # Brûlage isolé : épisode non agricole d'une seule maille-jour qui démarre l'un de ces mois
+  # (hors saison estivale, juin à octobre). Hors été, ce sont surtout des brûlages de déchets
+  # verts ou de rémanents : en avril 2025, ils faisaient 110 des 205 mailles-jours restantes
+  # après le retrait des écobuages et des feux agricoles, et la carte de chaleur mettait avril
+  # au niveau de juillet (BDIFF : 762 ha déclarés en avril, 5 920 en juillet). En été, un feu
+  # d'une maille-jour reste un départ de feu possible : il est gardé.
+  brulage_isole_mois: [11, 12, 1, 2, 3, 4, 5]
   # Un jour « de pluie » : au moins N mm. En dessous, la pluie ne mouille pas la végétation.
   pluie_min_mm: 1
 

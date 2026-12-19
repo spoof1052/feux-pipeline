@@ -11,6 +11,10 @@
 -- qu'une lande dominante. Les feux d'hiver en pleine forêt (Landes, Limousin) restent des
 -- feux de végétation.
 --
+-- Brûlage isolé : feu non agricole d'une seule maille-jour qui démarre hors saison estivale
+-- (`brulage_isole_mois`). Déchets verts, rémanents : la BDIFF ne les recense pas, et ils
+-- faisaient d'avril un mois aussi chargé que juillet sur la carte de chaleur.
+--
 -- Grand feu : la taille en mailles-jours dépend des satellites qui passent (VIIRS, depuis
 -- 2012, voit des mailles que MODIS ne voit pas, et chaque nouveau VIIRS en ajoute). Pour une
 -- série homogène dans le temps, on ne compte que les mailles-jours vues par UN satellite de
@@ -112,6 +116,10 @@ nommes as (
                 and month(p.date_debut) in ({{ var('ecobuage_mois') | join(', ') }})
                 and p.part_lande >= {{ var('ecobuage_min_part_lande') }}
                 then 'écobuage'
+            when p.nb_mailles_jours = 1
+                and month(p.date_debut) in ({{ var('brulage_isole_mois') | join(', ') }})
+                and p.part_agricole < {{ var('vegetation_naturelle_min_part') }}
+                then 'brûlage isolé'
             when p.part_vegetation_naturelle >= {{ var('vegetation_naturelle_min_part') }}
                 then 'végétation naturelle'
             when p.part_agricole >= {{ var('vegetation_naturelle_min_part') }} then 'agricole'

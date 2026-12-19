@@ -273,6 +273,9 @@ models:
       - name: nb_mailles_jours_agricole
         description: Mailles-jours des épisodes classés « agricole ».
         data_tests: [not_null]
+      - name: nb_mailles_jours_brulage_isole
+        description: Mailles-jours des épisodes classés « brûlage isolé ».
+        data_tests: [not_null]
       - name: nb_detections
         description: Nombre de détections de feux probables.
       - name: nb_jours_avec_feu
@@ -395,14 +398,16 @@ models:
         description: >
           « végétation naturelle » si part_vegetation_naturelle atteint
           `vegetation_naturelle_min_part` ; parmi eux, « écobuage » si l'épisode démarre un
-          des mois `ecobuage_mois` (novembre à avril) et que part_lande atteint
-          `ecobuage_min_part_lande` (20 %).
+          des mois `ecobuage_mois` (octobre à avril) et que part_lande atteint
+          `ecobuage_min_part_lande` (20 %). Sinon, « brûlage isolé » pour un épisode non
+          agricole d'une seule maille-jour qui démarre un des mois `brulage_isole_mois`
+          (novembre à mai).
           « agricole » si part_agricole atteint le seuil, sinon « mixte ou autre ». NULL hors
           de la couche CLC.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['végétation naturelle', 'écobuage', 'agricole', 'mixte ou autre']
+                values: ['végétation naturelle', 'écobuage', 'brûlage isolé', 'agricole', 'mixte ou autre']
       - name: rang
         description: 1 pour le plus grand épisode.
         data_tests: [unique, not_null]
@@ -603,6 +608,39 @@ unit_tests:
       rows:
         - {episode_id: e2010, nb_mailles_jours: 2, capteur_reference: MODIS, nb_mailles_jours_reference: 2, est_grand_feu: true}
         - {episode_id: e2020, nb_mailles_jours: 3, capteur_reference: Suomi NPP, nb_mailles_jours_reference: 2, est_grand_feu: false}
+
+  - name: test_type_de_feu
+    description: >
+      Hors été, un feu d'une seule maille-jour hors cultures est un brûlage isolé ; le même
+      feu en juillet, ou sur deux mailles-jours, reste un feu de végétation. En octobre, un
+      feu en lande est un écobuage. Un feu sur des cultures reste agricole.
+    model: agg_episodes
+    given:
+      - input: ref('fct_mailles_jours')
+        rows:
+          - {episode_id: avril_isole, maille_id: foret, date_acquisition: '2025-04-10', code_departement: '33'}
+          - {episode_id: avril_deux, maille_id: foret, date_acquisition: '2025-04-20', code_departement: '33'}
+          - {episode_id: avril_deux, maille_id: foret, date_acquisition: '2025-04-21', code_departement: '33'}
+          - {episode_id: juillet_isole, maille_id: foret, date_acquisition: '2025-07-10', code_departement: '33'}
+          - {episode_id: octobre_lande, maille_id: lande, date_acquisition: '2025-10-10', code_departement: '33'}
+          - {episode_id: avril_culture, maille_id: culture, date_acquisition: '2025-04-12', code_departement: '33'}
+      - input: ref('fct_detections')
+        rows: []
+      - input: ref('stg_clc__mailles')
+        rows:
+          - {maille_id: foret, part_vegetation_naturelle: 0.9, part_agricole: 0.1, part_lande: 0.0, part_foret: 0.9}
+          - {maille_id: lande, part_vegetation_naturelle: 0.8, part_agricole: 0.2, part_lande: 0.5, part_foret: 0.3}
+          - {maille_id: culture, part_vegetation_naturelle: 0.1, part_agricole: 0.8, part_lande: 0.0, part_foret: 0.1}
+      - input: ref('dim_departements')
+        rows:
+          - {code_departement: '33', nom_departement: Gironde, code_region: '75'}
+    expect:
+      rows:
+        - {episode_id: avril_isole, type_feu: brûlage isolé}
+        - {episode_id: avril_deux, type_feu: végétation naturelle}
+        - {episode_id: juillet_isole, type_feu: végétation naturelle}
+        - {episode_id: octobre_lande, type_feu: écobuage}
+        - {episode_id: avril_culture, type_feu: agricole}
 
   - name: test_cumuls_meteo_et_depart_de_grand_feu
     description: >
