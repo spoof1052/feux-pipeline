@@ -9,8 +9,8 @@
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
   {% if chaleur %}
-  <p class="aide">Les km² en feu, région par région et mois par mois.
-    {% call info("Lecture") %}« Année type » : moyenne de chaque mois sur les années où il a été entièrement collecté. Pour une année, une case vide est un mois sans aucune collecte (ce n'est pas un mois sans feu) ; le survol signale un mois collecté en partie.{% endcall %}</p>
+  <p class="aide">Les km² en feu, pour la France entière puis région par région, mois par mois.
+    {% call info("Lecture") %}La ligne France entière a sa propre échelle de couleurs : elle montre quels mois brûlent le plus dans le pays, sans écraser les régions. « Année type » : moyenne de chaque mois sur les années où il a été entièrement collecté. Pour une année, une case vide est un mois sans aucune collecte (ce n'est pas un mois sans feu) ; le survol signale un mois collecté en partie.{% endcall %}</p>
   <form class="filtres" aria-label="Choisir l'année et les feux de la carte de chaleur">
     {% if annees_chaleur | length > 1 %}
     <label>Année

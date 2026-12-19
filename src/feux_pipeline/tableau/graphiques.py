@@ -501,43 +501,86 @@ def series_annuelles(
     return fig
 
 
-def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, Any]]) -> go.Figure:
-    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois.
+FRANCE = "France entière"
 
+
+def _ligne_france(z: list[list[float | None]]) -> list[float | None]:
+    """Somme des régions, mois par mois ; vide si aucune région n'a été collectée."""
+    return [
+        None if all(v is None for v in col) else round(sum(v or 0 for v in col), 1)
+        for col in zip(*z, strict=True)
+    ]
+
+
+def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, Any]]) -> go.Figure:
+    """Carte de chaleur (une teinte) : une ligne France entière, puis une ligne par région.
+
+    La ligne France a sa propre échelle de couleurs : à l'échelle des régions, elle serait
+    toujours la plus foncée et n'apprendrait rien.
     Chaque vue (une année, ou l'année type) donne `nom`, `libelle` et `z` ; avec `z_tous`, une
-    seconde trace porte tous les feux (case « Écobuages et brûlages agricoles »). `notes`
+    seconde série porte tous les feux (case « Écobuages et brûlages agricoles »). `notes`
     (même forme que `z`) complète le survol, par exemple pour un mois collecté en partie.
-    Chaque trace porte `meta` = [nom de la vue, "defaut" | "tous"] et son échelle ; seule la
-    première trace est visible, la page bascule de l'une à l'autre.
+    Chaque trace porte `meta` = [nom de la vue, "defaut" | "tous"] ; seules les traces de la
+    première série sont visibles, la page bascule de l'une à l'autre.
     Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
     """
+    hauteur = max(260, 26 * (len(lignes) + 1) + 110)
+    # Part de la hauteur de tracé pour la ligne France, et espace sous elle.
+    trace_h = hauteur - 50
+    part, ecart = 26 / trace_h, 16 / trace_h
     fig = go.Figure()
     for vue in vues:
         notes = vue.get("notes") or [[""] * len(colonnes) for _ in lignes]
         for genre, z in (("defaut", vue["z"]), ("tous", vue.get("z_tous"))):
             if z is None:
                 continue
+            visible = not fig.data
+            commun = {
+                "x": colonnes,
+                "meta": [vue["nom"], genre],
+                "visible": visible,
+                "colorscale": RAMPE,
+                "zmin": 0,
+                "xgap": 2,
+                "ygap": 2,
+                "hovertemplate": "<b>%{y}</b><br>%{x}<br>"
+                + vue["libelle"]
+                + " : %{z:,}%{customdata}<extra></extra>",
+            }
             fig.add_trace(
                 go.Heatmap(
-                    x=colonnes,
-                    y=lignes,
-                    z=z,
-                    meta=[vue["nom"], genre],
-                    visible=not fig.data,
-                    customdata=notes,
-                    colorscale=RAMPE,
-                    zmin=0,
-                    xgap=2,
-                    ygap=2,
-                    hovertemplate="<b>%{y}</b><br>%{x}<br>"
-                    + vue["libelle"]
-                    + " : %{z:,}%{customdata}<extra></extra>",
-                    colorbar={"title": {"text": vue["libelle"], "side": "right"}, "thickness": 12},
+                    **commun,
+                    y=[FRANCE],
+                    z=[_ligne_france(z)],
+                    customdata=[notes[0]],
+                    yaxis="y2",
+                    showscale=False,  # une barre de 26 px serait illisible ; le survol suffit
                 )
             )
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(showgrid=False, side="top")
-    return _mise_en_page(fig, max(260, 26 * len(lignes) + 80))
+            fig.add_trace(
+                go.Heatmap(
+                    **commun,
+                    y=lignes,
+                    z=z,
+                    customdata=notes,
+                    colorbar={
+                        "title": {"text": vue["libelle"], "side": "right"},
+                        "thickness": 12,
+                        "len": 1 - part - ecart,
+                        "y": 0,
+                        "yanchor": "bottom",
+                    },
+                )
+            )
+    fig.update_layout(
+        yaxis={"domain": [0, 1 - part - ecart], "autorange": "reversed", "showgrid": False},
+        yaxis2={"domain": [1 - part, 1], "showgrid": False},
+    )
+    # Les mois en haut de la figure, au-dessus de la ligne France.
+    fig.update_xaxes(showgrid=False, side="top", anchor="y2")
+    _mise_en_page(fig, hauteur)
+    fig.update_layout(yaxis2_tickfont={"color": TEXTE, "weight": "bold"})
+    return fig
 
 
 # --- Carte de la recherche par commune ----------------------------------------------------

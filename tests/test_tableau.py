@@ -424,11 +424,13 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
     ctx = pages.saison(pub)
     pub.fermer()
     traces = _traces(ctx["chaleur"])
-    assert [t["meta"] for t in traces] == [["2026", "defaut"]]
-    ligne = traces[0]["z"][0]
+    assert [t["meta"] for t in traces] == [["2026", "defaut"]] * 2
+    assert traces[0]["y"] == ["France entière"]
+    assert traces[0]["z"][0][8] == 1  # France = somme des régions
+    ligne = traces[1]["z"][0]
     assert ligne[8] is not None and ligne[9] is None  # septembre collecté, octobre non
     assert ligne[:8] == [None] * 8
-    assert traces[0]["customdata"][0][11] == "<br>collecté 4 jours sur 31"
+    assert traces[1]["customdata"][0][11] == "<br>collecté 4 jours sur 31"
     assert ctx["annees_chaleur"] == [{"valeur": "2026", "libelle": "2026"}]
 
 
@@ -448,9 +450,9 @@ def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
     pub.fermer()
     assert ctx["filtre_ecobuages"]
     traces = _traces(ctx["chaleur"])
-    assert [t["visible"] for t in traces] == [True, False]
-    assert [t["meta"][1] for t in traces] == ["defaut", "tous"]
-    assert traces[0]["z"][0][10:] == [1, 2] and traces[1]["z"][0][10:] == [3, 2]
+    assert [t["visible"] for t in traces] == [True, True, False, False]
+    assert [t["meta"][1] for t in traces] == ["defaut", "defaut", "tous", "tous"]
+    assert traces[1]["z"][0][10:] == [1, 2] and traces[3]["z"][0][10:] == [3, 2]
 
 
 def test_chaleur_sans_colonnes_de_type_ne_filtre_pas(publication: Path):
@@ -493,8 +495,8 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     assert ctx["saisons_completes"] == []
     # carte de chaleur : une seule année, pas d'année type ; décembre collecté en partie
     traces = _traces(ctx["chaleur"])
-    assert len(traces) == 1
-    assert traces[0]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
+    assert len(traces) == 2  # France entière, puis les régions
+    assert traces[1]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
 
 
 def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
@@ -530,6 +532,11 @@ def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
     assert ctx["debut"]["regions"][0]["resume"] == (
         "La saison démarre d'habitude vers le 1er juil. Tendance : stable selon VIIRS (2010-2021)."
     )
+
+
+def test_ligne_france_somme_des_regions():
+    z = [[1, None, 0], [2.5, None, None]]
+    assert graphiques._ligne_france(z) == [3.5, None, 0]
 
 
 def test_resume_debut_saison():
