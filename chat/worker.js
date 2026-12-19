@@ -1,11 +1,17 @@
 // Proxy du chat du site : reçoit la question du navigateur, ajoute le résumé des données
-// publié par le pipeline (donnees/contexte-ia.md) et interroge le modèle.
+// publié par le pipeline (donnees/contexte-ia.md) et les fiches utiles (donnees/fiches/), puis
+// interroge le modèle.
+//
+// Fiches : le proxy repère dans la question les noms de départements, de régions et de
+// communes (index.json) et les années, puis charge les fiches correspondantes. C'est une
+// recherche par noms, sans base vectorielle ; le résumé garde les classements.
 //
 // Par défaut, le modèle tourne sur Workers AI (liaison AI, offre gratuite de Cloudflare) :
 // aucune clé à gérer. Si API_URL est définie, le Worker appelle plutôt cette API compatible
 // « chat completions » d'OpenAI avec la clé CLE_API, un secret jamais envoyé au navigateur.
 //
-// Variables (wrangler.toml) : ORIGINE_AUTORISEE, URL_CONTEXTE, MODELE, et API_URL en option.
+// Variables (wrangler.toml) : ORIGINE_AUTORISEE, URL_CONTEXTE, URL_FICHES, MODELE, et API_URL
+// en option. Sans URL_FICHES, le modèle n'a que le résumé.
 // Limiteurs : LIMITE_IP (par visiteur), LIMITE_GLOBALE (tout le site).
 
 const MAX_CORPS = 16 * 1024; // octets
@@ -15,10 +21,16 @@ const MAX_REPONSE_HISTORIQUE = 4000;
 // Large, car un modèle qui « réfléchit » compte sa réflexion dans ce budget.
 const MAX_JETONS_REPONSE = 1500;
 const DUREE_CACHE_CONTEXTE = 3600; // secondes
+// Fiches ajoutées au résumé : environ 3 500 jetons au plus.
+const MAX_CARACTERES_FICHES = 12000;
+const MAX_LIEUX = 3; // par type (communes, départements, régions)
+const MAX_ANNEES = 3;
+const MAX_EPISODES = 3; // fiches d'épisodes par département, pour les années demandées
+const MAX_MOTS_NOM = 7; // « saint andre de la roche » : 5 mots
 
 export const CONSIGNES = `Tu es l'assistant du site « Feux détectés par satellite en France », un tableau de bord ouvert sur les feux vus par satellite (NASA FIRMS) et les feux de forêt déclarés (BDIFF).
 Règles :
-- Réponds uniquement à partir des données ci-dessous. Si la réponse n'y est pas, dis-le simplement et propose la page du site la plus utile (Carte, Régions, Saison, Détection, Recherche par commune, Méthode).
+- Réponds uniquement à partir des données ci-dessous (résumé, puis fiches détaillées s'il y en a). Si la réponse n'y est pas, dis-le simplement et propose la page du site la plus utile (Carte, Régions, Saison, Détection, Recherche par commune, Méthode).
 - N'invente aucun chiffre. Cite les chiffres tels qu'ils sont, avec leur unité (mailles-jours, détections, feux déclarés, %).
 - Rappelle si c'est utile qu'une détection satellite n'est pas un incendie confirmé.
 - Ne donne aucune consigne de sécurité ou d'évacuation : renvoie vers les autorités (pompiers, préfecture) pour un feu en cours.
@@ -67,6 +79,169 @@ async function contexte(env) {
   const r = await fetch(env.URL_CONTEXTE, { cf: { cacheTtl: DUREE_CACHE_CONTEXTE, cacheEverything: true } });
   if (!r.ok) throw new Error(`contexte indisponible (${r.status})`);
   return r.text();
+}
+
+// --- Fiches ------------------------------------------------------------------------------
+
+// Même règle que normaliser() dans src/feux_pipeline/tableau/fiches_ia.py.
+export function normaliser(texte) {
+  return texte
+    .toLowerCase()
+    .replaceAll("œ", "oe")
+    .replaceAll("æ", "ae")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .map((m) => ({ st: "saint", ste: "sainte" })[m] ?? m)
+    .join(" ");
+}
+
+const MOIS = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre",
+  "octobre", "novembre", "decembre"];
+// Mots courants qui sont aussi des noms de communes : seuls, ils ne comptent jamais comme
+// commune (« mars » dans « en mars 2022 », « Feux » en début de phrase). Un nom d'une commune
+// de moins de 4 lettres (Eu, Y) ne compte qu'écrit avec une majuscule.
+const MOTS_COURANTS = new Set([
+  ...MOIS, "feu", "feux", "bois", "foret", "grand", "grande", "ville", "plaine", "port", "mont",
+  "saint", "sainte", "nord", "sud", "est", "ouest", "france", "region", "commune", "saison", "plus",
+  "moins", "annee", "total", "surface", "pin", "pins", "lande", "landes", "sec",
+]);
+
+// Noms et années repérés dans un texte : {communes, departements, regions, annees, mois}.
+export function reperer(texte, index) {
+  const mots = normaliser(texte).split(" ").filter(Boolean);
+  const majuscules = new Set(
+    (texte.match(/\p{Lu}[\p{L}\p{M}]*/gu) ?? []).map((m) => normaliser(m)),
+  );
+  const r = { communes: [], departements: [], regions: [], annees: [], mois: [] };
+  const ajouter = (liste, valeur) => liste.includes(valeur) || liste.push(valeur);
+  const dans = (table, cle) => table && Object.hasOwn(table, cle);
+  for (let i = 0; i < mots.length; ) {
+    let pris = 0;
+    // Le nom le plus long d'abord : « Landes » le département avant « Landes » la commune,
+    // « Saint-Étienne-du-Var » avant « Saint-Étienne ».
+    for (let n = Math.min(MAX_MOTS_NOM, mots.length - i); n >= 1 && !pris; n--) {
+      const nom = mots.slice(i, i + n).join(" ");
+      if (dans(index.departements, nom)) ajouter(r.departements, index.departements[nom]);
+      else if (dans(index.regions, nom)) ajouter(r.regions, index.regions[nom]);
+      else if (
+        dans(index.communes, nom) &&
+        (n > 1 || (!MOTS_COURANTS.has(nom) && (nom.length >= 4 || majuscules.has(nom))))
+      ) {
+        for (const code of index.communes[nom]) ajouter(r.communes, code);
+      } else continue;
+      pris = n;
+    }
+    i += pris || 1;
+  }
+  for (const m of mots) {
+    if (/^(19|20)\d\d$/.test(m)) ajouter(r.annees, Number(m));
+    if (MOIS.includes(m)) ajouter(r.mois, MOIS.indexOf(m) + 1);
+  }
+  // Une commune au nom porté par plusieurs : celles des départements cités, s'il y en a.
+  const duDepartement = r.communes.filter((c) => r.departements.includes(departementDe(c)));
+  if (duDepartement.length) r.communes = duDepartement;
+  r.communes = r.communes.slice(0, MAX_LIEUX);
+  r.departements = r.departements.slice(0, MAX_LIEUX);
+  r.regions = r.regions.slice(0, MAX_LIEUX);
+  r.annees = r.annees.slice(0, MAX_ANNEES);
+  return r;
+}
+
+// Code INSEE de métropole : le département est dans les deux premiers caractères (2A, 2B compris).
+function departementDe(codeCommune) {
+  return codeCommune.slice(0, 2);
+}
+
+const aDesLieux = (r) => r.communes.length + r.departements.length + r.regions.length > 0;
+
+// Ce que cherche la conversation : la dernière question, complétée par les lieux (et les
+// années) de la question précédente si elle n'en nomme pas (« Et en 2019 ? »).
+export function recherche(messages, index) {
+  const questions = messages.filter((m) => m.role === "user").map((m) => m.content).reverse();
+  const r = reperer(questions[0], index);
+  if (aDesLieux(r)) return r;
+  for (const q of questions.slice(1)) {
+    const avant = reperer(q, index);
+    if (!aDesLieux(avant) && !avant.annees.length) continue;
+    const annees = r.annees.length ? r.annees : avant.annees;
+    const mois = r.annees.length ? r.mois : avant.mois;
+    return { ...avant, annees, mois };
+  }
+  return r;
+}
+
+// JSON des fiches, gardés en mémoire du Worker en plus du cache de Cloudflare.
+const memoire = new Map();
+export function viderMemoire() {
+  memoire.clear();
+}
+
+async function lireJson(env, chemin) {
+  const url = new URL(chemin, env.URL_FICHES).href;
+  const garde = memoire.get(url);
+  if (garde && garde.expire > Date.now()) return garde.valeur;
+  const r = await fetch(url, { cf: { cacheTtl: DUREE_CACHE_CONTEXTE, cacheEverything: true } });
+  if (r.status === 404) return null; // pas de fiche (département sans commune touchée, etc.)
+  if (!r.ok) throw new Error(`fiche ${chemin} indisponible (${r.status})`);
+  const valeur = await r.json();
+  if (memoire.size > 60) memoire.clear();
+  memoire.set(url, { valeur, expire: Date.now() + DUREE_CACHE_CONTEXTE * 1000 });
+  return valeur;
+}
+
+// Textes des fiches utiles à la conversation, les plus précises d'abord.
+export async function fiches(env, messages) {
+  if (!env.URL_FICHES) return [];
+  const index = await lireJson(env, "index.json");
+  if (!index) return [];
+  const r = recherche(messages, index);
+  const deps = [...new Set([...r.communes.map(departementDe), ...r.departements])];
+  const [fichiersDeps, fichiersRegions, annees] = await Promise.all([
+    Promise.all(deps.map((d) => lireJson(env, `departements/${encodeURIComponent(d)}.json`))),
+    Promise.all(r.regions.map((c) => lireJson(env, `regions/${encodeURIComponent(c)}.json`))),
+    !aDesLieux(r) && r.annees.length ? lireJson(env, "annees.json") : null,
+  ]);
+  const parDep = Object.fromEntries(deps.map((d, i) => [d, fichiersDeps[i]]));
+  const textes = [];
+  for (const c of r.communes) textes.push(parDep[departementDe(c)]?.communes?.[c]);
+  for (const d of r.departements) {
+    const f = parDep[d];
+    textes.push(f?.fiche);
+    const episodes = (f?.episodes ?? []).filter(
+      ([annee, mois]) => r.annees.includes(annee) && (!r.mois.length || r.mois.includes(mois)),
+    );
+    for (const e of episodes.slice(0, MAX_EPISODES)) textes.push(e[2]);
+  }
+  r.regions.forEach((c, i) => {
+    const f = fichiersRegions[i];
+    if (!f) return;
+    if (r.annees.length) for (const a of r.annees) textes.push(f[String(a)]);
+    else textes.push(f.tout);
+  });
+  for (const a of r.annees) textes.push(annees?.[String(a)]);
+
+  const retenues = [];
+  let taille = 0;
+  for (const t of textes) {
+    if (typeof t !== "string" || taille + t.length > MAX_CARACTERES_FICHES) continue;
+    retenues.push(t);
+    taille += t.length;
+  }
+  return retenues;
+}
+
+// Les fiches sont un plus : si elles manquent, le modèle répond avec le résumé seul.
+async function fichesOuRien(env, messages) {
+  try {
+    return await fiches(env, messages);
+  } catch (e) {
+    console.error(`fiches : ${String(e?.message ?? e).slice(0, 500)}`);
+    return [];
+  }
 }
 
 const QUOTA = { statut: 429, erreur: "Le quota gratuit du service d'IA est atteint. Réessayez plus tard." };
@@ -149,15 +324,16 @@ export default {
     const messages = valider(corps);
     if (typeof messages === "string") return reponse(env, 400, { erreur: messages });
 
-    let donnees;
+    let donnees, trouvees;
     try {
-      donnees = await contexte(env);
+      [donnees, trouvees] = await Promise.all([contexte(env), fichesOuRien(env, messages)]);
     } catch (e) {
       console.error(e.message);
       return reponse(env, 503, { erreur: "Les données du site sont momentanément indisponibles." });
     }
 
-    const conversation = [{ role: "system", content: CONSIGNES + donnees }, ...messages];
+    const detail = trouvees.length ? `\n\n# Fiches détaillées\n\n${trouvees.join("\n\n")}\n` : "";
+    const conversation = [{ role: "system", content: CONSIGNES + donnees + detail }, ...messages];
     const resultat = await (env.API_URL ? viaApi : viaWorkersAi)(env, conversation);
     if (resultat.erreur) return reponse(env, resultat.statut, { erreur: resultat.erreur });
     const texte = resultat.texte;

@@ -27,7 +27,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from plotly.offline import get_plotlyjs
 
 from feux_pipeline.publish import TABLES, TABLES_PREDICTION
-from feux_pipeline.tableau import alertes, contexte_ia, exploration
+from feux_pipeline.tableau import alertes, contexte_ia, exploration, fiches_ia
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from feux_pipeline.tableau.graphiques import FOND_CARTE_VIDE
 from feux_pipeline.tableau.pages import PAGES
@@ -235,6 +235,8 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         (tmp / "donnees" / contexte_ia.FICHIER).write_text(
             contexte_ia.resume(pub), encoding="utf-8"
         )
+        tailles = fiches_ia.ecrire(pub, tmp / "donnees" / fiches_ia.DOSSIER)
+        log.info("Fiches du chat : %d fichiers, %d Ko", len(tailles), sum(tailles.values()) // 1024)
         tailles = exploration.ecrire(pub, tmp / "donnees" / "explorer")
         log.info(
             "Données de l'exploration : %d fichiers, %d Ko",
