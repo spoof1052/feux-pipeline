@@ -8,77 +8,44 @@
 
 <section aria-labelledby="titre-chaleur">
   <h3 id="titre-chaleur">Quand chaque région brûle-t-elle ?</h3>
-  {% if filtre_ecobuages and (profil or chaleur) %}
-  <p class="aide">
-    Par défaut, sans les écobuages ni les brûlages agricoles.
-    {% call info("Écobuages") %}Brûlage pastoral des estives : feu de végétation qui démarre entre novembre et avril, sur au moins 20 % de lande ou de pelouse. Cochez la case pour voir tous les feux.{% endcall %}
-  </p>
-  <form class="filtres" aria-label="Choisir les feux des cartes de chaleur">
-    <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages agricoles</label>
-  </form>
-  {% endif %}
-  {% if profil %}
-  <p class="aide">Une année type, région par région.
-    {% call info("Calcul") %}Moyenne de chaque mois sur les années où il a été entièrement collecté (nombre d'années dans le tableau ci-dessous).{% endcall %}</p>
-  <figure class="graphique">{{ profil.html | safe }}</figure>
-  <details>
-    <summary>Années collectées par mois</summary>
-    <table>
-      <thead><tr><th scope="col">Mois</th><th scope="col" class="nombre">Années</th></tr></thead>
-      <tbody>{% for m in profil.annees_par_mois %}<tr><td>{{ m.mois }}</td><td class="nombre">{{ m.annees }}</td></tr>{% endfor %}</tbody>
-    </table>
-  </details>
-  <h4>Les {{ mois_chronologie }} derniers mois</h4>
-  {% endif %}
   {% if chaleur %}
-  <p class="aide">Mois par mois.
-    {% call info("Cases particulières") %}Un astérisque (*) signale un mois que la collecte ne couvre pas en entier ; une case vide, un mois sans aucune collecte (ce n'est pas un mois sans feu).{% endcall %}</p>
+  <p class="aide">Les km² en feu, pour la France entière puis région par région, mois par mois.
+    {% call info("Lecture") %}La ligne France entière a sa propre échelle de couleurs : elle montre quels mois brûlent le plus dans le pays, sans écraser les régions. « Année type » : moyenne de chaque mois sur les années où il a été entièrement collecté. Pour une année, une case vide est un mois sans aucune collecte (ce n'est pas un mois sans feu) ; le survol signale un mois collecté en partie.{% endcall %}</p>
+  <form class="filtres" aria-label="Choisir l'année et les feux de la carte de chaleur">
+    {% if annees_chaleur | length > 1 %}
+    <label>Année
+      <select id="chaleur-annee">
+        {% for a in annees_chaleur %}<option value="{{ a.valeur }}">{{ a.libelle }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {% if filtre_ecobuages %}
+    <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages agricoles
+      {% call info("Écobuages") %}Brûlage pastoral des estives : feu de végétation qui démarre entre novembre et avril, sur au moins 20 % de lande ou de pelouse. Par défaut, la carte les retire, comme les brûlages agricoles.{% endcall %}</label>
+    {% endif %}
+  </form>
   <figure class="graphique">{{ chaleur | safe }}</figure>
-  <details>
-    <summary>Jours collectés par mois</summary>
-    <table>
-      <thead><tr><th scope="col">Mois</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
-      <tbody>{% for m in mois_couverts %}<tr><td>{{ m.mois | date_fr }}</td><td class="nombre">{{ m.jours }}</td></tr>{% endfor %}</tbody>
-    </table>
-  </details>
   {% else %}
   <p>Aucun feu probable publié pour l'instant.</p>
   {% endif %}
 </section>
 
 <section aria-labelledby="titre-estivale">
-  <h3 id="titre-estivale">Le début de la saison estivale, année après année</h3>
+  <h3 id="titre-estivale">La saison estivale commence-t-elle plus tôt ?</h3>
   <p class="aide">
-    Le jour où chaque région a fait 10 % de ses feux de l'été.
-    {% call info("Pourquoi 10 %") %}Le premier feu serait trop sensible à un événement isolé. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012). Si elles disent la même chose, le constat ne tient pas à l'instrument.{% endcall %}
+    Chaque point : le jour où la région a atteint 10 % des feux de son été. Une ligne qui descend, c'est une saison qui démarre de plus en plus tôt.
+    {% call info("Calcul") %}Le premier feu serait trop sensible à un événement isolé, d'où ce seuil de 10 %. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012) ; si elles disent la même chose, le constat ne tient pas à l'instrument. Les tirets donnent la tendance, à partir de {{ min_annees_pente }} saisons. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette tendance.{% endcall %}
   </p>
-  {% if pentes %}
-  <p class="aide">
-    À gauche du zéro, la saison commence plus tôt qu'avant.
-    {% call info("La pente") %}Tendance de la droite des moindres carrés, en jours par décennie, pour les séries d'au moins {{ min_annees_pente }} saisons. Deux points proches : MODIS et VIIRS disent la même chose. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette pente.{% endcall %}
-  </p>
-  <figure class="graphique">{{ points_pentes | safe }}</figure>
-  <details>
-    <summary>Voir les pentes en tableau</summary>
-    <table>
-      <thead><tr><th scope="col">Région</th><th scope="col">Instrument</th><th scope="col">Saisons</th><th scope="col" class="nombre">Jours par décennie</th></tr></thead>
-      <tbody>
-        {% for p in pentes %}<tr><td>{{ p.region }}</td><td>{{ p.instrument }}</td><td>{{ p.nb_saisons }} ({{ p.premiere }}-{{ p.derniere }})</td><td class="nombre">{{ "%+.1f" | format(p.pente) | replace(".", ",") }}</td></tr>{% endfor %}
-      </tbody>
-    </table>
-  </details>
-  {% endif %}
-  {% if figures %}
-  <h4>Région par région</h4>
-  <p class="aide">Même échelle pour toutes les régions. Les tirets donnent la tendance de chaque instrument.</p>
-  <div class="petits-multiples">
-    {% for f in figures %}
-    <section>
-      <h5>{{ f.region }}</h5>
-      <figure class="graphique">{{ f.html | safe }}</figure>
-    </section>
-    {% endfor %}
-  </div>
+  {% if debut %}
+  <form class="filtres" aria-label="Choisir la région">
+    <label>Région
+      <select id="debut-region">
+        {% for r in debut.regions %}<option value="{{ r.region }}"{% if r.region == debut.initiale %} selected{% endif %}>{{ r.region }}</option>{% endfor %}
+      </select>
+    </label>
+    {% for r in debut.regions %}<span class="filtre-resume" data-region="{{ r.region }}"{% if r.region != debut.initiale %} hidden{% endif %}>{{ r.resume }}</span>{% endfor %}
+  </form>
+  <figure class="graphique">{{ debut.html | safe }}</figure>
   {% else %}
   <aside class="limite">
     <strong>Pas encore de réponse possible.</strong>
@@ -87,20 +54,9 @@
     {% else %}
     Aucune saison estivale (juin à octobre) n'est encore entièrement couverte par la collecte.
     {% endif %}
-    Les graphiques apparaîtront ici d'eux-mêmes, ou dès que l'archive FIRMS des années passées
+    Le graphique apparaîtra ici de lui-même, ou dès que l'archive FIRMS des années passées
     sera chargée (commande feux-historique).
   </aside>
-  {% endif %}
-  {% if lignes %}
-  <details>
-    <summary>Voir les saisons estivales par région</summary>
-    <table>
-      <thead><tr><th scope="col">Région</th><th scope="col" class="nombre">Année</th><th scope="col">Instrument</th><th scope="col" class="nombre">km² en feu</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Pic</th><th scope="col" class="nombre">Jours collectés</th></tr></thead>
-      <tbody>
-        {% for r in lignes %}<tr><td>{{ r.nom_region }}</td><td class="nombre">{{ r.annee }}</td><td>{{ r.instrument }}</td><td class="nombre">{{ r.nb_mailles_feu | nombre }}</td><td>{{ r.date_debut_saison | date_fr }}</td><td>{{ r.date_fin_saison | date_fr }}</td><td>{{ r.date_pic | date_fr }}</td><td class="nombre">{{ r.nb_jours_couverts }} / {{ r.nb_jours_saison }}</td></tr>{% endfor %}
-      </tbody>
-    </table>
-  </details>
   {% endif %}
 </section>
 
@@ -112,15 +68,6 @@
     {% call info("Calcul") %}Chaque jour, la météo au centre de chaque département (réanalyse ERA5, servie par Open-Meteo) est comparée aux départs de grands feux. On compte les départs pour 1 000 départements-jours, selon les jours écoulés depuis la dernière pluie d'au moins 1 mm.{% endcall %}
   </p>
   {% if secheresse.barres %}<figure class="graphique">{{ secheresse.barres | safe }}</figure>{% endif %}
-  <details>
-    <summary>Voir le tableau, en saison et hors saison</summary>
-    <table>
-      <thead><tr><th scope="col">Période</th><th scope="col">Jours sans pluie</th><th scope="col" class="nombre">Départements-jours</th><th scope="col" class="nombre">Départs de grands feux</th><th scope="col" class="nombre">Pour 1 000 jours</th></tr></thead>
-      <tbody>
-        {% for l in secheresse.lignes %}<tr><td>{{ "juin à octobre" if l.est_saison else "reste de l'année" }}</td><td>{{ l.classe_jours_sans_pluie }}</td><td class="nombre">{{ l.nb_departements_jours | nombre }}</td><td class="nombre">{{ l.nb_departs_grands_feux | nombre }}</td><td class="nombre">{{ l.departs_pour_1000_jours | nombre(2) }}</td></tr>{% endfor %}
-      </tbody>
-    </table>
-  </details>
   <aside class="limite">
     <strong>Une corrélation, pas une prévision.</strong>
     {% call info("Les limites") %}Un seul point météo par département, et des jours sans pluie qui comptent aussi les jours où il n'y avait rien à brûler. Calculé sur {{ secheresse.nb_departements_jours | nombre }} départements-jours et {{ secheresse.nb_departs | nombre }} départs de grands feux.{% endcall %}
@@ -130,14 +77,30 @@
   {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}{% if filtre_ecobuages and (profil or chaleur) %}
+{% block scripts %}
 <script>
-  document.getElementById("chaleur-tous").addEventListener("change", function (e) {
-    var tous = e.target.checked;
-    ["profil-saisonnier", "chaleur-mois-regions"].forEach(function (id) {
-      var div = document.getElementById(id);
-      if (div) Plotly.restyle(div, { visible: [!tous, tous] });
+  // Chaque trace porte dans meta ce qu'elle montre : on n'affiche que la sélection.
+  function montrer(id, garder) {
+    var div = document.getElementById(id);
+    if (div && div.data) Plotly.restyle(div, { visible: div.data.map(garder) });
+  }
+  var annee = document.getElementById("chaleur-annee");
+  var tous = document.getElementById("chaleur-tous");
+  function majChaleur() {
+    var genre = tous && tous.checked ? "tous" : "defaut";
+    montrer("chaleur", function (t, i, traces) {
+      var vue = annee ? annee.value : traces[0].meta[0];
+      return t.meta[0] === vue && t.meta[1] === genre;
+    });
+  }
+  if (annee) annee.addEventListener("change", majChaleur);
+  if (tous) tous.addEventListener("change", majChaleur);
+  var region = document.getElementById("debut-region");
+  if (region) region.addEventListener("change", function () {
+    montrer("debut-saison", function (t) { return t.meta === region.value; });
+    document.querySelectorAll("[data-region]").forEach(function (el) {
+      el.hidden = el.dataset.region !== region.value;
     });
   });
 </script>
-{% endif %}{% endblock %}
+{% endblock %}

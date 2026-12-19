@@ -367,53 +367,63 @@ def droite_tendance(annees: list[int], jours: list[int]) -> tuple[list[int], lis
     return x, [my + pente * (xi - mx) for xi in x]
 
 
+def jour_lisible(jour: int) -> str:
+    """Jour de l'année en date courte (« 1er juil. »), sur une année non bissextile."""
+    d = date(2001, 1, 1) + timedelta(days=jour - 1)
+    return f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
+
+
 def debut_saison(
-    series: dict[str, tuple[list[int], list[int]]],
-    region: str,
+    par_region: dict[str, dict[str, tuple[list[int], list[int]]]],
+    initiale: str,
     plage: tuple[int, int] | None = None,
     annees: tuple[int, int] | None = None,
     min_tendance: int = 10,
 ) -> go.Figure:
     """Jour où la saison démarre, par année et par instrument : « plus tôt ? ».
 
-    `plage` (jours de l'année) et `annees` sont les mêmes pour toutes les régions : les
-    petits graphiques se comparent alors d'un coup d'œil. La droite de tendance n'est
-    tracée qu'à partir de `min_tendance` saisons, comme la pente du tableau.
+    Une seule figure pour toutes les régions : chaque trace porte sa région dans `meta`, et
+    seule `initiale` est visible ; la page change de région avec une liste déroulante.
+    `plage` (jours de l'année) et `annees` sont communs : l'axe ne bouge pas d'une région à
+    l'autre. La droite de tendance n'est tracée qu'à partir de `min_tendance` saisons.
     """
     fig = go.Figure()
-    for instrument, (les_annees, jours) in series.items():
-        couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
-        fig.add_trace(
-            go.Scatter(
-                x=les_annees,
-                y=jours,
-                name=instrument,
-                mode="lines+markers",
-                line={"color": couleur, "width": 1},
-                opacity=0.85,
-                marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
-                customdata=[
-                    f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
-                    for d in (date(2001, 1, 1) + timedelta(days=j - 1) for j in jours)
-                ],
-                hovertemplate="%{x}<br>Début de saison : %{customdata}<extra>"
-                + f"{region}, {instrument}</extra>",
-            )
-        )
-        if len(les_annees) >= min_tendance:
-            x, y = droite_tendance(les_annees, jours)
+    for region, series in par_region.items():
+        visible = region == initiale
+        for instrument, (les_annees, jours) in series.items():
+            couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
             fig.add_trace(
                 go.Scatter(
-                    x=x,
-                    y=y,
-                    mode="lines",
-                    line={"color": couleur, "width": 3, "dash": "dash"},
-                    name=f"Tendance {instrument}",
-                    showlegend=False,
-                    hoverinfo="skip",
+                    x=les_annees,
+                    y=jours,
+                    name=instrument,
+                    meta=region,
+                    visible=visible,
+                    mode="lines+markers",
+                    line={"color": couleur, "width": 1},
+                    opacity=0.85,
+                    marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
+                    customdata=[jour_lisible(j) for j in jours],
+                    hovertemplate="%{x}<br>Début de saison : %{customdata}<extra>"
+                    + f"{instrument}</extra>",
                 )
             )
-    tous = [j for _, jours in series.values() for j in jours]
+            if len(les_annees) >= min_tendance:
+                x, y = droite_tendance(les_annees, jours)
+                fig.add_trace(
+                    go.Scatter(
+                        x=x,
+                        y=y,
+                        meta=region,
+                        visible=visible,
+                        mode="lines",
+                        line={"color": couleur, "width": 3, "dash": "dash"},
+                        name=f"Tendance {instrument}",
+                        showlegend=False,
+                        hoverinfo="skip",
+                    )
+                )
+    tous = [j for series in par_region.values() for _, jours in series.values() for j in jours]
     bas, haut = plage or (min(tous), max(tous))
     bas, haut = bas - 4, haut + 4
     positions, textes = graduations_jours(bas, haut)
@@ -422,52 +432,7 @@ def debut_saison(
     fig.update_xaxes(showgrid=False, dtick=5)
     if annees:
         fig.update_xaxes(range=[annees[0] - 0.5, annees[1] + 0.5])
-    _mise_en_page(fig, 260)
-    if len(series) > 1:
-        _legende_en_haut(fig)
-    return fig
-
-
-def points_pentes(pentes: list[dict[str, Any]]) -> go.Figure:
-    """Pente du début de saison par région : un point par instrument, sur la même ligne.
-
-    Les deux points proches : les instruments disent la même chose. À gauche du zéro, la
-    saison commence plus tôt.
-    """
-    regions = sorted(
-        {p["region"] for p in pentes},
-        key=lambda r: min(p["pente"] for p in pentes if p["region"] == r),
-    )
-    fig = go.Figure()
-    fig.add_vline(x=0, line={"color": TEXTE_SECONDAIRE, "width": 1})
-    for instrument in ("MODIS", "VIIRS"):
-        points = [p for p in pentes if p["instrument"] == instrument]
-        if not points:
-            continue
-        couleur = COULEURS_INSTRUMENTS[instrument]
-        fig.add_trace(
-            go.Scatter(
-                x=[p["pente"] for p in points],
-                y=[p["region"] for p in points],
-                name=instrument,
-                mode="markers",
-                marker={"size": 11, "color": couleur, "line": {"color": SURFACE, "width": 2}},
-                customdata=[
-                    f"{p['nb_saisons']} saisons, {p['premiere']}-{p['derniere']}" for p in points
-                ],
-                hovertemplate="<b>%{y}</b><br>%{x:+.1f} jours par décennie<br>%{customdata}"
-                "<extra>" + instrument + "</extra>",
-            )
-        )
-    fig.update_yaxes(categoryorder="array", categoryarray=regions, showgrid=True)
-    fig.update_xaxes(
-        title={
-            "text": "Jours par décennie (négatif : plus tôt)",
-            "font": {"color": TEXTE_SECONDAIRE},
-        },
-        zeroline=False,
-    )
-    _mise_en_page(fig, max(260, 30 * len(regions) + 90))
+    _mise_en_page(fig, 340)
     _legende_en_haut(fig)
     return fig
 
@@ -536,40 +501,86 @@ def series_annuelles(
     return fig
 
 
-def carte_chaleur(
-    colonnes: list[str],
-    lignes: list[str],
-    z: list[list[float | None]],
-    libelle: str,
-    z_tous: list[list[float | None]] | None = None,
-) -> go.Figure:
-    """Carte de chaleur (une teinte) : lignes = régions, colonnes = mois.
+FRANCE = "France entière"
 
+
+def _ligne_france(z: list[list[float | None]]) -> list[float | None]:
+    """Somme des régions, mois par mois ; vide si aucune région n'a été collectée."""
+    return [
+        None if all(v is None for v in col) else round(sum(v or 0 for v in col), 1)
+        for col in zip(*z, strict=True)
+    ]
+
+
+def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, Any]]) -> go.Figure:
+    """Carte de chaleur (une teinte) : une ligne France entière, puis une ligne par région.
+
+    La ligne France a sa propre échelle de couleurs : à l'échelle des régions, elle serait
+    toujours la plus foncée et n'apprendrait rien.
+    Chaque vue (une année, ou l'année type) donne `nom`, `libelle` et `z` ; avec `z_tous`, une
+    seconde série porte tous les feux (case « Écobuages et brûlages agricoles »). `notes`
+    (même forme que `z`) complète le survol, par exemple pour un mois collecté en partie.
+    Chaque trace porte `meta` = [nom de la vue, "defaut" | "tous"] ; seules les traces de la
+    première série sont visibles, la page bascule de l'une à l'autre.
     Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
-    Avec `z_tous`, une seconde trace, masquée, porte tous les feux : la page bascule de l'une
-    à l'autre (case « Écobuages et brûlages agricoles »), chacune avec sa propre échelle.
     """
-
-    def trace(valeurs: list[list[float | None]], visible: bool) -> go.Heatmap:
-        return go.Heatmap(
-            x=colonnes,
-            y=lignes,
-            z=valeurs,
-            visible=visible,
-            colorscale=RAMPE,
-            zmin=0,
-            xgap=2,
-            ygap=2,
-            hovertemplate="<b>%{y}</b><br>%{x}<br>" + libelle + " : %{z:,}<extra></extra>",
-            colorbar={"title": {"text": libelle, "side": "right"}, "thickness": 12},
-        )
-
-    fig = go.Figure(trace(z, True))
-    if z_tous is not None:
-        fig.add_trace(trace(z_tous, False))
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(showgrid=False, side="top")
-    return _mise_en_page(fig, max(260, 26 * len(lignes) + 80))
+    hauteur = max(260, 26 * (len(lignes) + 1) + 110)
+    # Part de la hauteur de tracé pour la ligne France, et espace sous elle.
+    trace_h = hauteur - 50
+    part, ecart = 26 / trace_h, 16 / trace_h
+    fig = go.Figure()
+    for vue in vues:
+        notes = vue.get("notes") or [[""] * len(colonnes) for _ in lignes]
+        for genre, z in (("defaut", vue["z"]), ("tous", vue.get("z_tous"))):
+            if z is None:
+                continue
+            visible = not fig.data
+            commun = {
+                "x": colonnes,
+                "meta": [vue["nom"], genre],
+                "visible": visible,
+                "colorscale": RAMPE,
+                "zmin": 0,
+                "xgap": 2,
+                "ygap": 2,
+                "hovertemplate": "<b>%{y}</b><br>%{x}<br>"
+                + vue["libelle"]
+                + " : %{z:,}%{customdata}<extra></extra>",
+            }
+            fig.add_trace(
+                go.Heatmap(
+                    **commun,
+                    y=[FRANCE],
+                    z=[_ligne_france(z)],
+                    customdata=[notes[0]],
+                    yaxis="y2",
+                    showscale=False,  # une barre de 26 px serait illisible ; le survol suffit
+                )
+            )
+            fig.add_trace(
+                go.Heatmap(
+                    **commun,
+                    y=lignes,
+                    z=z,
+                    customdata=notes,
+                    colorbar={
+                        "title": {"text": vue["libelle"], "side": "right"},
+                        "thickness": 12,
+                        "len": 1 - part - ecart,
+                        "y": 0,
+                        "yanchor": "bottom",
+                    },
+                )
+            )
+    fig.update_layout(
+        yaxis={"domain": [0, 1 - part - ecart], "autorange": "reversed", "showgrid": False},
+        yaxis2={"domain": [1 - part, 1], "showgrid": False},
+    )
+    # Les mois en haut de la figure, au-dessus de la ligne France.
+    fig.update_xaxes(showgrid=False, side="top", anchor="y2")
+    _mise_en_page(fig, hauteur)
+    fig.update_layout(yaxis2_tickfont={"color": TEXTE, "weight": "bold"})
+    return fig
 
 
 # --- Carte de la recherche par commune ----------------------------------------------------
