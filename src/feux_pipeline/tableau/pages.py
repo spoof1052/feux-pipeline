@@ -8,7 +8,7 @@ industriels persistants), comme les agrégats de la couche métier.
 from __future__ import annotations
 
 import statistics
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -19,16 +19,10 @@ from feux_pipeline.tableau.donnees import Publication
 
 # Nombre minimal d'années complètes pour tracer le début de saison d'une région.
 MIN_ANNEES_TENDANCE = 2
-# Nombre minimal de saisons pour donner une pente (jours par décennie) : en dessous, une
-# seule année atypique suffit à la faire basculer.
-MIN_ANNEES_PENTE = 10
 # Au-delà de cette durée, l'accueil passe d'une barre par jour à une ligne par mois.
 JOURS_MAX_SERIE_QUOTIDIENNE = 400
-# En deçà, en jours par décennie, la tendance du début de saison est dite « stable » ; de
-# même pour l'écart entre deux périodes.
-PENTE_STABLE = 1.0
-# Saisons minimales dans chaque moitié pour comparer deux périodes d'une région.
-MIN_SAISONS_PERIODE = 3
+# Saison estivale (mois de début et de fin), comme saison_mois_* dans dbt_project.yml.
+SAISON_MOIS = (6, 10)
 
 
 @dataclass(frozen=True)
@@ -408,51 +402,14 @@ def saison(pub: Publication) -> dict[str, Any]:
         """
     )
     saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
-    pentes: list[dict[str, Any]] = []
-    par_region: dict[str, dict[str, tuple[list[int], list[int]]]] = {}
-    retenus = [r for r in lignes if r["est_saison_complete"] and r["jour_debut_saison"] is not None]
-    if len(saisons_completes) >= MIN_ANNEES_TENDANCE:
-        for region in sorted({r["nom_region"] for r in lignes}):
-            for instrument in ("MODIS", "VIIRS"):
-                points = [
-                    r
-                    for r in retenus
-                    if r["nom_region"] == region and r["instrument"] == instrument
-                ]
-                if len(points) < MIN_ANNEES_TENDANCE:
-                    continue
-                annees = [p["annee"] for p in points]
-                jours = [p["jour_debut_saison"] for p in points]
-                par_region.setdefault(region, {})[instrument] = (annees, jours)
-                if len(points) >= MIN_ANNEES_PENTE:
-                    pentes.append(
-                        {
-                            "region": region,
-                            "instrument": instrument,
-                            "nb_saisons": len(points),
-                            "premiere": annees[0],
-                            "derniere": annees[-1],
-                            "pente": round(pente_par_decennie(annees, jours), 1),
-                        }
-                    )
+    completes = {(r["instrument"], r["annee"]) for r in lignes if r["est_saison_complete"]}
     debut = None
-    vues_debut = periodes_debut_saison(par_region)
-    if vues_debut:
-        tous = [j for v in vues_debut.values() for j in (*v["avant"], *v["apres"])]
-        plage = (min(tous), max(tous))
+    bandes = saisons_france(pub, completes)
+    if bandes:
         debut = {
-            "instruments": [
-                {
-                    "nom": nom,
-                    "html": graphiques.html(
-                        graphiques.fleches_debut_saison(vue, PENTE_STABLE, plage),
-                        f"debut-saison-{nom.lower()}",
-                        fixe=True,
-                    ),
-                    "resume": resume_debut_saison(nom, vue),
-                }
-                for nom, vue in vues_debut.items()
-            ],
+            "html": graphiques.html(graphiques.bandes_saison(bandes), "debut-saison", fixe=True),
+            "resume": resume_bandes(bandes),
+            "instrument": bandes["instrument"],
         }
     return {
         "periode": periode(pub),
@@ -461,87 +418,82 @@ def saison(pub: Publication) -> dict[str, Any]:
         "annees_chaleur": annees_chaleur,
         "filtre_ecobuages": filtre,
         "saisons_completes": saisons_completes,
-        "min_annees": max(MIN_ANNEES_TENDANCE, 2 * MIN_SAISONS_PERIODE),
-        "min_annees_pente": MIN_ANNEES_PENTE,
+        "min_annees": MIN_ANNEES_TENDANCE,
         "debut": debut,
-        "pentes": sorted(pentes, key=lambda p: (p["instrument"], p["pente"])),
     }
 
 
-def periodes_debut_saison(
-    par_region: dict[str, dict[str, tuple[list[int], list[int]]]],
-) -> dict[str, dict[str, Any]]:
-    """Par instrument : date habituelle du début de saison, d'une période à ligne'autre.
+def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[str, Any] | None:
+    """Saison estivale de la France métropolitaine, année par année, pour un satellite.
 
-    Les saisons de ligne'instrument sont coupées en deux moitiés ; dans chacune, la date
-    habituelle d'une région est la médiane (peu sensible à une année exceptionnelle). Une
-    région n'est retenue qu'avec MIN_SAISONS_PERIODE saisons dans chaque moitié. Régions
-    triées de la plus avancée à la plus retardée, après la moyenne des régions.
+    Même règle que agg_saison_region_annee, à l'échelle de la France : début le jour où le
+    cumul des mailles en feu de l'été atteint 10 %, milieu à 50 %, fin à 90 %. Un seul
+    instrument (homogène dans le temps) : celui qui couvre le plus de saisons complètes,
+    MODIS à égalité. Seules les saisons complètes (`completes`) sont retenues.
     """
-    vues: dict[str, dict[str, Any]] = {}
-    for instrument in ("MODIS", "VIIRS"):
-        series = {r: s[instrument] for r, s in par_region.items() if instrument in s}
-        annees = sorted({a for les_annees, _ in series.values() for a in les_annees})
-        if len(annees) < 2 * MIN_SAISONS_PERIODE:
-            continue
-        coupure = annees[len(annees) // 2]
-        lignes = []
-        for region, (les_annees, jours) in series.items():
-            j1 = [j for a, j in zip(les_annees, jours, strict=True) if a < coupure]
-            j2 = [j for a, j in zip(les_annees, jours, strict=True) if a >= coupure]
-            if min(len(j1), len(j2)) >= MIN_SAISONS_PERIODE:
-                lignes.append((region, statistics.median(j1), statistics.median(j2)))
-        if not lignes:
-            continue
-        lignes.sort(key=lambda ligne: (ligne[2] - ligne[1], ligne[0]))
-        moyenne = (
-            graphiques.MOYENNE_REGIONS,
-            statistics.fmean(ligne[1] for ligne in lignes),
-            statistics.fmean(ligne[2] for ligne in lignes),
+    lignes = pub.lignes(
+        f"""
+        with jour as (
+            select d.instrument, year(d.date_acquisition) as annee, d.date_acquisition as jour,
+                count(distinct d.maille_id) as nb
+            from fct_detections as d
+            join dim_regions as r using (code_region)
+            where d.est_feu_probable and r.est_metropole and d.instrument in ('MODIS', 'VIIRS')
+                and month(d.date_acquisition) between {SAISON_MOIS[0]} and {SAISON_MOIS[1]}
+            group by all
+        ),
+        cumul as (
+            select *,
+                sum(nb) over (partition by instrument, annee order by jour) as cumul,
+                sum(nb) over (partition by instrument, annee) as total
+            from jour
         )
-        lignes.insert(0, moyenne)
-        vues[instrument] = {
-            "lignes": [ligne[0] for ligne in lignes],
-            "avant": [ligne[1] for ligne in lignes],
-            "apres": [ligne[2] for ligne in lignes],
-            "periodes": (f"{annees[0]}-{coupure - 1}", f"{coupure}-{annees[-1]}"),
-        }
-    return vues
+        select instrument, annee,
+            dayofyear(min(jour) filter (where cumul >= 0.1 * total)) as debut,
+            dayofyear(min(jour) filter (where cumul >= 0.5 * total)) as milieu,
+            dayofyear(min(jour) filter (where cumul >= 0.9 * total)) as fin
+        from cumul
+        group by all
+        order by instrument, annee
+        """
+    )
+    par_instrument: dict[str, list[dict[str, Any]]] = {}
+    for ligne in lignes:
+        if (ligne["instrument"], ligne["annee"]) in completes:
+            par_instrument.setdefault(ligne["instrument"], []).append(ligne)
+    if not par_instrument:
+        return None
+    instrument = max(par_instrument, key=lambda i: (len(par_instrument[i]), i == "MODIS"))
+    saisons = par_instrument[instrument]
+    if len(saisons) < MIN_ANNEES_TENDANCE:
+        return None
+    return {
+        "instrument": instrument,
+        "annees": [s["annee"] for s in saisons],
+        "debut": [s["debut"] for s in saisons],
+        "milieu": [s["milieu"] for s in saisons],
+        "fin": [s["fin"] for s in saisons],
+    }
 
 
-def resume_debut_saison(instrument: str, vue: dict[str, Any]) -> str:
-    """Une phrase de lecture : combien de régions avancent ou reculent, et la moyenne."""
-    ecarts = [b - a for a, b in zip(vue["avant"][1:], vue["apres"][1:], strict=True)]
-    n = len(ecarts)
-    tot = sum(e <= -PENTE_STABLE for e in ecarts)
-    tard = sum(e >= PENTE_STABLE for e in ecarts)
-    p1, p2 = vue["periodes"]
-    phrase = f"Selon {instrument}, de {p1} à {p2}, la saison démarre plus tôt dans {tot} "
-    phrase += f"région{'s' if tot > 1 else ''} sur {n}"
-    autres = [f"plus tard dans {tard}"] if tard else []
-    autres += [f"à la même date dans {n - tot - tard}"] if n - tot - tard else []
-    phrase += f" ({', '.join(autres)})." if autres else "."
-    moyenne = vue["apres"][0] - vue["avant"][0]
-    if abs(moyenne) >= PENTE_STABLE:
-        phrase += f" En moyenne, {graphiques.ecart_lisible(moyenne)}."
-    return phrase
-
-
-def pente_par_decennie(annees: Sequence[int], jours: Sequence[float]) -> float:
-    """Pente de la droite des moindres carrés, en jours par décennie.
-
-    Négative : la saison commence plus tôt d'année en année. C'est une description, pas un
-    test statistique : la variabilité d'une année à l'autre est grande.
-    """
-    n = len(annees)
-    if n < 2:
-        raise ValueError("Il faut au moins deux années")
-    mx, my = sum(annees) / n, sum(jours) / n
-    sxx = sum((x - mx) ** 2 for x in annees)
-    if sxx == 0:
-        raise ValueError("Années toutes identiques")
-    sxy = sum((x - mx) * (y - my) for x, y in zip(annees, jours, strict=True))
-    return sxy / sxx * 10
+def resume_bandes(bandes: dict[str, Any]) -> str:
+    """Une phrase : date habituelle du début de saison, première moitié puis seconde."""
+    annees, debuts = bandes["annees"], bandes["debut"]
+    moitie = len(annees) // 2
+    d1, d2 = statistics.median(debuts[:moitie]), statistics.median(debuts[moitie:])
+    p1, p2 = (
+        str(a) if a == b else f"{a}-{b}"
+        for a, b in ((annees[0], annees[moitie - 1]), (annees[moitie], annees[-1]))
+    )
+    phrase = (
+        f"En France métropolitaine, la saison démarrait d'habitude vers le "
+        f"{graphiques.jour_lisible(round(d1))} en {p1}, vers le "
+        f"{graphiques.jour_lisible(round(d2))} en {p2}"
+    )
+    ecart = d2 - d1
+    if round(ecart):
+        phrase += f" : {graphiques.ecart_lisible(ecart)}"
+    return phrase if phrase.endswith(".") else phrase + "."  # « juil. » porte son point
 
 
 def _vues_chaleur(

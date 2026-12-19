@@ -33,19 +33,12 @@
 <section aria-labelledby="titre-estivale">
   <h3 id="titre-estivale">La saison estivale commence-t-elle plus tôt ?</h3>
   <p class="aide">
-    Pour chaque région, la date à laquelle la saison démarre d'habitude : le cercle pour la première moitié des années, la pointe de flèche pour la seconde. Flèche vers la gauche : la saison commence plus tôt qu'avant.
-    {% call info("Calcul") %}Début de saison : le jour où la région a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé). « D'habitude » : la date médiane de chaque période, peu sensible à une année exceptionnelle. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012) ; si elles disent la même chose, le constat ne tient pas à l'instrument. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup.{% endcall %}
+    Une bande par année : de haut en bas, le temps passe. Chaque bande va du début à la fin de la saison en France métropolitaine ; le point marque son début. Si le bord gauche glisse vers la gauche en descendant, la saison commence de plus en plus tôt.
+    {% call info("Calcul") %}Début : le jour où la France a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé) ; fin : 90 %. Point ocre-rouge : début plus tôt que la date habituelle (médiane de toutes les années, ligne pointillée) ; bleu-vert : plus tard. Un seul satellite pour toute la série ({{ debut.instrument if debut else "MODIS" }}), pour que les années restent comparables. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup.{% endcall %}
   </p>
   {% if debut %}
-  <form class="filtres" aria-label="Choisir le satellite">
-    <label>Satellite
-      <select id="debut-instrument">
-        {% for i in debut.instruments %}<option value="{{ i.nom }}">{{ i.nom }}</option>{% endfor %}
-      </select>
-    </label>
-    {% for i in debut.instruments %}<span class="filtre-resume" data-instrument="{{ i.nom }}"{% if not loop.first %} hidden{% endif %}>{{ i.resume }}</span>{% endfor %}
-  </form>
-  {% for i in debut.instruments %}<figure class="graphique" data-instrument="{{ i.nom }}"{% if not loop.first %} hidden{% endif %}>{{ i.html | safe }}</figure>{% endfor %}
+  <p><strong>{{ debut.resume }}</strong></p>
+  <figure class="graphique">{{ debut.html | safe }}</figure>
   {% else %}
   <aside class="limite">
     <strong>Pas encore de réponse possible.</strong>
@@ -95,14 +88,5 @@
   }
   if (annee) annee.addEventListener("change", majChaleur);
   if (tous) tous.addEventListener("change", majChaleur);
-  var instrument = document.getElementById("debut-instrument");
-  if (instrument) instrument.addEventListener("change", function () {
-    document.querySelectorAll("[data-instrument]").forEach(function (el) {
-      el.hidden = el.dataset.instrument !== instrument.value;
-      // Une figure tracée cachée n'a pas pu prendre sa largeur.
-      var fig = el.querySelector(".plotly-graph-div");
-      if (fig && !el.hidden) Plotly.Plots.resize(fig);
-    });
-  });
 </script>
 {% endblock %}

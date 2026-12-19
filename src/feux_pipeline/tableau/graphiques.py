@@ -22,6 +22,7 @@ le site (aucune requête vers un service tiers, rien n'est chargé depuis un CDN
 from __future__ import annotations
 
 import math
+import statistics
 from datetime import date, timedelta
 from typing import Any
 
@@ -374,83 +375,74 @@ def ecart_lisible(ecart: float, sujet: str = "") -> str:
     return f"{sujet}{n} jour{'s' if n > 1 else ''} plus {'tôt' if ecart < 0 else 'tard'}"
 
 
-def fleches_debut_saison(vue: dict[str, Any], stable: float, plage: tuple[int, int]) -> go.Figure:
-    """Une flèche par région : date habituelle de début de saison, d'une période à l'autre.
+def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
+    """Une bande par année, du début (10 % des feux de l'été) à la fin (90 %) de la saison.
 
-    Point creux : la première période, pointe de flèche : la seconde. Ocre-rouge si la
-    saison démarre plus tôt, bleu-vert plus tard, gris si l'écart est sous `stable` jours.
-    `vue` donne `lignes` (régions, dans l'ordre d'affichage), `avant`, `apres` (jours de
-    l'année) et `periodes` (libellés des deux périodes). `plage` : axe commun aux instruments.
+    Années de haut en bas : si la saison commence plus tôt, le bord gauche des bandes glisse
+    vers la gauche en descendant. Le point marque le début : ocre-rouge s'il est plus tôt que
+    la date habituelle (médiane de toutes les années, ligne pointillée), bleu-vert plus tard.
     """
-    lignes, avant, apres = vue["lignes"], vue["avant"], vue["apres"]
-    p1, p2 = vue["periodes"]
+    annees, debut, milieu, fin = (bandes[k] for k in ("annees", "debut", "milieu", "fin"))
+    habituel = statistics.median(debut)
+    couleurs = [
+        TEXTE_SECONDAIRE if abs(d - habituel) < 2 else PLUS_TOT if d < habituel else PLUS_TARD
+        for d in debut
+    ]
     fig = go.Figure()
-    couleurs = []
-    for i, (region, a, b) in enumerate(zip(lignes, avant, apres, strict=True)):
-        ecart = b - a
-        couleur = TEXTE_SECONDAIRE if abs(ecart) < stable else PLUS_TOT if ecart < 0 else PLUS_TARD
-        couleurs.append(couleur)
-        gras = region == MOYENNE_REGIONS
-        fig.add_annotation(
-            x=b,
-            y=i,
-            ax=a,
-            ay=i,
-            xref="x",
-            yref="y",
-            axref="x",
-            ayref="y",
-            showarrow=True,
-            arrowhead=2,
-            arrowsize=1.1,
-            arrowwidth=2.5,
-            arrowcolor=couleur,
-            text="",
+    fig.add_trace(
+        go.Bar(
+            y=annees,
+            x=[f - d for d, f in zip(debut, fin, strict=True)],
+            base=debut,
+            orientation="h",
+            width=0.62,
+            marker={"color": "#fde3c8", "line": {"width": 0}},
+            customdata=[
+                [jour_lisible(d), jour_lisible(m), jour_lisible(f)]
+                for d, m, f in zip(debut, milieu, fin, strict=True)
+            ],
+            hovertemplate="<b>%{y}</b><br>Début : %{customdata[0]}<br>"
+            "Moitié des feux : %{customdata[1]}<br>Fin : %{customdata[2]}<extra></extra>",
         )
-        etiquette = f"<b>{region}</b>" if gras else region
-        fig.add_annotation(
-            x=0,
-            xref="paper",
-            y=i,
-            yref="y",
-            yshift=15,
-            xanchor="left",
-            yanchor="bottom",
-            showarrow=False,
-            align="left",
-            text=f"{etiquette}  <span style='color:{couleur}'>{ecart_lisible(ecart)}</span>",
-            font={"size": 13, "color": TEXTE},
-        )
-    y = list(range(len(lignes)))
-    for jours, periode, symbole in ((avant, p1, "circle-open"), (apres, p2, "circle")):
-        fig.add_trace(
-            go.Scatter(
-                x=jours,
-                y=y,
-                mode="markers",
-                marker={
-                    "symbol": symbole,
-                    # La seconde période est la pointe de flèche : marqueur invisible, survolable.
-                    "size": 9 if symbole == "circle-open" else 12,
-                    "opacity": 1 if symbole == "circle-open" else 0,
-                    "color": TEXTE_SECONDAIRE if symbole == "circle-open" else couleurs,
-                    "line": {"width": 2},
-                },
-                customdata=[
-                    [r, jour_lisible(round(j))] for r, j in zip(lignes, jours, strict=True)
-                ],
-                hovertemplate="<b>%{customdata[0]}</b><br>"
-                + periode
-                + " : vers le %{customdata[1]}<extra></extra>",
-            )
-        )
-    bas, haut = plage[0] - 3, plage[1] + 3
-    positions, textes = graduations_jours(bas, haut)
-    fig.update_xaxes(range=[bas, haut], tickvals=positions, ticktext=textes, zeroline=False)
-    fig.update_yaxes(
-        range=[len(lignes) - 0.4, -0.9], visible=False, fixedrange=True, zeroline=False
     )
-    _mise_en_page(fig, 46 * len(lignes) + 60)
+    fig.add_trace(
+        go.Scatter(
+            y=annees,
+            x=debut,
+            mode="markers",
+            marker={"size": 10, "color": couleurs, "line": {"color": SURFACE, "width": 1.5}},
+            customdata=[
+                ecart_lisible(d - habituel) + (" que d'habitude" if round(d - habituel) else "")
+                for d in debut
+            ],
+            text=[jour_lisible(d) for d in debut],
+            hovertemplate="<b>%{y}</b> · début le %{text}<br>%{customdata}<extra></extra>",
+        )
+    )
+    fig.add_vline(
+        x=habituel,
+        line={"color": TEXTE_SECONDAIRE, "width": 1, "dash": "dot"},
+        annotation={
+            "text": f"début habituel : {jour_lisible(round(habituel))}",
+            "font": {"color": TEXTE_SECONDAIRE, "size": 11},
+            "xanchor": "left",
+        },
+        annotation_position="top right",
+    )
+    bas, haut = min(debut) - 5, max(fin) + 5
+    positions, textes = graduations_jours(bas, haut)
+    fig.update_xaxes(
+        range=[bas, haut], tickvals=positions, ticktext=textes, side="top", zeroline=False
+    )
+    graduees = [a for a in annees if a % 5 == 0 or a == annees[0]] if len(annees) > 12 else annees
+    fig.update_yaxes(
+        range=[annees[-1] + 0.7, annees[0] - 0.7],
+        tickvals=graduees,
+        showgrid=False,
+        fixedrange=True,
+    )
+    _mise_en_page(fig, 20 * len(annees) + 90)
+    fig.update_layout(bargap=0, margin={"t": 32, "b": 28})
     return fig
 
 
@@ -519,7 +511,6 @@ def series_annuelles(
 
 
 FRANCE = "France entière"
-MOYENNE_REGIONS = "Moyenne des régions"
 
 
 def _ligne_france(z: list[list[float | None]]) -> list[float | None]:

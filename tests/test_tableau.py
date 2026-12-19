@@ -499,72 +499,72 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     assert traces[1]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
 
 
-def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
-    dossier = ecrire_publication(tmp_path / "p", annees_completes=(2023, 2024, 2025))
-    pub = ouvrir(dossier)
-    ctx = pages.saison(pub)
-    pub.fermer()
-    assert ctx["saisons_completes"] == [2023, 2024, 2025]
-    # 3 saisons : trop peu pour comparer deux périodes (il en faut 3 dans chacune)
-    assert ctx["debut"] is None
-    assert ctx["pentes"] == []
-
-
-def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
-    annees = tuple(range(2010, 2022))
-    dossier = ecrire_publication(tmp_path / "p", annees_completes=annees)
-    pub = ouvrir(dossier)
-    ctx = pages.saison(pub)
-    pub.fermer()
-    # toutes les saisons du jeu d'essai commencent le jour 182 : pente nulle
-    assert ctx["pentes"] == [
-        {
-            "region": "Provence-Alpes-Côte d'Azur",
-            "instrument": "VIIRS",
-            "nb_saisons": 12,
-            "premiere": 2010,
-            "derniere": 2021,
-            "pente": 0.0,
-        }
+def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
+    dossier = ecrire_publication(tmp_path / "p", annees_completes=(2023, 2025))
+    # 10 mailles par été : 1 le premier jour, 8 le deuxième, 1 le dernier. 2024 : MODIS,
+    # saison non complète, ignorée ; mars 2023 : hors saison estivale, ignoré.
+    feux = [
+        ("2023-06-10", 1, "VIIRS"),
+        ("2023-07-20", 8, "VIIRS"),
+        ("2023-09-30", 1, "VIIRS"),
+        ("2025-06-02", 1, "VIIRS"),
+        ("2025-07-01", 8, "VIIRS"),
+        ("2025-10-31", 1, "VIIRS"),
+        ("2024-07-01", 5, "MODIS"),
+        ("2023-03-01", 50, "VIIRS"),
     ]
-    (viirs,) = ctx["debut"]["instruments"]
-    assert viirs["nom"] == "VIIRS" and "à la même date" in viirs["html"]
-    assert viirs["resume"] == (
-        "Selon VIIRS, de 2010-2015 à 2016-2021, la saison démarre plus tôt dans 0 région "
-        "sur 1 (à la même date dans 1)."
+    lignes = ", ".join(
+        f"('{j}-{i}-{k}', date '{j}', '93', '{i}', true, '{j}_{k}')"
+        for j, n, i in feux
+        for k in range(n)
+    )
+    _remplacer(
+        dossier,
+        "fct_detections",
+        "insert into t by name select * from (values " + lignes + ") as v(detection_id, "
+        "date_acquisition, code_region, instrument, est_feu_probable, maille_id)",
+    )
+    pub = ouvrir(dossier)
+    ctx = pages.saison(pub)
+    bandes = pages.saisons_france(pub, {("VIIRS", 2023), ("VIIRS", 2025)})
+    pub.fermer()
+    assert bandes == {
+        "instrument": "VIIRS",
+        "annees": [2023, 2025],
+        "debut": [161, 153],
+        "milieu": [201, 182],
+        "fin": [201, 182],
+    }
+    assert ctx["debut"]["instrument"] == "VIIRS"
+    assert ctx["debut"]["resume"] == (
+        "En France métropolitaine, la saison démarrait d'habitude vers le 10 juin en "
+        "2023, vers le 2 juin en 2025 : 8 jours plus tôt."
+    )
+    barres, points = _traces(ctx["debut"]["html"])
+    assert barres["base"] == [161, 153] and barres["x"] == [40, 29]
+    assert points["customdata"] == [
+        "4 jours plus tard que d'habitude",
+        "4 jours plus tôt que d'habitude",
+    ]
+
+
+def test_saison_sans_saison_complete_ne_trace_pas_de_bandes(publication: Path):
+    pub = ouvrir(publication)
+    assert pages.saisons_france(pub, set()) is None
+    pub.fermer()
+
+
+def test_resume_bandes_meme_date():
+    bandes = {"annees": [2001, 2002, 2003, 2004], "debut": [190, 192, 191, 191]}
+    assert pages.resume_bandes(bandes) == (
+        "En France métropolitaine, la saison démarrait d'habitude vers le 10 juil. en "
+        "2001-2002, vers le 10 juil. en 2003-2004."
     )
 
 
 def test_ligne_france_somme_des_regions():
     z = [[1, None, 0], [2.5, None, None]]
     assert graphiques._ligne_france(z) == [3.5, None, 0]
-
-
-def test_periodes_debut_saison():
-    annees = list(range(2001, 2013))
-    par_region = {
-        # 2001-2006 : 200, 2007-2012 : 190 (2005 manquante)
-        "A": {
-            "MODIS": (
-                [a for a in annees if a != 2005],
-                [200 if a < 2007 else 190 for a in annees if a != 2005],
-            )
-        },
-        "B": {"MODIS": (annees, [180] * 6 + [184] * 6)},
-        "C": {"MODIS": ([2001, 2011, 2012], [170, 170, 170])},  # trop peu avant la coupure
-        "D": {"VIIRS": ([2012], [180])},  # VIIRS : trop peu de saisons
-    }
-    vues = pages.periodes_debut_saison(par_region)
-    assert list(vues) == ["MODIS"]
-    v = vues["MODIS"]
-    assert v["periodes"] == ("2001-2006", "2007-2012")
-    assert v["lignes"] == [graphiques.MOYENNE_REGIONS, "A", "B"]  # plus avancée d'abord
-    assert v["avant"] == [190, 200, 180]
-    assert v["apres"] == [187, 190, 184]
-    assert pages.resume_debut_saison("MODIS", v) == (
-        "Selon MODIS, de 2001-2006 à 2007-2012, la saison démarre plus tôt dans 1 région "
-        "sur 2 (plus tard dans 1). En moyenne, 3 jours plus tôt."
-    )
 
 
 def test_ecart_lisible():
@@ -579,15 +579,6 @@ def test_graduations_en_dates_lisibles():
     # plage courte : le 15 du mois aussi
     _, textes = graphiques.graduations_jours(170, 200)
     assert "15 juil." in textes
-
-
-def test_pente_par_decennie():
-    assert pages.pente_par_decennie([2000, 2010, 2020], [200, 190, 180]) == pytest.approx(-10)
-    assert pages.pente_par_decennie([2001, 2002], [180, 181]) == pytest.approx(10)
-    with pytest.raises(ValueError):
-        pages.pente_par_decennie([2001], [180])
-    with pytest.raises(ValueError):
-        pages.pente_par_decennie([2001, 2001], [180, 170])
 
 
 def test_profil_saisonnier_moyenne_sur_les_mois_complets():
