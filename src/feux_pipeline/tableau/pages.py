@@ -339,13 +339,16 @@ def saison(pub: Publication) -> dict[str, Any]:
     Deux temps : d'abord la répartition des feux sur l'année (ils ont lieu en toute saison),
     puis le début de la saison estivale, seule période où « plus tôt » a un sens.
     """
-    # 1. Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages agricoles
-    # (colonnes absentes d'une publication antérieure : pas de filtre).
+    # 1. Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages (agricoles et
+    # isolés). Colonnes absentes d'une publication antérieure : pas de filtre, ou pas de
+    # retrait des brûlages isolés.
     colonnes = {
         c[0] for c in pub.con.execute("select * from agg_feux_mois_region limit 0").description
     }
     filtre = {"nb_mailles_jours_ecobuage", "nb_mailles_jours_agricole"} <= colonnes
     retires = "m.nb_mailles_jours_ecobuage + m.nb_mailles_jours_agricole" if filtre else "0"
+    if filtre and "nb_mailles_jours_brulage_isole" in colonnes:
+        retires += " + m.nb_mailles_jours_brulage_isole"
     par_mois = pub.lignes(
         f"""
         select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet,
@@ -519,7 +522,7 @@ def _vues_chaleur(
     L'année type fait la moyenne de chaque mois sur les années où il a été entièrement
     collecté ; elle n'apparaît qu'à partir de deux années pour au moins un mois. Pour une
     année, un mois sans collecte reste vide et un mois collecté en partie le dit au survol.
-    Avec `filtre`, chaque vue montre d'abord les feux sans écobuages ni brûlages agricoles.
+    Avec `filtre`, chaque vue montre d'abord les feux sans écobuages ni brûlages.
     """
     vegetation = "nb_mailles_jours_vegetation" if filtre else "nb_mailles_jours"
     valeurs = {(r["mois"], r["nom_region"]): r for r in par_mois}
