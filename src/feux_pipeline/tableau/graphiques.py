@@ -378,16 +378,17 @@ def ecart_lisible(ecart: float, sujet: str = "") -> str:
 def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
     """Une bande par année, du début (10 % des feux de l'été) à la fin (90 %) de la saison.
 
+    La couleur de la bande dit l'intensité de la saison (`total`, km² en feu sur l'été, même
+    rampe que le reste du site : plus foncé, plus de feux) ; le total est écrit au bout.
     Années de haut en bas : si la saison commence plus tôt, le bord gauche des bandes glisse
-    vers la gauche en descendant. Le point marque le début : ocre-rouge s'il est plus tôt que
-    la date habituelle (médiane de toutes les années, ligne pointillée), bleu-vert plus tard.
+    vers la gauche en descendant. Le point marque le début, la ligne pointillée la date
+    habituelle (médiane de toutes les années). Points en couleur neutre : l'orange est déjà
+    pris par l'intensité.
     """
-    annees, debut, milieu, fin = (bandes[k] for k in ("annees", "debut", "milieu", "fin"))
+    annees, debut, milieu, fin, total = (
+        bandes[k] for k in ("annees", "debut", "milieu", "fin", "total")
+    )
     habituel = statistics.median(debut)
-    couleurs = [
-        TEXTE_SECONDAIRE if abs(d - habituel) < 2 else PLUS_TOT if d < habituel else PLUS_TARD
-        for d in debut
-    ]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
@@ -396,12 +397,22 @@ def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
             base=debut,
             orientation="h",
             width=0.62,
-            marker={"color": "#fde3c8", "line": {"width": 0}},
+            # Rampe sans son premier palier (crème) : une saison calme reste visible.
+            marker={
+                "color": total,
+                "colorscale": [[0, RAMPE[1][1]], *RAMPE[2:]],
+                "cmin": 0,
+                "line": {"width": 0},
+            },
+            text=[f"{t:,}".replace(",", "\N{NARROW NO-BREAK SPACE}") for t in total],
+            textposition="outside",
+            textfont={"size": 11, "color": TEXTE_SECONDAIRE},
+            cliponaxis=False,
             customdata=[
                 [jour_lisible(d), jour_lisible(m), jour_lisible(f)]
                 for d, m, f in zip(debut, milieu, fin, strict=True)
             ],
-            hovertemplate="<b>%{y}</b><br>Début : %{customdata[0]}<br>"
+            hovertemplate="<b>%{y}</b> · %{text} km² en feu<br>Début : %{customdata[0]}<br>"
             "Moitié des feux : %{customdata[1]}<br>Fin : %{customdata[2]}<extra></extra>",
         )
     )
@@ -410,7 +421,7 @@ def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
             y=annees,
             x=debut,
             mode="markers",
-            marker={"size": 10, "color": couleurs, "line": {"color": SURFACE, "width": 1.5}},
+            marker={"size": 9, "color": TEXTE, "line": {"color": SURFACE, "width": 1.5}},
             customdata=[
                 ecart_lisible(d - habituel) + (" que d'habitude" if round(d - habituel) else "")
                 for d in debut
@@ -427,16 +438,16 @@ def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
             "font": {"color": TEXTE_SECONDAIRE, "size": 11},
             "xanchor": "left",
         },
-        annotation_position="top right",
+        annotation_position="bottom right",
     )
-    bas, haut = min(debut) - 5, max(fin) + 5
+    bas, haut = min(debut) - 5, max(fin) + 14  # place pour le total au bout des bandes
     positions, textes = graduations_jours(bas, haut)
     fig.update_xaxes(
         range=[bas, haut], tickvals=positions, ticktext=textes, side="top", zeroline=False
     )
     graduees = [a for a in annees if a % 5 == 0 or a == annees[0]] if len(annees) > 12 else annees
     fig.update_yaxes(
-        range=[annees[-1] + 0.7, annees[0] - 0.7],
+        range=[annees[-1] + 1.6, annees[0] - 0.7],  # une ligne libre pour la date habituelle
         tickvals=graduees,
         showgrid=False,
         fixedrange=True,

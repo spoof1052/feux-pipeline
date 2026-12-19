@@ -33,8 +33,8 @@
 <section aria-labelledby="titre-estivale">
   <h3 id="titre-estivale">La saison estivale commence-t-elle plus tôt ?</h3>
   <p class="aide">
-    Une bande par année : de haut en bas, le temps passe. Chaque bande va du début à la fin de la saison en France métropolitaine ; le point marque son début. Si le bord gauche glisse vers la gauche en descendant, la saison commence de plus en plus tôt.
-    {% call info("Calcul") %}Début : le jour où la France a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé) ; fin : 90 %. Point ocre-rouge : début plus tôt que la date habituelle (médiane de toutes les années, ligne pointillée) ; bleu-vert : plus tard. Un seul satellite pour toute la série ({{ debut.instrument if debut else "MODIS" }}), pour que les années restent comparables. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup.{% endcall %}
+    Une bande par année : de haut en bas, le temps passe. Chaque bande va du début à la fin de la saison en France métropolitaine ; le point marque son début. Si le bord gauche glisse vers la gauche en descendant, la saison commence de plus en plus tôt. Plus la bande est foncée, plus la saison a été intense (km² en feu sur l'été, écrits au bout).
+    {% call info("Calcul") %}Début : le jour où la France a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé) ; fin : 90 %. Ligne pointillée : date de début habituelle (médiane de toutes les années). Intensité : mailles d'environ 1 km² en feu chaque jour, additionnées sur l'été (juin à octobre). Un seul satellite pour toute la série ({{ debut.instrument if debut else "MODIS" }}), pour que les années restent comparables. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup.{% endcall %}
   </p>
   {% if debut %}
   <p><strong>{{ debut.resume }}</strong></p>

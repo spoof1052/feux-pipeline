@@ -427,7 +427,8 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
     """Saison estivale de la France métropolitaine, année par année, pour un satellite.
 
     Même règle que agg_saison_region_annee, à l'échelle de la France : début le jour où le
-    cumul des mailles en feu de l'été atteint 10 %, milieu à 50 %, fin à 90 %. Un seul
+    cumul des mailles en feu de l'été atteint 10 %, milieu à 50 %, fin à 90 % ; `total` :
+    mailles-jours en feu de l'été (environ des km², l'intensité de la saison). Un seul
     instrument (homogène dans le temps) : celui qui couvre le plus de saisons complètes,
     MODIS à égalité. Seules les saisons complètes (`completes`) sont retenues.
     """
@@ -448,7 +449,7 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
                 sum(nb) over (partition by instrument, annee) as total
             from jour
         )
-        select instrument, annee,
+        select instrument, annee, any_value(total) as total,
             dayofyear(min(jour) filter (where cumul >= 0.1 * total)) as debut,
             dayofyear(min(jour) filter (where cumul >= 0.5 * total)) as milieu,
             dayofyear(min(jour) filter (where cumul >= 0.9 * total)) as fin
@@ -473,6 +474,7 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
         "debut": [s["debut"] for s in saisons],
         "milieu": [s["milieu"] for s in saisons],
         "fin": [s["fin"] for s in saisons],
+        "total": [s["total"] for s in saisons],
     }
 
 
@@ -493,7 +495,11 @@ def resume_bandes(bandes: dict[str, Any]) -> str:
     ecart = d2 - d1
     if round(ecart):
         phrase += f" : {graphiques.ecart_lisible(ecart)}"
-    return phrase if phrase.endswith(".") else phrase + "."  # « juil. » porte son point
+    phrase += "" if phrase.endswith(".") else "."  # « juil. » porte son point
+    if "total" in bandes:
+        rang = max(range(len(annees)), key=lambda i: bandes["total"][i])
+        phrase += f" Saison la plus intense : {annees[rang]}."
+    return phrase
 
 
 def _vues_chaleur(

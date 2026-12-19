@@ -534,14 +534,16 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
         "debut": [161, 153],
         "milieu": [201, 182],
         "fin": [201, 182],
+        "total": [10, 10],
     }
     assert ctx["debut"]["instrument"] == "VIIRS"
     assert ctx["debut"]["resume"] == (
         "En France métropolitaine, la saison démarrait d'habitude vers le 10 juin en "
-        "2023, vers le 2 juin en 2025 : 8 jours plus tôt."
+        "2023, vers le 2 juin en 2025 : 8 jours plus tôt. Saison la plus intense : 2023."
     )
     barres, points = _traces(ctx["debut"]["html"])
     assert barres["base"] == [161, 153] and barres["x"] == [40, 29]
+    assert barres["marker"]["color"] == [10, 10] and barres["text"] == ["10", "10"]
     assert points["customdata"] == [
         "4 jours plus tard que d'habitude",
         "4 jours plus tôt que d'habitude",
