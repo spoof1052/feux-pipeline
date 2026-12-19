@@ -505,10 +505,13 @@ def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
     ctx = pages.saison(pub)
     pub.fermer()
     assert ctx["saisons_completes"] == [2023, 2024, 2025]
-    assert [r["region"] for r in ctx["debut"]["regions"]] == ["Provence-Alpes-Côte d'Azur"]
+    assert [i["nom"] for i in ctx["debut"]["instruments"]] == ["VIIRS"]
     assert ctx["pentes"] == []  # 3 saisons : trop peu pour une pente
-    assert "Tendance" not in ctx["debut"]["html"]
-    assert "Trop peu de saisons" in ctx["debut"]["regions"][0]["resume"]
+    regions = _traces(ctx["debut"]["html"])[1]
+    assert regions["y"] == ["Provence-Alpes-Côte d'Azur"]
+    assert regions["x"] == [2023, 2024, 2025]
+    assert regions["z"] == [[0, 0, 0]]  # chaque saison à la date habituelle
+    assert "trop peu de saisons" in ctx["debut"]["instruments"][0]["resume"]
 
 
 def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
@@ -528,9 +531,11 @@ def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
             "pente": 0.0,
         }
     ]
-    assert "Tendance VIIRS" in ctx["debut"]["html"]
-    assert ctx["debut"]["regions"][0]["resume"] == (
-        "La saison démarre d'habitude vers le 1er juil. Tendance : stable selon VIIRS (2010-2021)."
+    textes = [t["text"] for t in _traces(ctx["debut"]["html"]) if t.get("mode") == "text"]
+    assert textes == [["stable"], ["stable"]]  # moyenne des régions, puis la région
+    assert ctx["debut"]["instruments"][0]["resume"] == (
+        "Selon VIIRS (2010-2021), la saison démarre plus tôt qu'avant dans 0 région sur 1 "
+        "(sans changement net dans 1). En moyenne, pas de changement net."
     )
 
 
@@ -539,16 +544,42 @@ def test_ligne_france_somme_des_regions():
     assert graphiques._ligne_france(z) == [3.5, None, 0]
 
 
-def test_resume_debut_saison():
-    series = {"MODIS": ([2001, 2002, 2003], [180, 190, 200])}
-    pentes = [
-        {"instrument": "MODIS", "pente": -12.4, "premiere": 2001, "derniere": 2025},
-        {"instrument": "VIIRS", "pente": 1.2, "premiere": 2012, "derniere": 2025},
-    ]
-    assert pages.resume_debut_saison(series, pentes) == (
-        "La saison démarre d'habitude vers le 9 juil. Tendance : 12 jours plus tôt par "
-        "décennie selon MODIS (2001-2025), 1 jour plus tard par décennie selon VIIRS (2012-2025)."
+def test_ecarts_debut_saison():
+    annees = list(range(2001, 2013))
+    par_region = {
+        # dix jours plus tôt chaque décennie, une année manquante (2005)
+        "A": {
+            "MODIS": (
+                [a for a in annees if a != 2005],
+                [200 - (a - 2001) for a in annees if a != 2005],
+            )
+        },
+        "B": {"MODIS": ([2001, 2002], [190, 186])},
+    }
+    vues = pages.ecarts_debut_saison(par_region, ["A", "B"], annees)
+    assert list(vues) == ["MODIS"]  # pas de VIIRS : pas de vue
+    v = vues["MODIS"]
+    assert v["habituel"] == [194, 188]  # médianes
+    assert v["ecarts"][0][:5] == [6, 5, 4, 3, None]
+    assert v["ecarts"][1][:3] == [2, -2, None]
+    assert v["moyenne"][:3] == [4, 1.5, 4]  # moyenne des régions présentes
+    assert v["pentes"][0] == pytest.approx(-10)
+    assert v["pentes"][1] is None  # 2 saisons : pas de pente
+    assert v["pente_moyenne"] is not None and v["pente_moyenne"] < 0
+    assert pages.resume_debut_saison("MODIS", v) == (
+        "Selon MODIS (2001-2012), la saison démarre plus tôt qu'avant dans 1 région sur 1. "
+        "En moyenne, 8 jours plus tôt par décennie."
     )
+
+
+def test_ecart_et_tendance_lisibles():
+    assert graphiques.ecart_lisible(-6.4) == "6 jours plus tôt"
+    assert graphiques.ecart_lisible(1) == "1 jour plus tard"
+    assert graphiques.ecart_lisible(0.3) == "à la date habituelle"
+    assert graphiques.tendance_courte(None, 1)[0] == "—"
+    assert graphiques.tendance_courte(0.5, 1)[:2] == ("stable", "=")
+    assert graphiques.tendance_courte(-8.2, 1)[:2] == ("8 j plus tôt", "\N{MINUS SIGN}8 j")
+    assert graphiques.tendance_courte(3, 1)[:2] == ("3 j plus tard", "+3 j")
 
 
 def test_pente_par_decennie():
@@ -638,14 +669,6 @@ def test_bornes_classes_par_quantiles():
     assert bornes[-1] < 13711
     assert graphiques.bornes_classes([0, 0]) == []
     assert graphiques._arrondi_lisible(1234) == 1200
-
-
-def test_graduations_en_dates_lisibles():
-    positions, textes = graphiques.graduations_jours(150, 250)
-    assert textes[0] == "1er juin" and positions[0] == 152
-    # plage courte : le 15 du mois aussi
-    _, textes = graphiques.graduations_jours(170, 200)
-    assert "15 juil." in textes
 
 
 def test_detection_des_feux_declares(publication: Path):

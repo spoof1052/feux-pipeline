@@ -7,7 +7,8 @@ industriels persistants), comme les agrégats de la couche métier.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import statistics
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -406,13 +407,7 @@ def saison(pub: Publication) -> dict[str, Any]:
     saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
     pentes: list[dict[str, Any]] = []
     par_region: dict[str, dict[str, tuple[list[int], list[int]]]] = {}
-    # Même axe pour toutes les régions : il ne bouge pas quand on change de région.
     retenus = [r for r in lignes if r["est_saison_complete"] and r["jour_debut_saison"] is not None]
-    plage = (
-        (min(r["jour_debut_saison"] for r in retenus), max(r["jour_debut_saison"] for r in retenus))
-        if retenus
-        else None
-    )
     etendue = (saisons_completes[0], saisons_completes[-1]) if saisons_completes else None
     if len(saisons_completes) >= MIN_ANNEES_TENDANCE:
         for region in sorted({r["nom_region"] for r in lignes}):
@@ -440,22 +435,17 @@ def saison(pub: Publication) -> dict[str, Any]:
                     )
     debut = None
     if par_region:
-        # Par défaut, la région qui brûle le plus.
-        initiale = next(r for r in [*regions_metro, *par_region] if r in par_region)
-        fig = graphiques.debut_saison(
-            par_region, initiale, plage, etendue, min_tendance=MIN_ANNEES_PENTE
-        )
+        # Même ordre que la carte de chaleur : de la région qui brûle le plus à la moins.
+        ordre = [r for r in regions_metro if r in par_region]
+        ordre += sorted(r for r in par_region if r not in ordre)
+        les_annees = list(range(etendue[0], etendue[1] + 1)) if etendue else []
+        vues_debut = ecarts_debut_saison(par_region, ordre, les_annees)
+        fig = graphiques.rayures_debut_saison(ordre, les_annees, vues_debut, PENTE_STABLE)
         debut = {
-            "html": graphiques.html(fig, "debut-saison"),
-            "initiale": initiale,
-            "regions": [
-                {
-                    "region": region,
-                    "resume": resume_debut_saison(
-                        series, [p for p in pentes if p["region"] == region]
-                    ),
-                }
-                for region, series in par_region.items()
+            "html": graphiques.html(fig, "debut-saison", fixe=True),
+            "instruments": [
+                {"nom": nom, "resume": resume_debut_saison(nom, vue)}
+                for nom, vue in vues_debut.items()
             ],
         }
     return {
@@ -472,29 +462,85 @@ def saison(pub: Publication) -> dict[str, Any]:
     }
 
 
-def resume_debut_saison(
-    series: dict[str, tuple[list[int], list[int]]], pentes: list[dict[str, Any]]
-) -> str:
-    """Une phrase pour une région : date habituelle du début de saison et tendance."""
-    jours = sorted(j for _, js in series.values() for j in js)
-    mediane = graphiques.jour_lisible(jours[len(jours) // 2])
-    phrase = f"La saison démarre d'habitude vers le {mediane}"
-    phrase += "" if phrase.endswith(".") else "."  # « juil. » porte déjà son point
+def ecarts_debut_saison(
+    par_region: dict[str, dict[str, tuple[list[int], list[int]]]],
+    lignes: list[str],
+    annees: list[int],
+) -> dict[str, dict[str, Any]]:
+    """Par instrument : écart de chaque saison au début habituel de sa région, en jours.
+
+    L'habituel est la médiane de la région pour cet instrument (peu sensible à une année
+    exceptionnelle). Négatif : plus tôt que d'habitude. `moyenne` : moyenne des régions
+    couvertes, année par année. Pentes en jours par décennie, None sous MIN_ANNEES_PENTE.
+    """
+    vues: dict[str, dict[str, Any]] = {}
+    for instrument in ("MODIS", "VIIRS"):
+        series = [par_region.get(r, {}).get(instrument) for r in lignes]
+        if not any(series):
+            continue
+        ecarts, jours, habituel, pentes = [], [], [], []
+        for serie in series:
+            les_annees, les_jours = serie or ([], [])
+            par_annee = dict(zip(les_annees, les_jours, strict=True))
+            mediane = statistics.median(les_jours) if les_jours else 0  # 0 : aucune année
+            jours.append([par_annee.get(a) for a in annees])
+            ecarts.append([par_annee[a] - mediane if a in par_annee else None for a in annees])
+            habituel.append(mediane if les_jours else None)
+            pentes.append(_pente_ou_rien(les_annees, les_jours))
+        moyenne = [
+            round(statistics.fmean(valeurs), 1) if valeurs else None
+            for valeurs in ([e for e in col if e is not None] for col in zip(*ecarts, strict=True))
+        ]
+        couvertes = [(a, m) for a, m in zip(annees, moyenne, strict=True) if m is not None]
+        vues[instrument] = {
+            "ecarts": ecarts,
+            "jours": jours,
+            "habituel": habituel,
+            "pentes": pentes,
+            "moyenne": moyenne,
+            "pente_moyenne": _pente_ou_rien(*map(list, zip(*couvertes, strict=True)))
+            if couvertes
+            else None,
+            "premiere": couvertes[0][0] if couvertes else None,
+            "derniere": couvertes[-1][0] if couvertes else None,
+        }
+    return vues
+
+
+def _pente_ou_rien(annees: Sequence[int], jours: Sequence[float]) -> float | None:
+    if len(annees) < MIN_ANNEES_PENTE:
+        return None
+    return round(pente_par_decennie(annees, jours), 1)
+
+
+def resume_debut_saison(instrument: str, vue: dict[str, Any]) -> str:
+    """Une phrase de lecture pour un instrument : combien de régions avancent ou reculent."""
+    periode_txt = f"Selon {instrument} ({vue['premiere']}-{vue['derniere']})"
+    pentes = [p for p in vue["pentes"] if p is not None]
     if not pentes:
-        return phrase + f" Trop peu de saisons pour une tendance (il en faut {MIN_ANNEES_PENTE})."
-    tendances = []
-    for p in pentes:
-        n = abs(p["pente"])
-        if n < PENTE_STABLE:
-            sens = "stable"
-        else:
-            jours_txt = f"{n:.0f} jour{'s' if round(n) > 1 else ''}"
-            sens = f"{jours_txt} plus {'tôt' if p['pente'] < 0 else 'tard'} par décennie"
-        tendances.append(f"{sens} selon {p['instrument']} ({p['premiere']}-{p['derniere']})")
-    return phrase + " Tendance : " + ", ".join(tendances) + "."
+        return (
+            f"{periode_txt} : trop peu de saisons pour une tendance "
+            f"(il en faut {MIN_ANNEES_PENTE})."
+        )
+    n = len(pentes)
+    tot = sum(p <= -PENTE_STABLE for p in pentes)
+    tard = sum(p >= PENTE_STABLE for p in pentes)
+    phrase = f"{periode_txt}, la saison démarre plus tôt qu'avant dans {tot} région"
+    phrase += f"{'s' if tot > 1 else ''} sur {n}"
+    autres = [f"plus tard dans {tard}"] if tard else []
+    autres += [f"sans changement net dans {n - tot - tard}"] if n - tot - tard else []
+    phrase += f" ({', '.join(autres)})." if autres else "."
+    moyenne = vue["pente_moyenne"]
+    if moyenne is not None:
+        phrase += (
+            " En moyenne, pas de changement net."
+            if abs(moyenne) < PENTE_STABLE
+            else f" En moyenne, {graphiques.ecart_lisible(moyenne)} par décennie."
+        )
+    return phrase
 
 
-def pente_par_decennie(annees: list[int], jours: list[int]) -> float:
+def pente_par_decennie(annees: Sequence[int], jours: Sequence[float]) -> float:
     """Pente de la droite des moindres carrés, en jours par décennie.
 
     Négative : la saison commence plus tôt d'année en année. C'est une description, pas un
