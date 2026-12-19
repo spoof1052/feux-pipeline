@@ -406,6 +406,12 @@ def test_carte_annonce_les_jours_reellement_montres(publication: Path):
     assert ctx["jours_carte"] == 4  # 4 jours de données, pas « 30 derniers jours »
 
 
+def _traces(fragment: str) -> list[dict]:
+    apres = fragment.split("Plotly.newPlot(", 1)[1]
+    traces, _ = json.JSONDecoder().raw_decode(apres[apres.index("[") :])
+    return traces
+
+
 def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
     # Feux en septembre, rien en octobre : octobre n'a pas été collecté, sa case est vide
     # (None), alors qu'un mois collecté sans feu vaut 0.
@@ -417,9 +423,13 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
     pub = ouvrir(publication)
     ctx = pages.saison(pub)
     pub.fermer()
-    assert [m["jours"] for m in ctx["mois_couverts"]] == [30, 0, 30, 4]
-    assert "oct. 2026 *" in ctx["chaleur"]
-    assert "null" in ctx["chaleur"]
+    traces = _traces(ctx["chaleur"])
+    assert [t["meta"] for t in traces] == [["2026", "defaut"]]
+    ligne = traces[0]["z"][0]
+    assert ligne[8] is not None and ligne[9] is None  # septembre collecté, octobre non
+    assert ligne[:8] == [None] * 8
+    assert traces[0]["customdata"][0][11] == "<br>collecté 4 jours sur 31"
+    assert ctx["annees_chaleur"] == [{"valeur": "2026", "libelle": "2026"}]
 
 
 def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
@@ -437,10 +447,10 @@ def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
     ctx = pages.saison(pub)
     pub.fermer()
     assert ctx["filtre_ecobuages"]
-    apres = ctx["chaleur"].split("Plotly.newPlot(", 1)[1]
-    traces, _ = json.JSONDecoder().raw_decode(apres[apres.index("[") :])
+    traces = _traces(ctx["chaleur"])
     assert [t["visible"] for t in traces] == [True, False]
-    assert traces[0]["z"][0][:2] == [1, 2] and traces[1]["z"][0][:2] == [3, 2]
+    assert [t["meta"][1] for t in traces] == ["defaut", "tous"]
+    assert traces[0]["z"][0][10:] == [1, 2] and traces[1]["z"][0][10:] == [3, 2]
 
 
 def test_chaleur_sans_colonnes_de_type_ne_filtre_pas(publication: Path):
@@ -479,12 +489,12 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     pub = ouvrir(publication)
     ctx = pages.saison(pub)
     pub.fermer()
-    assert ctx["figures"] == []
+    assert ctx["debut"] is None
     assert ctx["saisons_completes"] == []
-    # carte de chaleur : 2 mois, toutes les régions de métropole, mois incomplet signalé
-    assert [m["jours"] for m in ctx["mois_couverts"]] == [30, 4]
-    assert "déc. 2026 *" in ctx["chaleur"]
-    assert "nov. 2026 *" not in ctx["chaleur"]
+    # carte de chaleur : une seule année, pas d'année type ; décembre collecté en partie
+    traces = _traces(ctx["chaleur"])
+    assert len(traces) == 1
+    assert traces[0]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
 
 
 def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
@@ -493,10 +503,10 @@ def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
     ctx = pages.saison(pub)
     pub.fermer()
     assert ctx["saisons_completes"] == [2023, 2024, 2025]
-    assert [f["region"] for f in ctx["figures"]] == ["Provence-Alpes-Côte d'Azur"]
+    assert [r["region"] for r in ctx["debut"]["regions"]] == ["Provence-Alpes-Côte d'Azur"]
     assert ctx["pentes"] == []  # 3 saisons : trop peu pour une pente
-    assert ctx["points_pentes"] is None
-    assert "Tendance" not in ctx["figures"][0]["html"]
+    assert "Tendance" not in ctx["debut"]["html"]
+    assert "Trop peu de saisons" in ctx["debut"]["regions"][0]["resume"]
 
 
 def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
@@ -516,8 +526,22 @@ def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
             "pente": 0.0,
         }
     ]
-    assert "pentes-regions" in ctx["points_pentes"]
-    assert "Tendance VIIRS" in ctx["figures"][0]["html"]
+    assert "Tendance VIIRS" in ctx["debut"]["html"]
+    assert ctx["debut"]["regions"][0]["resume"] == (
+        "La saison démarre d'habitude vers le 1er juil. Tendance : stable selon VIIRS (2010-2021)."
+    )
+
+
+def test_resume_debut_saison():
+    series = {"MODIS": ([2001, 2002, 2003], [180, 190, 200])}
+    pentes = [
+        {"instrument": "MODIS", "pente": -12.4, "premiere": 2001, "derniere": 2025},
+        {"instrument": "VIIRS", "pente": 1.2, "premiere": 2012, "derniere": 2025},
+    ]
+    assert pages.resume_debut_saison(series, pentes) == (
+        "La saison démarre d'habitude vers le 9 juil. Tendance : 12 jours plus tôt par "
+        "décennie selon MODIS (2001-2025), 1 jour plus tard par décennie selon VIIRS (2012-2025)."
+    )
 
 
 def test_pente_par_decennie():
@@ -558,13 +582,20 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
             "est_mois_complet": True,
         },
     ]
-    profil = pages._profil_saisonnier(par_mois, ["Corse", "Bretagne"])
-    assert profil is not None
-    annees = {m["mois"]: m["annees"] for m in profil["annees_par_mois"]}
-    assert annees["août"] == 2 and annees["mars"] == 1 and annees["janv."] == 0
-    assert "20.0" in profil["html"] or "20," in profil["html"]
-    # une seule année par mois : pas encore de profil
-    assert pages._profil_saisonnier(par_mois[:1] + par_mois[3:], ["Corse"]) is None
+    couverts = {r["mois"]: 31 for r in par_mois}
+    vues = pages._vues_chaleur(par_mois, ["Corse", "Bretagne"], couverts, filtre=False)
+    assert [v["nom"] for v in vues] == ["moyenne", "2026", "2025", "2024"]
+    moyenne = vues[0]
+    assert moyenne["titre"] == "Année type (2024-2025)"
+    assert moyenne["z"][0][7] == 20.0  # Corse, août : (10 + 30) / 2, 2026 incomplet ignoré
+    assert moyenne["z"][0][0] is None  # janvier jamais collecté en entier
+    assert moyenne["notes"][0][7] == "<br>moyenne sur 2 ans"
+    # 2025 : août et mars collectés, le reste non
+    assert vues[2]["z"][0][7] == 30 and vues[2]["z"][1][2] == 4 and vues[2]["z"][0][0] is None
+    # une seule année par mois : pas d'année type
+    seules = par_mois[:1] + par_mois[3:]
+    vues = pages._vues_chaleur(seules, ["Corse"], couverts, filtre=False)
+    assert "moyenne" not in [v["nom"] for v in vues]
 
 
 def test_accueil_longue_periode_une_ligne_par_instrument(tmp_path: Path, monkeypatch):
