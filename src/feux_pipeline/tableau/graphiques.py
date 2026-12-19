@@ -22,6 +22,7 @@ le site (aucune requête vers un service tiers, rien n'est chargé depuis un CDN
 from __future__ import annotations
 
 import math
+import statistics
 from datetime import date, timedelta
 from typing import Any
 
@@ -343,6 +344,12 @@ MOIS_AXE = (
 )
 
 
+def jour_lisible(jour: int) -> str:
+    """Jour de l'année en date courte (« 1er juil. »), sur une année non bissextile."""
+    d = date(2001, 1, 1) + timedelta(days=jour - 1)
+    return f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
+
+
 def graduations_jours(bas: int, haut: int) -> tuple[list[int], list[str]]:
     """Graduations d'un axe en jour de l'année, en dates lisibles (« 1er juil. »)."""
     positions, textes = [], []
@@ -357,83 +364,96 @@ def graduations_jours(bas: int, haut: int) -> tuple[list[int], list[str]]:
     return positions, textes
 
 
-def droite_tendance(annees: list[int], jours: list[int]) -> tuple[list[int], list[float]]:
-    """Extrémités de la droite des moindres carrés (pour la tracer)."""
-    n = len(annees)
-    mx, my = sum(annees) / n, sum(jours) / n
-    sxx = sum((x - mx) ** 2 for x in annees)
-    pente = sum((x - mx) * (y - my) for x, y in zip(annees, jours, strict=True)) / sxx
-    x = [min(annees), max(annees)]
-    return x, [my + pente * (xi - mx) for xi in x]
+PLUS_TOT, PLUS_TARD = "#c2410c", "#0e7c8a"
 
 
-def jour_lisible(jour: int) -> str:
-    """Jour de l'année en date courte (« 1er juil. »), sur une année non bissextile."""
-    d = date(2001, 1, 1) + timedelta(days=jour - 1)
-    return f"{d.day if d.day > 1 else '1er'} {MOIS_AXE[d.month - 1]}"
+def ecart_lisible(ecart: float, sujet: str = "") -> str:
+    """« 6 jours plus tôt », « 1 jour plus tard », « à la même date »."""
+    n = round(abs(ecart))
+    if n == 0:
+        return f"{sujet}à la même date"
+    return f"{sujet}{n} jour{'s' if n > 1 else ''} plus {'tôt' if ecart < 0 else 'tard'}"
 
 
-def debut_saison(
-    par_region: dict[str, dict[str, tuple[list[int], list[int]]]],
-    initiale: str,
-    plage: tuple[int, int] | None = None,
-    annees: tuple[int, int] | None = None,
-    min_tendance: int = 10,
-) -> go.Figure:
-    """Jour où la saison démarre, par année et par instrument : « plus tôt ? ».
+def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
+    """Une bande par année, du début (10 % des feux de l'été) à la fin (90 %) de la saison.
 
-    Une seule figure pour toutes les régions : chaque trace porte sa région dans `meta`, et
-    seule `initiale` est visible ; la page change de région avec une liste déroulante.
-    `plage` (jours de l'année) et `annees` sont communs : l'axe ne bouge pas d'une région à
-    l'autre. La droite de tendance n'est tracée qu'à partir de `min_tendance` saisons.
+    La couleur de la bande dit l'intensité de la saison (`total`, km² en feu sur l'été, même
+    rampe que le reste du site : plus foncé, plus de feux) ; le total est écrit au bout.
+    Années de haut en bas : si la saison commence plus tôt, le bord gauche des bandes glisse
+    vers la gauche en descendant. Le point marque le début, la ligne pointillée la date
+    habituelle (médiane de toutes les années). Points en couleur neutre : l'orange est déjà
+    pris par l'intensité.
     """
+    annees, debut, milieu, fin, total = (
+        bandes[k] for k in ("annees", "debut", "milieu", "fin", "total")
+    )
+    habituel = statistics.median(debut)
     fig = go.Figure()
-    for region, series in par_region.items():
-        visible = region == initiale
-        for instrument, (les_annees, jours) in series.items():
-            couleur = COULEURS_INSTRUMENTS.get(instrument, ORANGE)
-            fig.add_trace(
-                go.Scatter(
-                    x=les_annees,
-                    y=jours,
-                    name=instrument,
-                    meta=region,
-                    visible=visible,
-                    mode="lines+markers",
-                    line={"color": couleur, "width": 1},
-                    opacity=0.85,
-                    marker={"size": 8, "color": couleur, "line": {"color": SURFACE, "width": 2}},
-                    customdata=[jour_lisible(j) for j in jours],
-                    hovertemplate="%{x}<br>Début de saison : %{customdata}<extra>"
-                    + f"{instrument}</extra>",
-                )
-            )
-            if len(les_annees) >= min_tendance:
-                x, y = droite_tendance(les_annees, jours)
-                fig.add_trace(
-                    go.Scatter(
-                        x=x,
-                        y=y,
-                        meta=region,
-                        visible=visible,
-                        mode="lines",
-                        line={"color": couleur, "width": 3, "dash": "dash"},
-                        name=f"Tendance {instrument}",
-                        showlegend=False,
-                        hoverinfo="skip",
-                    )
-                )
-    tous = [j for series in par_region.values() for _, jours in series.values() for j in jours]
-    bas, haut = plage or (min(tous), max(tous))
-    bas, haut = bas - 4, haut + 4
+    fig.add_trace(
+        go.Bar(
+            y=annees,
+            x=[f - d for d, f in zip(debut, fin, strict=True)],
+            base=debut,
+            orientation="h",
+            width=0.62,
+            # Rampe sans son premier palier (crème) : une saison calme reste visible.
+            marker={
+                "color": total,
+                "colorscale": [[0, RAMPE[1][1]], *RAMPE[2:]],
+                "cmin": 0,
+                "line": {"width": 0},
+            },
+            text=[f"{t:,}".replace(",", "\N{NARROW NO-BREAK SPACE}") for t in total],
+            textposition="outside",
+            textfont={"size": 11, "color": TEXTE_SECONDAIRE},
+            cliponaxis=False,
+            customdata=[
+                [jour_lisible(d), jour_lisible(m), jour_lisible(f)]
+                for d, m, f in zip(debut, milieu, fin, strict=True)
+            ],
+            hovertemplate="<b>%{y}</b> · %{text} km² en feu<br>Début : %{customdata[0]}<br>"
+            "Moitié des feux : %{customdata[1]}<br>Fin : %{customdata[2]}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            y=annees,
+            x=debut,
+            mode="markers",
+            marker={"size": 9, "color": TEXTE, "line": {"color": SURFACE, "width": 1.5}},
+            customdata=[
+                ecart_lisible(d - habituel) + (" que d'habitude" if round(d - habituel) else "")
+                for d in debut
+            ],
+            text=[jour_lisible(d) for d in debut],
+            hovertemplate="<b>%{y}</b> · début le %{text}<br>%{customdata}<extra></extra>",
+        )
+    )
+    fig.add_vline(
+        x=habituel,
+        line={"color": TEXTE_SECONDAIRE, "width": 1, "dash": "dot"},
+        annotation={
+            "text": f"début habituel : {jour_lisible(round(habituel))}",
+            "font": {"color": TEXTE_SECONDAIRE, "size": 11},
+            "xanchor": "left",
+        },
+        annotation_position="bottom right",
+    )
+    bas, haut = min(debut) - 5, max(fin) + 14  # place pour le total au bout des bandes
     positions, textes = graduations_jours(bas, haut)
-    # Les dates les plus tardives en haut : « plus tôt » se lit comme une pente descendante.
-    fig.update_yaxes(range=[bas, haut], tickvals=positions, ticktext=textes)
-    fig.update_xaxes(showgrid=False, dtick=5)
-    if annees:
-        fig.update_xaxes(range=[annees[0] - 0.5, annees[1] + 0.5])
-    _mise_en_page(fig, 340)
-    _legende_en_haut(fig)
+    fig.update_xaxes(
+        range=[bas, haut], tickvals=positions, ticktext=textes, side="top", zeroline=False
+    )
+    graduees = [a for a in annees if a % 5 == 0 or a == annees[0]] if len(annees) > 12 else annees
+    fig.update_yaxes(
+        range=[annees[-1] + 1.6, annees[0] - 0.7],  # une ligne libre pour la date habituelle
+        tickvals=graduees,
+        showgrid=False,
+        fixedrange=True,
+    )
+    _mise_en_page(fig, 20 * len(annees) + 90)
+    fig.update_layout(bargap=0, margin={"t": 32, "b": 28})
     return fig
 
 

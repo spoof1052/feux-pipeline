@@ -33,18 +33,11 @@
 <section aria-labelledby="titre-estivale">
   <h3 id="titre-estivale">La saison estivale commence-t-elle plus tôt ?</h3>
   <p class="aide">
-    Chaque point : le jour où la région a atteint 10 % des feux de son été. Une ligne qui descend, c'est une saison qui démarre de plus en plus tôt.
-    {% call info("Calcul") %}Le premier feu serait trop sensible à un événement isolé, d'où ce seuil de 10 %. Deux séries, chacune d'un seul satellite : MODIS (depuis 2001) et VIIRS (depuis 2012) ; si elles disent la même chose, le constat ne tient pas à l'instrument. Les tirets donnent la tendance, à partir de {{ min_annees_pente }} saisons. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup plus que cette tendance.{% endcall %}
+    Une bande par année : de haut en bas, le temps passe. Chaque bande va du début à la fin de la saison en France métropolitaine ; le point marque son début. Si le bord gauche glisse vers la gauche en descendant, la saison commence de plus en plus tôt. Plus la bande est foncée, plus la saison a été intense (km² en feu sur l'été, écrits au bout).
+    {% call info("Calcul") %}Début : le jour où la France a atteint 10 % des feux de son été (le premier feu serait trop sensible à un événement isolé) ; fin : 90 %. Ligne pointillée : date de début habituelle (médiane de toutes les années). Intensité : mailles d'environ 1 km² en feu chaque jour, additionnées sur l'été (juin à octobre). Un seul satellite pour toute la série ({{ debut.instrument if debut else "MODIS" }}), pour que les années restent comparables. C'est une description, pas un test statistique : d'une année à l'autre, le début de saison varie beaucoup.{% endcall %}
   </p>
   {% if debut %}
-  <form class="filtres" aria-label="Choisir la région">
-    <label>Région
-      <select id="debut-region">
-        {% for r in debut.regions %}<option value="{{ r.region }}"{% if r.region == debut.initiale %} selected{% endif %}>{{ r.region }}</option>{% endfor %}
-      </select>
-    </label>
-    {% for r in debut.regions %}<span class="filtre-resume" data-region="{{ r.region }}"{% if r.region != debut.initiale %} hidden{% endif %}>{{ r.resume }}</span>{% endfor %}
-  </form>
+  <p><strong>{{ debut.resume }}</strong></p>
   <figure class="graphique">{{ debut.html | safe }}</figure>
   {% else %}
   <aside class="limite">
@@ -95,12 +88,5 @@
   }
   if (annee) annee.addEventListener("change", majChaleur);
   if (tous) tous.addEventListener("change", majChaleur);
-  var region = document.getElementById("debut-region");
-  if (region) region.addEventListener("change", function () {
-    montrer("debut-saison", function (t) { return t.meta === region.value; });
-    document.querySelectorAll("[data-region]").forEach(function (el) {
-      el.hidden = el.dataset.region !== region.value;
-    });
-  });
 </script>
 {% endblock %}

@@ -499,38 +499,68 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     assert traces[1]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
 
 
-def test_saison_avec_historique_trace_la_tendance(tmp_path: Path):
-    dossier = ecrire_publication(tmp_path / "p", annees_completes=(2023, 2024, 2025))
-    pub = ouvrir(dossier)
-    ctx = pages.saison(pub)
-    pub.fermer()
-    assert ctx["saisons_completes"] == [2023, 2024, 2025]
-    assert [r["region"] for r in ctx["debut"]["regions"]] == ["Provence-Alpes-Côte d'Azur"]
-    assert ctx["pentes"] == []  # 3 saisons : trop peu pour une pente
-    assert "Tendance" not in ctx["debut"]["html"]
-    assert "Trop peu de saisons" in ctx["debut"]["regions"][0]["resume"]
-
-
-def test_saison_sur_longue_periode_donne_une_pente(tmp_path: Path):
-    annees = tuple(range(2010, 2022))
-    dossier = ecrire_publication(tmp_path / "p", annees_completes=annees)
-    pub = ouvrir(dossier)
-    ctx = pages.saison(pub)
-    pub.fermer()
-    # toutes les saisons du jeu d'essai commencent le jour 182 : pente nulle
-    assert ctx["pentes"] == [
-        {
-            "region": "Provence-Alpes-Côte d'Azur",
-            "instrument": "VIIRS",
-            "nb_saisons": 12,
-            "premiere": 2010,
-            "derniere": 2021,
-            "pente": 0.0,
-        }
+def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
+    dossier = ecrire_publication(tmp_path / "p", annees_completes=(2023, 2025))
+    # 10 mailles par été : 1 le premier jour, 8 le deuxième, 1 le dernier. 2024 : MODIS,
+    # saison non complète, ignorée ; mars 2023 : hors saison estivale, ignoré.
+    feux = [
+        ("2023-06-10", 1, "VIIRS"),
+        ("2023-07-20", 8, "VIIRS"),
+        ("2023-09-30", 1, "VIIRS"),
+        ("2025-06-02", 1, "VIIRS"),
+        ("2025-07-01", 8, "VIIRS"),
+        ("2025-10-31", 1, "VIIRS"),
+        ("2024-07-01", 5, "MODIS"),
+        ("2023-03-01", 50, "VIIRS"),
     ]
-    assert "Tendance VIIRS" in ctx["debut"]["html"]
-    assert ctx["debut"]["regions"][0]["resume"] == (
-        "La saison démarre d'habitude vers le 1er juil. Tendance : stable selon VIIRS (2010-2021)."
+    lignes = ", ".join(
+        f"('{j}-{i}-{k}', date '{j}', '93', '{i}', true, '{j}_{k}')"
+        for j, n, i in feux
+        for k in range(n)
+    )
+    _remplacer(
+        dossier,
+        "fct_detections",
+        "insert into t by name select * from (values " + lignes + ") as v(detection_id, "
+        "date_acquisition, code_region, instrument, est_feu_probable, maille_id)",
+    )
+    pub = ouvrir(dossier)
+    ctx = pages.saison(pub)
+    bandes = pages.saisons_france(pub, {("VIIRS", 2023), ("VIIRS", 2025)})
+    pub.fermer()
+    assert bandes == {
+        "instrument": "VIIRS",
+        "annees": [2023, 2025],
+        "debut": [161, 153],
+        "milieu": [201, 182],
+        "fin": [201, 182],
+        "total": [10, 10],
+    }
+    assert ctx["debut"]["instrument"] == "VIIRS"
+    assert ctx["debut"]["resume"] == (
+        "En France métropolitaine, la saison démarrait d'habitude vers le 10 juin en "
+        "2023, vers le 2 juin en 2025 : 8 jours plus tôt. Saison la plus intense : 2023."
+    )
+    barres, points = _traces(ctx["debut"]["html"])
+    assert barres["base"] == [161, 153] and barres["x"] == [40, 29]
+    assert barres["marker"]["color"] == [10, 10] and barres["text"] == ["10", "10"]
+    assert points["customdata"] == [
+        "4 jours plus tard que d'habitude",
+        "4 jours plus tôt que d'habitude",
+    ]
+
+
+def test_saison_sans_saison_complete_ne_trace_pas_de_bandes(publication: Path):
+    pub = ouvrir(publication)
+    assert pages.saisons_france(pub, set()) is None
+    pub.fermer()
+
+
+def test_resume_bandes_meme_date():
+    bandes = {"annees": [2001, 2002, 2003, 2004], "debut": [190, 192, 191, 191]}
+    assert pages.resume_bandes(bandes) == (
+        "En France métropolitaine, la saison démarrait d'habitude vers le 10 juil. en "
+        "2001-2002, vers le 10 juil. en 2003-2004."
     )
 
 
@@ -539,25 +569,18 @@ def test_ligne_france_somme_des_regions():
     assert graphiques._ligne_france(z) == [3.5, None, 0]
 
 
-def test_resume_debut_saison():
-    series = {"MODIS": ([2001, 2002, 2003], [180, 190, 200])}
-    pentes = [
-        {"instrument": "MODIS", "pente": -12.4, "premiere": 2001, "derniere": 2025},
-        {"instrument": "VIIRS", "pente": 1.2, "premiere": 2012, "derniere": 2025},
-    ]
-    assert pages.resume_debut_saison(series, pentes) == (
-        "La saison démarre d'habitude vers le 9 juil. Tendance : 12 jours plus tôt par "
-        "décennie selon MODIS (2001-2025), 1 jour plus tard par décennie selon VIIRS (2012-2025)."
-    )
+def test_ecart_lisible():
+    assert graphiques.ecart_lisible(-6.4) == "6 jours plus tôt"
+    assert graphiques.ecart_lisible(1) == "1 jour plus tard"
+    assert graphiques.ecart_lisible(0.3) == "à la même date"
 
 
-def test_pente_par_decennie():
-    assert pages.pente_par_decennie([2000, 2010, 2020], [200, 190, 180]) == pytest.approx(-10)
-    assert pages.pente_par_decennie([2001, 2002], [180, 181]) == pytest.approx(10)
-    with pytest.raises(ValueError):
-        pages.pente_par_decennie([2001], [180])
-    with pytest.raises(ValueError):
-        pages.pente_par_decennie([2001, 2001], [180, 170])
+def test_graduations_en_dates_lisibles():
+    positions, textes = graphiques.graduations_jours(150, 250)
+    assert textes[0] == "1er juin" and positions[0] == 152
+    # plage courte : le 15 du mois aussi
+    _, textes = graphiques.graduations_jours(170, 200)
+    assert "15 juil." in textes
 
 
 def test_profil_saisonnier_moyenne_sur_les_mois_complets():
@@ -638,14 +661,6 @@ def test_bornes_classes_par_quantiles():
     assert bornes[-1] < 13711
     assert graphiques.bornes_classes([0, 0]) == []
     assert graphiques._arrondi_lisible(1234) == 1200
-
-
-def test_graduations_en_dates_lisibles():
-    positions, textes = graphiques.graduations_jours(150, 250)
-    assert textes[0] == "1er juin" and positions[0] == 152
-    # plage courte : le 15 du mois aussi
-    _, textes = graphiques.graduations_jours(170, 200)
-    assert "15 juil." in textes
 
 
 def test_detection_des_feux_declares(publication: Path):
