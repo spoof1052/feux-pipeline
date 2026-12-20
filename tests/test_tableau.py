@@ -512,6 +512,7 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
         ("2025-10-31", 1, "VIIRS"),
         ("2024-07-01", 5, "MODIS"),
         ("2023-03-01", 50, "VIIRS"),
+        ("2025-08-15", 50, "VIIRS"),  # brûlage agricole (épisode ci-dessous) : ignoré
     ]
     lignes = ", ".join(
         f"('{j}-{i}-{k}', date '{j}', '93', '{i}', true, '{j}_{k}')"
@@ -523,6 +524,17 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
         "fct_detections",
         "insert into t by name select * from (values " + lignes + ") as v(detection_id, "
         "date_acquisition, code_region, instrument, est_feu_probable, maille_id)",
+    )
+    _remplacer(
+        dossier,
+        "fct_mailles_jours",
+        "insert into t by name select 'agri' as episode_id, date '2025-08-15' as "
+        "date_acquisition, '2025-08-15_' || k as maille_id from range(50) as r(k)",
+    )
+    _remplacer(
+        dossier,
+        "agg_episodes",
+        "insert into t by name select 'agri' as episode_id, 'agricole' as type_feu",
     )
     pub = ouvrir(dossier)
     ctx = pages.saison(pub)
@@ -539,7 +551,8 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
     assert ctx["debut"]["instrument"] == "VIIRS"
     assert ctx["debut"]["resume"] == (
         "En France métropolitaine, la saison démarrait d'habitude vers le 10 juin en "
-        "2023, vers le 2 juin en 2025 : 8 jours plus tôt. Saison la plus intense : 2023."
+        "2023, vers le 2 juin en 2025 : 8 jours plus tôt. Saisons les plus intenses, à "
+        "égalité : 2023 et 2025."
     )
     barres, points = _traces(ctx["debut"]["html"])
     assert barres["base"] == [161, 153] and barres["x"] == [40, 29]
@@ -554,6 +567,13 @@ def test_saison_sans_saison_complete_ne_trace_pas_de_bandes(publication: Path):
     pub = ouvrir(publication)
     assert pages.saisons_france(pub, set()) is None
     pub.fermer()
+
+
+def test_resume_bandes_saison_la_plus_intense():
+    bandes = {"annees": [2003, 2004, 2026], "debut": [190, 190, 190], "total": [1208, 284, 1199]}
+    assert pages.resume_bandes(bandes).endswith(" à égalité : 2003 et 2026.")
+    bandes["total"] = [1208, 284, 1000]
+    assert pages.resume_bandes(bandes).endswith(" Saison la plus intense : 2003.")
 
 
 def test_resume_bandes_meme_date():
