@@ -23,6 +23,8 @@ MIN_ANNEES_TENDANCE = 2
 JOURS_MAX_SERIE_QUOTIDIENNE = 400
 # Saison estivale (mois de début et de fin), comme saison_mois_* dans dbt_project.yml.
 SAISON_MOIS = (6, 10)
+# Types de feu retirés des bandes de saison : pas des incendies de végétation.
+BRULAGES = "'agricole', 'écobuage', 'brûlage isolé'"
 
 
 @dataclass(frozen=True)
@@ -428,7 +430,9 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
 
     Même règle que agg_saison_region_annee, à l'échelle de la France : début le jour où le
     cumul des mailles en feu de l'été atteint 10 %, milieu à 50 %, fin à 90 % ; `total` :
-    mailles-jours en feu de l'été (environ des km², l'intensité de la saison). Un seul
+    mailles-jours en feu de l'été (environ des km², l'intensité de la saison). Sans les
+    brûlages (agricoles, écobuages, isolés), comme la carte de chaleur par défaut : en 2003,
+    les brûlages de chaumes faisaient la moitié des mailles-jours MODIS de l'été. Un seul
     instrument (homogène dans le temps) : celui qui couvre le plus de saisons complètes,
     MODIS à égalité. Seules les saisons complètes (`completes`) sont retenues.
     """
@@ -439,8 +443,11 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
                 count(distinct d.maille_id) as nb
             from fct_detections as d
             join dim_regions as r using (code_region)
+            left join fct_mailles_jours as m using (maille_id, date_acquisition)
+            left join agg_episodes as e using (episode_id)
             where d.est_feu_probable and r.est_metropole and d.instrument in ('MODIS', 'VIIRS')
                 and month(d.date_acquisition) between {SAISON_MOIS[0]} and {SAISON_MOIS[1]}
+                and coalesce(e.type_feu, '') not in ({BRULAGES})
             group by all
         ),
         cumul as (
@@ -497,8 +504,15 @@ def resume_bandes(bandes: dict[str, Any]) -> str:
         phrase += f" : {graphiques.ecart_lisible(ecart)}"
     phrase += "" if phrase.endswith(".") else "."  # « juil. » porte son point
     if "total" in bandes:
-        rang = max(range(len(annees)), key=lambda i: bandes["total"][i])
-        phrase += f" Saison la plus intense : {annees[rang]}."
+        # À 10 % près, deux saisons sont à égalité : un satellite à 1 km ne les départage pas.
+        haut = max(bandes["total"])
+        tetes = [str(a) for a, t in zip(annees, bandes["total"], strict=True) if t >= 0.9 * haut]
+        if len(tetes) == 1:
+            phrase += f" Saison la plus intense : {tetes[0]}."
+        else:
+            phrase += (
+                f" Saisons les plus intenses, à égalité : {', '.join(tetes[:-1])} et {tetes[-1]}."
+            )
     return phrase
 
 
