@@ -703,7 +703,7 @@ TUILES_IGN = (
     "&TILEMATRIXSET=PM_0_19&FORMAT={format}&LAYER={couche}"
     "&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}"
 )
-ATTRIBUTION_IGN = "© IGN, Géoplateforme"
+# Attribution écrite sous la carte (recherche.html.j2) plutôt que dans une bulle sur la carte.
 # Plan IGN en niveaux de gris, inversé (luminosité min > max) : fond anthracite et traits
 # clairs, comme la carte des feux ; les feux restent la seule couleur de la carte.
 PEINTURE_PLAN = {
@@ -726,7 +726,6 @@ def style_ign(
                 "tiles": [TUILES_IGN.format(format=format_image, couche=couche)],
                 "tileSize": 256,
                 "maxzoom": 19,
-                "attribution": ATTRIBUTION_IGN,
             }
         },
         "layers": [
