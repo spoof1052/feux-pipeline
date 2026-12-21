@@ -1155,6 +1155,38 @@ def test_page_en_cours(publication: Path, tmp_path: Path):
     assert "Var" in html and 'href="carte.html#dep=83"' in html
     assert "1 feu(x) agricole(s)" in html
     assert 'type="application/rss+xml"' in html
+    assert 'id="carte-alertes"' in html and "carte-sombre" in html
+
+
+def test_carte_alertes_trace_un_feu_en_cours_une_seule_fois():
+    contour = {
+        "type": "Polygon",
+        "coordinates": [[[5.0, 43.0], [6.0, 43.0], [6.0, 44.0], [5.0, 44.0], [5.0, 43.0]]],
+    }
+    geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "id": "83", "properties": {"nom": "Var"}, "geometry": contour}
+        ],
+    }
+
+    def episode(ident: str, km2: int) -> dict:
+        return {
+            "episode_id": ident,
+            "latitude": 43.5,
+            "longitude": 5.5,
+            "nom_departement": "Var",
+            "date_debut": date(2026, 7, 1),
+            "date_fin": date(2026, 7, 3),
+            "nb_mailles_jours": km2,
+        }
+
+    actif, ancien = episode("a", 12), episode("b", 400)
+    fig = graphiques.carte_alertes(geojson, [actif], [actif, ancien], 30)
+    _, alertes_, en_cours_ = fig.data
+    assert len(alertes_.lat) == 1 and len(en_cours_.lat) == 1
+    assert alertes_.name == "Alerte des 30 derniers jours"
+    assert max(alertes_.marker.size) <= 34  # taille bornée pour un très grand feu
 
 
 def test_statiques_versionnes_par_empreinte():

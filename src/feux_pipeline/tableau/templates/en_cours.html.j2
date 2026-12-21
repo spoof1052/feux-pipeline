@@ -11,6 +11,12 @@
 {% if fin is none %}
 <p>Pas encore de données.</p>
 {% else %}
+<section aria-labelledby="titre-carte-alertes">
+  <h3 id="titre-carte-alertes" class="visuellement-cache">Carte des feux en cours et des alertes</h3>
+  <p class="aide">En rouge, les feux en cours ; en jaune, les autres alertes des {{ jours_flux }} derniers jours. Plus le point est gros, plus le feu a brûlé.</p>
+  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
+</section>
+
 <section>
   <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
   {% if en_cours %}

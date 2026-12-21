@@ -46,7 +46,7 @@ RAMPE = [
 # pour un daltonien). Le plus grand prend la première ; des ensembles voisins sur la carte
 # prennent des teintes différentes (exploration.regrouper).
 COULEURS_EPISODES = ("#1d4ed8", "#be185d", "#0f766e", "#713f12")
-ANCIENS = "#78716c"  # recherche par commune : feux de plus de douze mois, gris moyen
+ANCIENS = "#8a8782"  # recherche par commune : feux de plus de douze mois, gris sur fond sombre
 POLICE = "'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 # Plotly télécharge par défaut un fond de carte mondial sur son CDN, même invisible. On lui
 # indique un fichier local, vide, copié dans le site : aucune requête vers l'extérieur.
@@ -96,6 +96,8 @@ FOND_CARTE = "#26282c"
 TRAIT_CARTE = "#45484f"
 TEXTE_CARTE = "#ecebe9"
 TEXTE_CARTE_2 = "#a8a6a2"
+TERRE_CARTE = "#2f3236"  # département sans valeur, comme la terre de la carte des feux
+HOVER_SOMBRE = {"bgcolor": FOND_CARTE, "bordercolor": TRAIT_CARTE, "font": {"color": TEXTE_CARTE}}
 
 
 def _arrondi_lisible(v: float) -> int:
@@ -132,8 +134,7 @@ def carte_departements(
 ) -> go.Figure:
     """Carte choroplèthe en classes de quantiles : une valeur par département (0 si aucun).
 
-    Même apparence que la carte des feux : fond sombre (sa grille de points vient du CSS),
-    projection conique conforme de Lambert, couleurs de la rampe des feux.
+    Couleurs de la rampe des feux, apparence de _geo_sombre.
     """
     codes = [f["id"] for f in geojson["features"]]
     noms = [f["properties"]["nom"] for f in geojson["features"]]
@@ -142,10 +143,7 @@ def carte_departements(
     nb = len(bornes) + 1
     couleurs = COULEURS_CARTE[len(COULEURS_CARTE) - nb :]
     classe = [sum(1 for b in bornes if v >= b) for v in brutes]
-    # Échelle en paliers : chaque classe occupe une bande de couleur unie.
-    echelle = []
-    for k, couleur in enumerate(couleurs):
-        echelle += [[k / nb, couleur], [(k + 1) / nb, couleur]]
+    echelle = _paliers(couleurs)
     limites = [0, *bornes, max([*brutes, 1]) + 1]
     textes = [
         f"moins de {_fmt(limites[1])}"
@@ -169,26 +167,19 @@ def carte_departements(
             hovertemplate="<b>%{customdata[0]}</b> (%{location})<br>"
             + libelle
             + " : %{customdata[1]:,}<extra></extra>",
-            colorbar={
-                # Légende en bandeau sous la carte : la carte garde toute la largeur (mobile).
-                "orientation": "h",
-                "x": 0.5,
-                "xanchor": "center",
-                "y": 0,
-                "yanchor": "top",
-                "len": 0.96,
-                "title": {"text": libelle, "side": "top", "font": {"color": TEXTE_CARTE_2}},
-                "thickness": 10,
-                "outlinewidth": 0,
-                "tickvals": list(range(nb)),
-                "ticktext": textes,
-                "tickfont": {"color": TEXTE_CARTE_2, "size": 10},
-                "tickangle": 0,
-            },
+            colorbar=_legende_sombre(libelle, textes),
         )
     )
-    # Cadre fixe serré sur la métropole et la Corse (pas de fitbounds : Plotly y ajoute une
-    # marge qui dézoome) ; la carte occupe tout le cadre au-dessus de la légende.
+    return _geo_sombre(fig)
+
+
+def _geo_sombre(fig: go.Figure) -> go.Figure:
+    """Apparence commune des cartes de départements : celle de la carte des feux.
+
+    Fond sombre (sa grille de points vient du CSS, .carte-sombre), projection conique
+    conforme de Lambert, cadre fixe serré sur la métropole et la Corse (pas de fitbounds :
+    Plotly y ajoute une marge qui dézoome), légende en bandeau sous la carte.
+    """
     fig.update_geos(
         fitbounds=False,
         visible=False,
@@ -201,20 +192,44 @@ def carte_departements(
     )
     fig = _mise_en_page(fig, 560)
     fig.update_layout(
-        # Hauteur donnée par le CSS (#carte-departements) : plus basse sur mobile.
+        # Hauteur donnée par le CSS (.carte-sombre) : plus basse sur mobile.
         height=None,
         autosize=True,
         dragmode=False,
         margin={"l": 0, "r": 0, "t": 0, "b": 4},
         paper_bgcolor="rgba(0,0,0,0)",
         font={"color": TEXTE_CARTE},
-        hoverlabel={
-            "bgcolor": FOND_CARTE,
-            "bordercolor": TRAIT_CARTE,
-            "font": {"color": TEXTE_CARTE},
-        },
+        hoverlabel=HOVER_SOMBRE,
     )
     return fig
+
+
+def _legende_sombre(titre: str, textes: list[str]) -> dict[str, Any]:
+    """Barre de couleurs en paliers, en bandeau sous la carte (la carte garde la largeur)."""
+    return {
+        "orientation": "h",
+        "x": 0.5,
+        "xanchor": "center",
+        "y": 0,
+        "yanchor": "top",
+        "len": 0.96,
+        "title": {"text": titre, "side": "top", "font": {"color": TEXTE_CARTE_2}},
+        "thickness": 10,
+        "outlinewidth": 0,
+        "tickvals": list(range(len(textes))),
+        "ticktext": textes,
+        "tickfont": {"color": TEXTE_CARTE_2, "size": 10},
+        "tickangle": 0,
+    }
+
+
+def _paliers(couleurs: tuple[str, ...] | list[str]) -> list[list[Any]]:
+    """Échelle en paliers : chaque classe occupe une bande de couleur unie."""
+    nb = len(couleurs)
+    echelle: list[list[Any]] = []
+    for k, couleur in enumerate(couleurs):
+        echelle += [[k / nb, couleur], [(k + 1) / nb, couleur]]
+    return echelle
 
 
 def carte_niveaux(
@@ -223,36 +238,29 @@ def carte_niveaux(
     libelles: list[str],
     infobulles: dict[str, str],
 ) -> go.Figure:
-    """Carte en classes ordonnées (0 = la plus basse) ; gris si le département n'a pas de valeur."""
+    """Carte en classes ordonnées (0 = la plus basse) ; terre nue si le département n'a pas
+    de valeur. Même apparence que la carte de l'accueil."""
     codes = [f["id"] for f in geojson["features"]]
     noms = {f["id"]: f["properties"]["nom"] for f in geojson["features"]}
     nb = len(libelles)
-    couleurs = (
-        COULEURS_CLASSES[:1] + COULEURS_CLASSES[-(nb - 1) :] if nb > 1 else COULEURS_CLASSES[:1]
-    )
-    echelle = []
-    for k, couleur in enumerate(couleurs):
-        echelle += [[k / nb, couleur], [(k + 1) / nb, couleur]]
+    # La classe la plus basse prend l'ocre éteint, les autres la fin de la rampe des feux.
+    couleurs = COULEURS_CARTE[:1] + COULEURS_CARTE[-(nb - 1) :] if nb > 1 else COULEURS_CARTE[:1]
     avec = [c for c in codes if c in niveaux]
     sans = [c for c in codes if c not in niveaux]
+    trait = {"line": {"color": TRAIT_CARTE, "width": 0.6}}
     traces = [
         go.Choropleth(
             geojson=geojson,
             locations=avec,
             z=[niveaux[c] for c in avec],
             featureidkey="id",
-            colorscale=echelle,
+            colorscale=_paliers(couleurs),
             zmin=-0.5,
             zmax=nb - 0.5,
-            marker={"line": {"color": GRILLE, "width": 0.6}},
+            marker=trait,
             text=[f"<b>{noms[c]}</b> ({c})<br>{infobulles.get(c, '')}" for c in avec],
             hovertemplate="%{text}<extra></extra>",
-            colorbar={
-                "title": {"text": "Risque", "side": "right"},
-                "thickness": 14,
-                "tickvals": list(range(nb)),
-                "ticktext": libelles,
-            },
+            colorbar=_legende_sombre("Risque", libelles),
         )
     ]
     if sans:
@@ -262,18 +270,100 @@ def carte_niveaux(
                 locations=sans,
                 z=[0] * len(sans),
                 featureidkey="id",
-                colorscale=[[0, GRILLE], [1, GRILLE]],
+                colorscale=[[0, TERRE_CARTE], [1, TERRE_CARTE]],
                 showscale=False,
-                marker={"line": {"color": SURFACE, "width": 0.6}},
+                marker=trait,
                 text=[f"<b>{noms[c]}</b> ({c})<br>pas de score" for c in sans],
                 hovertemplate="%{text}<extra></extra>",
             )
         )
-    fig = go.Figure(traces)
-    fig.update_geos(
-        fitbounds="locations", visible=False, projection_type="mercator", bgcolor=SURFACE
+    return _geo_sombre(go.Figure(traces))
+
+
+# Feux en cours : les feux actifs en rouge, les autres alertes du mois en jaune (rampe des
+# feux) ; la taille du point suit les km² en feu.
+COULEUR_EN_COURS = COULEURS_CARTE[-1]
+COULEUR_ALERTE = COULEURS_CARTE[1]
+
+
+def _taille_point(km2: float) -> float:
+    """Aire du point proportionnelle aux km² en feu, bornée pour rester lisible."""
+    return float(min(34, 7 + 2.2 * max(km2, 0) ** 0.5))
+
+
+def carte_alertes(
+    geojson: dict[str, Any],
+    en_cours: list[dict[str, Any]],
+    alertes: list[dict[str, Any]],
+    jours_alertes: int,
+) -> go.Figure:
+    """Départements en terre nue et un point par feu, sur le fond de la carte de l'accueil.
+
+    `en_cours` et `alertes` : épisodes avec latitude, longitude, nom_departement,
+    date_debut, date_fin et nb_mailles_jours. Un feu en cours n'est tracé qu'une fois.
+    """
+    codes = [f["id"] for f in geojson["features"]]
+    actifs = {e["episode_id"] for e in en_cours}
+
+    def points(episodes: list[dict[str, Any]], nom: str, couleur: str) -> go.Scattergeo:
+        episodes = [e for e in episodes if e.get("latitude") is not None]
+        return go.Scattergeo(
+            lat=[e["latitude"] for e in episodes],
+            lon=[e["longitude"] for e in episodes],
+            mode="markers",
+            name=nom,
+            marker={
+                "size": [_taille_point(e["nb_mailles_jours"]) for e in episodes],
+                "color": couleur,
+                "opacity": 0.9,
+                "line": {"color": FOND_CARTE, "width": 1},
+            },
+            text=[
+                f"<b>{e.get('nom_departement') or 'Hors département'}</b><br>"
+                f"du {e['date_debut']:%d/%m} au {e['date_fin']:%d/%m}<br>"
+                f"{_fmt(e['nb_mailles_jours'])} km² en feu (cumulés)"
+                for e in episodes
+            ],
+            hovertemplate="%{text}<extra></extra>",
+        )
+
+    fig = go.Figure(
+        [
+            go.Choropleth(
+                geojson=geojson,
+                locations=codes,
+                z=[0] * len(codes),
+                featureidkey="id",
+                colorscale=[[0, TERRE_CARTE], [1, TERRE_CARTE]],
+                showscale=False,
+                marker={"line": {"color": TRAIT_CARTE, "width": 0.6}},
+                hoverinfo="skip",
+            ),
+            # Les alertes d'abord : les feux en cours sont dessinés par-dessus.
+            points(
+                [e for e in alertes if e["episode_id"] not in actifs],
+                f"Alerte des {jours_alertes} derniers jours",
+                COULEUR_ALERTE,
+            ),
+            points(en_cours, "En cours", COULEUR_EN_COURS),
+        ]
     )
-    return _mise_en_page(fig, 560)
+    fig = _geo_sombre(fig)
+    fig.update_layout(
+        showlegend=True,
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "xanchor": "center",
+            "y": 0.02,
+            "yanchor": "bottom",
+            "bgcolor": "rgba(0,0,0,0)",
+            "font": {"color": TEXTE_CARTE_2, "size": 12},
+            "itemclick": False,
+            "itemdoubleclick": False,
+        },
+    )
+    return fig
 
 
 def barres_horizontales(
@@ -614,19 +704,20 @@ TUILES_IGN = (
     "&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}"
 )
 ATTRIBUTION_IGN = "© IGN, Géoplateforme"
-# Plan IGN en niveaux de gris, éclairci : les feux restent la seule couleur de la carte.
+# Plan IGN en niveaux de gris, inversé (luminosité min > max) : fond anthracite et traits
+# clairs, comme la carte des feux ; les feux restent la seule couleur de la carte.
 PEINTURE_PLAN = {
     "raster-saturation": -1,
-    "raster-brightness-min": 0.15,
-    "raster-contrast": -0.1,
-    "raster-opacity": 0.8,
+    "raster-brightness-min": 0.62,
+    "raster-brightness-max": 0.15,
+    "raster-contrast": -0.2,
 }
 
 
 def style_ign(
     couche: str, format_image: str, peinture: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Style MapLibre minimal : un fond clair et une couche de tuiles raster IGN."""
+    """Style MapLibre minimal : un fond anthracite et une couche de tuiles raster IGN."""
     return {
         "version": 8,
         "sources": {
@@ -639,7 +730,7 @@ def style_ign(
             }
         },
         "layers": [
-            {"id": "fond", "type": "background", "paint": {"background-color": SURFACE}},
+            {"id": "fond", "type": "background", "paint": {"background-color": FOND_CARTE}},
             {"id": "ign", "type": "raster", "source": "ign", "paint": peinture or {}},
         ],
     }
@@ -685,7 +776,7 @@ def series_capteurs(
 def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     """Carte vide de la recherche par commune : le navigateur y ajoute les feux trouvés.
 
-    Fond IGN en niveaux de gris ; le cercle de recherche et les points sont
+    Fond IGN sombre, comme la carte des feux ; le cercle de recherche et les points sont
     tracés par recherche.js une fois la commune choisie.
     """
     fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))
@@ -696,7 +787,7 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
                 "sourcetype": "geojson",
                 "source": contours,
                 "type": "line",
-                "color": "#a8a29e",
+                "color": TRAIT_CARTE,
                 "line": {"width": 0.6},
             }
         )
@@ -711,14 +802,17 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     fig = _mise_en_page(fig, 460)
     fig.update_layout(
         showlegend=True,
+        paper_bgcolor=FOND_CARTE,
+        font={"color": TEXTE_CARTE},
+        hoverlabel=HOVER_SOMBRE,
         legend={
             "x": 0.01,
             "y": 0.01,
             "yanchor": "bottom",
-            "bgcolor": "rgba(255,255,255,0.9)",
-            "bordercolor": GRILLE,
+            "bgcolor": "rgba(38,40,44,0.9)",
+            "bordercolor": TRAIT_CARTE,
             "borderwidth": 1,
-            "font": {"color": TEXTE},
+            "font": {"color": TEXTE_CARTE},
         },
     )
     return fig

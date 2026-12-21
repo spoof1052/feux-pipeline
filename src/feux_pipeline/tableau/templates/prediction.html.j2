@@ -32,10 +32,10 @@
 <section aria-labelledby="titre-carte-risque">
   <h3 id="titre-carte-risque">Carte du risque</h3>
   <p class="aide">
-    Grisé : pas de météo pour ce département.
+    De l'ocre éteint (faible) au rouge (très élevé) ; gris foncé : pas de météo pour ce département.
     {% call info("Les niveaux") %}Seuils fixes sur la probabilité qu'un grand feu démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }}, « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. En moyenne, c'est environ 1 sur 5 000. Un jour sans risque, tous les départements restent en « Faible ».{% endcall %}
   </p>
-  <figure class="graphique">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
 </section>
 
 <section aria-labelledby="titre-table-risque">
