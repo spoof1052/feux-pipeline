@@ -720,9 +720,23 @@ def carte(pub: Publication) -> dict[str, Any]:
 
 
 def feux_en_cours(pub: Publication) -> dict[str, Any]:
+    contexte = alertes.en_cours(pub)
+    carte_ = None
+    if contexte["fin"] is not None:
+        contours = carto.collection_departements(
+            pub.lignes(
+                "select code_departement, nom_departement, geometrie_geojson "
+                "from dim_departements where est_metropole"
+            )
+        )
+        fig = graphiques.carte_alertes(
+            contours, contexte["en_cours"], contexte["recentes"], alertes.JOURS_FLUX
+        )
+        carte_ = graphiques.html(fig, "carte-alertes", fixe=True)
     return {
         "periode": periode(pub),
-        **alertes.en_cours(pub),
+        **contexte,
+        "carte": carte_,
         "seuils": {"vegetation": alertes.SEUIL_VEGETATION, "tous": alertes.SEUIL_TOUS},
         "jours_flux": alertes.JOURS_FLUX,
         "flux": alertes.FICHIER_FLUX,
@@ -837,7 +851,7 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "lignes": lignes,
         "comptes": comptes,
         "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
-        "carte": graphiques.html(carte_, "carte-risque"),
+        "carte": graphiques.html(carte_, "carte-risque", fixe=True),
         "donnees_risque": {
             "aujourdHui": aujourd_hui.isoformat(),
             "niveaux": NIVEAUX_RISQUE,
@@ -1109,7 +1123,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
             "taille_tuile": exploration.TAILLE_TUILE,
             "mois_ete": list(exploration.MOIS_ETE),
             "seuil": exploration.SEUIL_GRAND_FEU,
-            "couleurs": {"recent": graphiques.ORANGE, "ancien": graphiques.ANCIENS},
+            "couleurs": {"recent": graphiques.COULEURS_CARTE[2], "ancien": graphiques.ANCIENS},
         },
         "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
         "barres": graphiques.html(graphiques.barres_annees("km² en feu"), "recherche-annees"),
