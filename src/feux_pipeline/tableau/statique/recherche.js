@@ -231,10 +231,8 @@
     mise.map = Object.assign({}, mise.map, { center: { lat: lat, lon: lon }, zoom: zoom });
     delete mise.width; delete mise.height;
     mise.height = 460;
-    var config = {
-      displaylogo: false, responsive: true, locale: "fr", topojsonURL: "./",
-      modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"]
-    };
+    // Sans barre d'outils : la molette et le glisser suffisent pour zoomer et se déplacer.
+    var config = { displayModeBar: false, responsive: true, locale: "fr", topojsonURL: "./" };
     Plotly.purge(g);
     Plotly.newPlot(g, traces, mise, config);
     Plotly.Plots.resize(document.getElementById("recherche-annees"));
