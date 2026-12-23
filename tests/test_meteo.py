@@ -249,28 +249,3 @@ def test_main_en_erreur(monkeypatch, tmp_path):
 
     monkeypatch.setattr(meteo, "run", echec)
     assert meteo.main([]) == 1
-
-
-def test_departements_a_rattraper(con):
-    gironde, corse = Point("33", 44.5, -0.5), Point("2A", 41.8, 9.0)
-    meteo.charger(
-        con,
-        meteo.lire_reponse(json.dumps(reponse(date(2026, 12, 1), date(2026, 12, 9))), gironde),
-        now=datetime(2026, 12, 10),
-    )
-    assert meteo.departements_a_rattraper(con, [corse, gironde], date(2026, 12, 11)) == ["2A"]
-    # Plus d'un an sans données : la Gironde repasse en rattrapage.
-    assert meteo.departements_a_rattraper(con, [gironde], date(2027, 12, 11)) == ["33"]
-
-
-def test_main_reste(monkeypatch, settings, con, capsys):
-    monkeypatch.setenv("DUCKDB_PATH", str(settings.duckdb_path))
-    con.close()
-    assert meteo.main(["--reste"]) == 0
-    assert capsys.readouterr().out.strip() == "2"
-
-
-def test_main_reste_sans_departements(monkeypatch, tmp_path, capsys):
-    monkeypatch.setenv("DUCKDB_PATH", str(tmp_path / "x.duckdb"))
-    assert meteo.main(["--reste"]) == 1
-    assert capsys.readouterr().out == ""

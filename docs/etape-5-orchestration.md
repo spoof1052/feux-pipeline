@@ -175,12 +175,14 @@ Options comparées (choix fait le 2026-12-10, voir JOURNAL.md) :
 
 | Option | Pour | Contre |
 |---|---|---|
-| **Release GitHub** (retenue) | Gratuit, sans date d'expiration, jusqu'à 2 Go par fichier, le dépôt git reste léger. | La base est publique (comme les données FIRMS, aucune donnée personnelle). On ne garde que la dernière version. |
+| **Release GitHub** (retenue) | Gratuit, sans date d'expiration, jusqu'à 2 Go par fichier, le dépôt git reste léger. | La base est publique (comme les données FIRMS, aucune donnée personnelle). On ne garde que les deux dernières versions. |
 | Artefact Actions | Simple. | Expire après 90 jours au plus. |
 | Cache Actions | Rapide. | Peut être effacé à tout moment, pas fait pour ça. |
 | Branche de données | Historique complet. | Un fichier binaire commité chaque jour fait grossir le dépôt pour toujours. |
 
-La base est compressée (`gzip`) avant l'envoi et remplacée chaque jour (`--clobber`). La release est créée automatiquement au premier lancement.
+La base est compressée (`gzip`) avant l'envoi et envoyée chaque jour. La release est créée automatiquement au premier lancement.
+
+Remplacer un fichier de release (`--clobber`), c'est le supprimer puis envoyer le nouveau : un envoi coupé au mauvais moment laisserait la release sans base. Il y a donc **deux copies**, `feux.duckdb.gz` et `feux-2.duckdb.gz`, écrites à tour de rôle. La restauration prend la plus récente, et l'autre si le fichier est illisible (`.github/base.sh`).
 
 ---
 
@@ -206,5 +208,5 @@ Le workflow quotidien, lui, ne peut être testé qu'une fois fusionné dans `mai
 ## 11. Ce qu'il reste à régler
 
 - **Inactivité** : sur un dépôt public, GitHub désactive les workflows planifiés après 60 jours sans activité sur le dépôt. Il prévient par courriel ; il suffit de les réactiver d'un clic. À surveiller une fois le projet terminé.
-- **Une seule sauvegarde** : si une exécution corrompait la base, la sauvegarde de la veille serait écrasée. Piste : garder aussi une copie hebdomadaire datée.
+- **Deux jours de recul seulement** : une erreur dans les données elles-mêmes, vue après deux exécutions, est déjà dans les deux copies. Piste : garder aussi une copie hebdomadaire datée.
 - **Heure d'été** : la planification GitHub est en UTC ; l'exécution passe de 06:17 à 07:17 heure de Paris en été. Sans conséquence ici.

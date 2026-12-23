@@ -120,16 +120,6 @@ def _a_rattraper(dernier: date | None, fin: date) -> bool:
     return dernier is None or fin - dernier > timedelta(TRANCHE_JOURS)
 
 
-def departements_a_rattraper(
-    con: duckdb.DuckDBPyConnection, points: Iterable[Point], fin: date
-) -> list[str]:
-    """Les départements dont l'historique n'est pas encore chargé jusqu'à `fin`."""
-    derniers = _derniers_jours(con)
-    return [
-        p.code_departement for p in points if _a_rattraper(derniers.get(p.code_departement), fin)
-    ]
-
-
 def planifier(con: duckdb.DuckDBPyConnection, points: Iterable[Point], fin: date) -> list[Requete]:
     """Les requêtes à faire : mises à jour d'abord, rattrapage ensuite, par tranches d'un an."""
     derniers = _derniers_jours(con)
@@ -303,29 +293,6 @@ def run(
             client.http.close()
 
 
-def afficher_reste(settings: Settings) -> int:
-    """Écrit sur la sortie standard le nombre de départements encore à rattraper.
-
-    Sert au workflow, qui ne lance les exécutions de rattrapage de nuit que s'il en reste.
-    Sans département chargé, ou si la base est illisible, renvoie une erreur : le workflow
-    lance alors le pipeline par prudence.
-    """
-    try:
-        con = storage.connect(settings.duckdb_path)
-        try:
-            points = points_departements(con)
-            if not points:
-                raise MeteoError("aucun département chargé")
-            fin = datetime.now(UTC).date() - timedelta(1)
-            print(len(departements_a_rattraper(con, points, fin)))
-        finally:
-            con.close()
-    except (MeteoError, OSError, duckdb.Error) as exc:
-        log.error("Impossible de compter les départements à rattraper : %s", exc)
-        return 1
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Charge la météo quotidienne de chaque département (Open-Meteo, ERA5)"
@@ -333,19 +300,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--budget", type=float, default=BUDGET, help=f"appels au plus (défaut {BUDGET:.0f})"
     )
-    parser.add_argument(
-        "--reste",
-        action="store_true",
-        help="affiche le nombre de départements encore à rattraper, sans rien télécharger",
-    )
     args = parser.parse_args(argv)
     try:
         settings = load_settings(require_key=False)
     except ConfigError as exc:
         print(f"Erreur de configuration : {exc}", file=sys.stderr)
         return 2
-    if args.reste:
-        return afficher_reste(settings)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
     )
