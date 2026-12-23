@@ -4,7 +4,7 @@ Audit du 23 décembre 2026, sur `main` au commit `c716ff2` (PR #74 comprise). Il
 
 Priorités retenues : **1. simplifier, 2. vérifier les chiffres publiés, 3. fiabiliser l'exécution quotidienne**. Aucun code n'a été modifié.
 
-> **Suites (23 décembre 2026).** Corrigés depuis ce rapport : 3.1, 3.4, 4.1, le texte de licence de 4.4, les simplifications sans perte et la lenteur des deux modèles dbt. Corrigés en partie : 3.2 (textes corrigés, mais la mesure garde son nom et les classements couvrent toujours toute la période), 3.3 (tableau de fiabilité publié, probabilités non recalibrées) et 3.5. Détail dans `JOURNAL.md`. Le reste du rapport décrit l'état d'avant.
+> **Suites (23 décembre 2026).** Corrigés depuis ce rapport : 3.1, 3.4, 4.1, le texte de licence de 4.4 (confirmation IGN en cours, table maintenue avec attribution et transformation), les simplifications sans perte et la lenteur des deux modèles dbt. Corrigés en partie : 3.2 (textes corrigés, mais la mesure garde son nom et les classements couvrent toujours toute la période), 3.3 (tableau de fiabilité publié, probabilités non recalibrées) et 3.5. Détail dans `JOURNAL.md`. Le reste du rapport décrit l'état d'avant.
 
 ## 1. L'essentiel
 
@@ -154,6 +154,8 @@ Les [mentions légales de la BDIFF](https://bdiff.agriculture.gouv.fr/mentions-l
 
 **Correction :** corriger le texte tout de suite. Les fichiers Parquet et GeoParquet publient une version transformée de ces données : demander l'accord du gestionnaire, ou ne publier que les agrégats (`agg_bdiff_detection`) et retirer `fct_incendies_declares` des téléchargements. Ceci est une lecture des mentions, pas un avis juridique.
 
+**Note du 23 décembre 2026.** La fiche [data.gouv.fr publiée par l'IGN](https://www.data.gouv.fr/datasets/base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff) annonce la Licence Ouverte 2.0. Les [mentions légales du site BDIFF](https://bdiff.agriculture.gouv.fr/mentions-legales) parlent de droits « réservés et strictement limités » et d'« aucune modification » ; les deux se contredisent. Le constat 4.4 ne citait que le site. Confirmation demandée à l'IGN en cours. En attendant, la table reste publiée avec source, licence annoncée, date d'export et mention de transformation.
+
 ## 5. Simplification
 
 ### 5.1 À simplifier sans rien changer pour le visiteur
@@ -227,4 +229,4 @@ La grille du 11 décembre (blocs A, B, C) est reprise, avec un critère de simpl
 - **Cause exacte de la lenteur des deux modèles.** Le remède est mesuré, pas l'explication : la jointure des épisodes, isolée, ne prend que 0,3 s. Le gain est à remesurer sur GitHub.
 - **Résultats non reproductibles à l'identique.** Reconstruire `fct_mailles_jours` avec le SQL actuel donne une poignée de lignes différentes de la production. Piste : `mode()` départage au hasard les mailles à cheval sur deux départements.
 - **Blocage possible par MODIS.** Terra est arrêté et MODIS n'a rien vu depuis le 15 décembre. Après 15 jours de silence, le contrôle bloque la publication si les autres capteurs dépassent 500 détections. Au rythme de décembre (environ 25 par jour), le seuil ne serait pas atteint, mais une période d'écobuage pourrait y suffire.
-- **Accord de réutilisation BDIFF** pour les tables transformées.
+- **Accord de réutilisation BDIFF** : confirmation demandée à l'IGN ; tables maintenues avec source, licence annoncée, date d'export et mention de transformation.

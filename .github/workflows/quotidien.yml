@@ -128,7 +128,7 @@ jobs:
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --latest=false \
               --title "Données du pipeline (mises à jour chaque jour)" \
-              --notes "Base DuckDB du pipeline, remplacée à chaque exécution quotidienne. Données : NASA FIRMS ; contours : data.gouv.fr (ODbL)."
+              --notes "Base DuckDB du pipeline, remplacée à chaque exécution quotidienne. Données : NASA FIRMS ; BDIFF, https://bdiff.agriculture.gouv.fr, Licence Ouverte 2.0 selon data.gouv.fr, confirmation demandée à l'IGN ; contours : data.gouv.fr (ODbL)."
           fi
           bash .github/base.sh sauvegarder
 

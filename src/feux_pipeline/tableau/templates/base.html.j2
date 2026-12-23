@@ -1,4 +1,4 @@
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import info, source_bdiff %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -44,7 +44,7 @@
     <div class="conteneur">
       <p>
         Sources : <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a> (VIIRS et MODIS, archive et temps quasi réel)
-        · feux de forêt déclarés : <a href="http://bdiff.agriculture.gouv.fr">BDIFF</a> (droits de reproduction réservés)
+        · feux de forêt déclarés : {{ source_bdiff() }}
         · surfaces brûlées : <a href="https://forest-fire.emergency.copernicus.eu/">EFFIS</a> (© Union européenne, CC BY 4.0)
         · météo : <a href="https://open-meteo.com/">Open-Meteo</a> (réanalyse ERA5, Copernicus, CC BY 4.0)
         · contours des départements et des communes : <a href="https://www.data.gouv.fr/">data.gouv.fr</a>, licence ODbL.

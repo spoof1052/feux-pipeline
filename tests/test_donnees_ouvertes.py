@@ -57,7 +57,15 @@ def test_tables_principales_en_geoparquet(publication, tmp_path):
     assert deps[0].startswith("POLYGON")
     page = (site / "donnees" / "index.html").read_text(encoding="utf-8")
     assert "geo/agg_episodes.parquet" in page and "documentation dbt" not in page
-    assert json.loads((geo / "catalogue.json").read_text())["couches"][2]["lignes"] == 1
+    assert "BDIFF, https://bdiff.agriculture.gouv.fr</a>" in page
+    assert "mentions légales" in page and "Version transformée" in page
+    assert "Licence Ouverte 2.0" in page and "11 décembre 2026" in page
+    catalogue_json = json.loads((geo / "catalogue.json").read_text(encoding="utf-8"))
+    assert "Licence Ouverte 2.0" in catalogue_json["licences"]
+    assert "https://bdiff.agriculture.gouv.fr" in catalogue_json["licences"]
+    assert "11 décembre 2026" in catalogue_json["licences"]
+    assert "Version transform" in catalogue_json["couches"][3]["description"]
+    assert catalogue_json["couches"][2]["lignes"] == 1
 
 
 def test_doc_dbt_copiee_ou_ignoree(tmp_path, monkeypatch):

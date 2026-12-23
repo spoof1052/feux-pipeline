@@ -831,3 +831,8 @@ L'audit complet est dans `docs/audit/audit.md`. Corrections, une par une :
 - la page Feux déclarés donne la part de feux « vus » par hasard pour chaque taille, et plus seulement pour les 100 ha et plus.
 
 Le flux RSS nomme les écobuages (« Écobuage probable »), environ la moitié des alertes. Le README perd les chiffres techniques qui vieillissaient (nombre de tests, taille de la base, durée).
+
+## Attribution de la source BDIFF (2026-12-23)
+
+- Centralisation de la source, fiche data.gouv.fr, licence annoncée et date d'export ; correction des mentions dans le site, le catalogue, les descriptions et la documentation.
+- Les tables croisées sont identifiées comme une version transformée par l'auteur du projet. Les CSV d'origine restent inchangés ; confirmation de licence demandée à l'IGN.

@@ -4,7 +4,7 @@ La question 3 du projet demande quelle part des feux déclarés les satellites d
 
 ## 1. La source : la BDIFF
 
-La BDIFF ([bdiff.agriculture.gouv.fr](http://bdiff.agriculture.gouv.fr)) recense depuis 2006 chaque feu de forêt déclaré aux pompiers. Elle est tenue par le ministère de l'Agriculture et l'IGN. Chaque fiche donne :
+La BDIFF ([BDIFF, https://bdiff.agriculture.gouv.fr](https://bdiff.agriculture.gouv.fr)) recense depuis 2006 chaque feu de forêt déclaré aux pompiers. Elle est tenue par le ministère de l'Agriculture et l'IGN. Chaque fiche donne :
 
 - la commune (code Insee) ;
 - la date et l'heure de la première alerte reçue par le CODIS, en heure locale ;
@@ -21,7 +21,7 @@ Trois points comptent pour la suite :
 
 L'export de 2006 à 2025 compte 52 811 feux. Il a fallu quatre exports pour rester sous la limite de 30 000 lignes : 2006-2011, 2012-2017, 2018-2024 et 2025.
 
-Les mentions légales autorisent la reproduction non commerciale, sans aucune modification, en citant le site comme source. Les exports sont donc versés tels quels dans `data/bdiff/`, avec un `README.md` qui cite la source et la mention « droits de reproduction réservés et strictement limités ». Le dépôt ne contient aucune donnée personnelle : la BDIFF est à la maille de la commune.
+La fiche data.gouv.fr annonce la Licence Ouverte 2.0, alors que les mentions légales du site parlent de droits de reproduction réservés et d'aucune modification : ces mentions se contredisent et une confirmation est demandée à l'IGN. Les feux de 2006 à 2025 ont été exportés le 11 décembre 2026. Les CSV sont versés tels quels dans `data/bdiff/` ; la table croisée avec les détections satellite est une version transformée par l'auteur du projet. Le dépôt ne contient aucune donnée personnelle : la BDIFF est à la maille de la commune.
 
 Un scraper n'a pas été écrit : la base n'est validée qu'une fois par an, donc un export manuel par an suffit, et il passe par la voie officielle du site.
 
