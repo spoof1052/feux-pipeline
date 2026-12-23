@@ -809,3 +809,11 @@ Premier risque du jour publié : l'Ariège en « très élevé » le 16 décembr
 ## Niveaux de risque : seuils fixes plutôt qu'un classement (2026-12-16)
 
 Le niveau était un rang centile parmi les scores historiques : un département un peu au-dessus des autres pouvait passer « très élevé » un jour de décembre (Ariège, probabilité 0,07 %, à peine 3,6 fois le taux moyen). Les niveaux sont maintenant des seuils fixes sur la probabilité du jour : « Modéré » dès 1 sur 1 000 (5 fois le taux moyen de 0,019 %), « Élevé » dès 1 sur 200, « Très élevé » dès 1 sur 50. Sur l'historique (scores en échantillon du modèle du 16 décembre) : 2,1 % des départements-jours au moins « Modéré », 0,6 % au moins « Élevé », 0,15 % « Très élevé » ; en juillet-août, 8 % au moins « Modéré » ; en décembre, 0,04 %. Le 16 décembre, les 96 départements sont « Faible ».
+
+## Suites de l'audit (2026-12-23)
+
+L'audit complet est dans `docs/audit/audit.md`. Corrections, une par une :
+
+**Faux feux de janvier.** Les sites industriels étaient reconnus année par année, donc oubliés chaque 1er janvier : le 1er janvier 2026, 14 des 17 mailles-jours affichées étaient des usines, écartées quelques jours plus tard. Une maille reconnue par le registre une année le reste maintenant l'année suivante (`int_sites_persistants`). En rejouant les quinze premiers jours de janvier de 2020 à 2026, cela évite 868 fausses mailles-jours sur 939. Coût : 321 détections retenues en moins sur 147 501 (0,2 %).
+
+**Licence de la BDIFF.** Le catalogue des données ouvertes annonçait « Licence Ouverte 2.0 ». Les mentions légales du site disent le contraire (droits de reproduction réservés) : le catalogue y renvoie désormais. Reste à décider si la table des feux déclarés doit rester publiée.

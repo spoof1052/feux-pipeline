@@ -105,6 +105,11 @@ suite, qui reste un feu.
 Limite : en janvier, une usine qui n'a pas encore 30 jours de recul dans l'année n'est
 reconnue que par le registre IREP.
 
+Mise à jour (2026-12-23) : la règle du registre avait le même défaut, en plus court. Chaque
+1er janvier, il fallait attendre deux jours de chauffe pour reconnaître une usine déjà connue.
+Une maille reconnue par le registre une année le reste donc l'année suivante, sans propagation
+au-delà.
+
 ## 5. Comparer des années : deux séries, chacune homogène
 
 Additionner MODIS et VIIRS sur 25 ans ferait croire à une hausse brutale en 2012 : c'est

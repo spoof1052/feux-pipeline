@@ -17,6 +17,11 @@
 -- par dépasser les seuils et toutes ses détections seraient écartées. Un site industriel,
 -- lui, chauffe toute l'année : il dépasse les seuils chaque année.
 --
+-- Exception pour la règle du registre : une maille reconnue l'année précédente le reste cette
+-- année. Sinon, chaque 1er janvier, les usines repartaient de zéro et passaient pour des feux
+-- jusqu'à leur deuxième jour de chauffe. Le report ne se propage pas : il part toujours du
+-- verdict propre à l'année précédente.
+--
 -- Recalculé en entier à chaque fois : chaque nouvelle journée peut changer le verdict
 -- d'une maille (et donc de ses autres détections de l'année). Une ligne par maille et par année.
 
@@ -128,6 +133,13 @@ verdicts as (
 )
 
 select
-    *,
-    est_persistant_statistique or est_site_industriel as est_site_persistant
-from verdicts
+    v.* replace (
+        v.est_site_industriel or coalesce(precedente.est_site_industriel, false)
+        as est_site_industriel
+    ),
+    v.est_persistant_statistique
+        or v.est_site_industriel
+        or coalesce(precedente.est_site_industriel, false) as est_site_persistant
+from verdicts as v
+left join verdicts as precedente
+    on precedente.maille_id = v.maille_id and precedente.annee = v.annee - 1
