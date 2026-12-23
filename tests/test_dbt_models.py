@@ -162,7 +162,7 @@ def insert_detections(db: Path, rows, now: datetime) -> None:
     )
     con.execute(
         "insert into meta.ingestion_windows values "
-        "('test', 'VIIRS_NOAA20_NRT', '2026-01-01', '2026-12-31', 'success', 0, 0, 0, null)"
+        "('test', 'VIIRS_NOAA20_NRT', '2026-01-01', '2026-07-15', 'success', 0, 0, 0, null)"
     )
     con.close()
 
@@ -564,6 +564,44 @@ def test_capteur_retire_ne_declenche_plus_d_alerte(db):
 def test_capteur_muet_interroge_declenche_une_alerte(db):
     # S-NPP encore interrogé lors de la dernière exécution, sans détection : alerte.
     assert _capteur_muet_statuses(db, ["VIIRS_SNPP_NRT"]) == {"warn": 1}
+
+
+@pytest.mark.parametrize(
+    ("muets", "actifs", "attendu"),
+    [
+        (["MODIS_NRT"], ["VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"], "pass"),
+        (["VIIRS_NOAA21_NRT"], ["VIIRS_NOAA20_NRT"], "fail"),
+        (["VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"], ["MODIS_NRT"], "fail"),
+        (["VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"], [], "fail"),
+    ],
+)
+def test_seul_un_viirs_interroge_et_muet_bloque(db, muets, actifs, attendu):
+    con = storage.connect(db)
+    # Ni un ancien capteur, ni une archive chargée après coup ne doivent compter : les deux
+    # sont muets ici, et « MODIS muet » doit quand même passer.
+    executions = [
+        ("20261230T000000Z-ancien", "2026-12-30", ["VIIRS_SNPP_NRT"]),
+        ("20261231T000000Z-jour", "2026-12-31", muets + actifs),
+        ("20270101T000000Z-historique-x", "2027-01-01", ["VIIRS_NOAA20_SP"]),
+    ]
+    for run_id, debut, sources in executions:
+        con.execute(
+            "insert into meta.ingestion_runs (run_id, started_at, finished_at, status) "
+            "values (?, ?, ?, 'success')",
+            [run_id, debut, debut],
+        )
+        for source in sources:
+            con.execute(
+                "insert into meta.ingestion_windows values (?, ?, "
+                "'2026-12-10', '2026-12-31', 'success', 0, 0, 0, null)",
+                [run_id, source],
+            )
+    con.close()
+    vus = [(source, *det(VIIRS20, 44.0, 5.0, "2026-12-30")[1:]) for source in actifs]
+    if vus:
+        insert_detections(db, vus, datetime(2026, 12, 31))
+    result = transform.invoke(["test", "-s", "capteur_muet_bloquant"])
+    assert publish.summarize("test", result).statuses == {attendu: 1}
 
 
 # --- étape 5 : le job Dagster complet ------------------------------------------------------

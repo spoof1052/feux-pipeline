@@ -68,7 +68,7 @@
 <p class="aide">
   Détections reçues chaque jour dans le rectangle interrogé, par capteur. Un capteur qui tombe à zéro
   pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
-  au bout de 7 jours et bloque la publication au bout de 15.
+  au bout de 7 jours. Au bout de 15 jours, il bloque la publication s'il s'agit d'un capteur VIIRS.
 </p>
 <figure class="graphique">{{ capteurs | safe }}</figure>
 {% endif %}
