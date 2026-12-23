@@ -25,79 +25,59 @@ La source est [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) : des points c
 ### L'architecture
 
 ```mermaid
-%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 28, "rankSpacing": 46, "padding": 14}, "themeVariables": {"fontFamily": "-apple-system, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "15px", "lineColor": "#ee6a1c", "clusterBkg": "#0b1020", "clusterBorder": "#232b45", "titleColor": "#9aa3b5", "edgeLabelBackground": "#161d33", "textColor": "#e8e6e3"}}}%%
 flowchart LR
-  subgraph CARD[" "]
-    direction LR
-    subgraph SRC["🌍  SOURCES OUVERTES"]
-        direction TB
-        FIRMS["🛰️ <b>NASA FIRMS</b><br/><small>VIIRS NOAA-20 / 21 · MODIS</small>"]
-        DEP["🗺️ <b>data.gouv.fr</b><br/><small>contours des départements</small>"]
-        IREP["🏭 <b>Registre IREP</b><br/><small>9 526 sites industriels</small>"]
-        BDIFF["🚒 <b>BDIFF</b><br/><small>52 811 feux déclarés · 2006-2025</small>"]
-        EFFIS["🔥 <b>EFFIS</b><br/><small>surfaces brûlées · Copernicus</small>"]
-        METEO["🌦️ <b>Open-Meteo</b><br/><small>météo ERA5 par département</small>"]
-        CLC["🌲 <b>Corine Land Cover</b><br/><small>occupation du sol 2018 · SDES</small>"]
+    subgraph SRC["Sources ouvertes"]
+        FIRMS["<b>NASA FIRMS</b><br/>VIIRS NOAA-20, NOAA-21 · MODIS"]
+        METEO["<b>Open-Meteo</b><br/>météo ERA5 et prévisions, par département"]
+        BDIFF["<b>BDIFF</b><br/>52 811 feux déclarés, 2006-2025"]
+        EFFIS["<b>EFFIS</b><br/>surfaces brûlées, Copernicus"]
+        CLC["<b>Corine Land Cover 2018</b><br/>occupation du sol, SDES"]
+        IREP["<b>Registre IREP</b><br/>9 526 sites industriels"]
+        GEO["<b>data.gouv.fr</b><br/>contours des départements et des communes"]
     end
 
-    subgraph RUN["⚙️  GITHUB ACTIONS · CHAQUE JOUR À 05:17 UTC · JOB DAGSTER"]
-        direction LR
-        ING["📥 <b>Ingestion</b><br/><small>incrémentale · reprise sur erreur</small>"]
-        subgraph DUCK["🦆  DUCKDB"]
-            direction LR
-            RAW[("<b>raw</b><br/><small>tel que reçu</small>")]
-            NET[("<b>nettoye</b><br/><small>typé · localisé</small>")]
-            MET[("<b>metier</b><br/><small>feux · épisodes</small>")]
-            OBS[("<b>observabilite</b><br/><small>runs · contrôles</small>")]
+    subgraph RUN["GitHub Actions · une fois par jour · job Dagster"]
+        ING["<b>Ingestion</b><br/>incrémentale, reprise sur erreur"]
+        subgraph DUCK["DuckDB"]
+            RAW[("<b>raw · meta</b><br/>tel que reçu, suivi des exécutions")]
+            NET[("<b>nettoye</b><br/>typé, localisé")]
+            MET[("<b>metier</b><br/>feux qualifiés, épisodes, agrégats")]
+            OBS[("<b>observabilite</b><br/>exécutions, contrôles")]
+            PRED[("<b>prediction</b><br/>risque par département")]
         end
-        GATE{{"🛡️ <b>Porte de qualité</b><br/><small>132 contrôles dbt</small>"}}
+        ML["<b>Modèle de risque</b><br/>scikit-learn"]
+        GATE{{"<b>Porte de qualité</b><br/>contrôles dbt, fraîcheur, non-régression"}}
+        PUB["<b>Publication</b><br/>tables en Parquet"]
     end
 
-    REL[("💾 <b>Release GitHub</b><br/><small>base sauvegardée · 103 Mo</small>")]
-    SITE["🌐 <b>Tableau de bord</b><br/><small>GitHub Pages · 9 pages · flux RSS</small>"]
-    ALERT["🚨 <b>Issue d'alerte</b><br/><small>ouverte puis refermée seule</small>"]
+    REL[("<b>Release GitHub</b><br/>deux copies de la base, à tour de rôle")]
+    SITE["<b>GitHub Pages</b><br/>10 pages, flux RSS, GeoParquet, doc dbt"]
+    CHAT["<b>Chat</b><br/>Cloudflare Worker · Workers AI"]
+    ALERT["<b>Issue d'alerte</b><br/>ouverte puis refermée seule"]
 
-  end
-
-    FIRMS --> ING
-    DEP --> ING
-    IREP --> ING
-    BDIFF --> ING
-    EFFIS --> ING
-    METEO --> ING
-    CLC --> ING
-    ING --> RAW
-    RAW -- "dbt" --> NET
-    NET -- "dbt" --> MET
-    RAW -. "dbt" .-> OBS
+    SRC --> ING --> RAW
+    RAW -- dbt --> NET -- dbt --> MET
+    RAW -- dbt --> OBS
+    MET --> ML --> PRED
     MET --> GATE
     OBS --> GATE
-    GATE == "✅ tout est vert" ==> SITE
-    GATE == "❌ contrôle bloquant" ==> ALERT
-    REL <-. "restaurée · sauvegardée" .-> DUCK
+    GATE == "tout est vert" ==> PUB
+    GATE == "échec bloquant" ==> ALERT
+    PRED -. "non bloquant" .-> PUB
+    PUB --> SITE
+    SITE -- "résumé des données" --> CHAT
+    REL <-. "restaurée, puis sauvegardée" .-> DUCK
 
-    classDef source fill:#11182b,stroke:#18a9bb,stroke-width:1.5px,color:#e8e6e3
-    classDef step fill:#1a1f33,stroke:#ee6a1c,stroke-width:1.5px,color:#e8e6e3
-    classDef store fill:#21150f,stroke:#ffd08a,stroke-width:1.5px,color:#ffd08a
-    classDef gate fill:#ee6a1c,stroke:#ffd08a,stroke-width:2px,color:#0b1020
-    classDef ok fill:#0d2a2f,stroke:#18a9bb,stroke-width:2px,color:#e8e6e3
-    classDef alert fill:#2a1020,stroke:#d9468a,stroke-width:2px,color:#e8e6e3
-    class FIRMS,DEP,IREP,BDIFF,EFFIS,METEO,CLC source
-    class ING step
-    class RAW,NET,MET,OBS,REL store
-    class GATE gate
-    class SITE ok
-    class ALERT alert
-    style CARD fill:#070a15,stroke:#232b45
-    style SRC fill:#0b1020,stroke:#232b45,color:#9aa3b5
-    style RUN fill:#0b1020,stroke:#3a4466,color:#9aa3b5
-    style DUCK fill:#120f14,stroke:#4a2316,color:#ffd08a
-
-    linkStyle 0,1,2,3,4,5,6 stroke:#18a9bb,stroke-width:1.6px
-    linkStyle 7,8,9,10,11 stroke:#ee6a1c,stroke-width:2px,color:#ffd08a
-    linkStyle 12 stroke:#18a9bb,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 13 stroke:#d9468a,stroke-width:2.5px,color:#e8e6e3
-    linkStyle 14 stroke:#8b76f2,stroke-width:1.5px,color:#c9bfff
+    classDef source fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef etape fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+    classDef stock fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef sortie fill:#ccfbf1,stroke:#0d9488,color:#134e4a
+    classDef alerte fill:#fce7f3,stroke:#db2777,color:#831843
+    class FIRMS,METEO,BDIFF,EFFIS,CLC,IREP,GEO source
+    class ING,ML,GATE etape
+    class RAW,NET,MET,OBS,PRED,REL stock
+    class PUB,SITE,CHAT sortie
+    class ALERT alerte
 ```
 
 | Couche | Rôle | Outils |
@@ -110,7 +90,7 @@ flowchart LR
 | Restitution | Pages statiques dont « Feux en cours » et « Prédiction » (risque de grand feu par département, jusqu'à 15 jours), un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
-Couleurs : bleu pour les sources, orange pour les transformations, crème pour le stockage, vert-bleu pour la publication, rose pour l'alerte.
+Couleurs : bleu pour les sources, orange pour les traitements, jaune pour le stockage, vert-bleu pour la publication, rose pour l'alerte. À chaque fusion sur `main`, un second workflow reconstruit le site à partir de la dernière publication, sans rappeler FIRMS.
 
 Deux choix de fond :
 
@@ -210,7 +190,63 @@ The source is [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/): hotspots seen
 
 ### Architecture
 
-The diagram above applies (labels in French). It shows the sources (blue), the daily GitHub Actions run as a Dagster job, DuckDB with its four schemas (cream), the dbt transformations (orange), the quality gate, then either the published dashboard (teal) or the alert issue (pink).
+```mermaid
+flowchart LR
+    subgraph SRC["Open data sources"]
+        FIRMS["<b>NASA FIRMS</b><br/>VIIRS NOAA-20, NOAA-21 · MODIS"]
+        METEO["<b>Open-Meteo</b><br/>ERA5 weather and forecasts, per department"]
+        BDIFF["<b>BDIFF</b><br/>52,811 declared fires, 2006–2025"]
+        EFFIS["<b>EFFIS</b><br/>burnt areas, Copernicus"]
+        CLC["<b>Corine Land Cover 2018</b><br/>land cover, SDES"]
+        IREP["<b>IREP register</b><br/>9,526 industrial sites"]
+        GEO["<b>data.gouv.fr</b><br/>department and municipality boundaries"]
+    end
+
+    subgraph RUN["GitHub Actions · once a day · Dagster job"]
+        ING["<b>Ingestion</b><br/>incremental, retries on error"]
+        subgraph DUCK["DuckDB"]
+            RAW[("<b>raw · meta</b><br/>as received, run tracking")]
+            NET[("<b>nettoye</b><br/>typed, located")]
+            MET[("<b>metier</b><br/>qualified fires, episodes, aggregates")]
+            OBS[("<b>observabilite</b><br/>runs, checks")]
+            PRED[("<b>prediction</b><br/>risk per department")]
+        end
+        ML["<b>Risk model</b><br/>scikit-learn"]
+        GATE{{"<b>Quality gate</b><br/>dbt checks, freshness, non-regression"}}
+        PUB["<b>Publication</b><br/>Parquet tables"]
+    end
+
+    REL[("<b>GitHub release</b><br/>two alternating copies of the database")]
+    SITE["<b>GitHub Pages</b><br/>10 pages, RSS feed, GeoParquet, dbt docs"]
+    CHAT["<b>Chat</b><br/>Cloudflare Worker · Workers AI"]
+    ALERT["<b>Alert issue</b><br/>opened, then closed automatically"]
+
+    SRC --> ING --> RAW
+    RAW -- dbt --> NET -- dbt --> MET
+    RAW -- dbt --> OBS
+    MET --> ML --> PRED
+    MET --> GATE
+    OBS --> GATE
+    GATE == "all green" ==> PUB
+    GATE == "blocking failure" ==> ALERT
+    PRED -. "non-blocking" .-> PUB
+    PUB --> SITE
+    SITE -- "data summary" --> CHAT
+    REL <-. "restored, then saved" .-> DUCK
+
+    classDef source fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef etape fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+    classDef stock fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef sortie fill:#ccfbf1,stroke:#0d9488,color:#134e4a
+    classDef alerte fill:#fce7f3,stroke:#db2777,color:#831843
+    class FIRMS,METEO,BDIFF,EFFIS,CLC,IREP,GEO source
+    class ING,ML,GATE etape
+    class RAW,NET,MET,OBS,PRED,REL stock
+    class PUB,SITE,CHAT sortie
+    class ALERT alerte
+```
+
+Colours: blue for sources, orange for processing, yellow for storage, teal for publication, pink for the alert. The database schemas keep their French names: `nettoye` (cleaned), `metier` (business), `observabilite` (observability). On every merge to `main`, a second workflow rebuilds the site from the last publication, without calling FIRMS again.
 
 | Layer | Role | Tools |
 |---|---|---|

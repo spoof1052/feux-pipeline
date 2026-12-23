@@ -27,9 +27,9 @@ Plan :
 
 Le schéma du README ne montre pas tout. Il montre ce qu'il faut comprendre en premier :
 
-- **d'où viennent les données** : trois sources ouvertes ;
-- **où tout tourne** : sur GitHub Actions, chaque matin, dans un job Dagster. Rien ne tourne sur une machine personnelle ;
-- **où les données vivent** : une base DuckDB en quatre schémas, restaurée depuis une release GitHub au début et sauvegardée à la fin ;
+- **d'où viennent les données** : sept sources ouvertes ;
+- **où tout tourne** : sur GitHub Actions, chaque jour, dans un job Dagster. Rien ne tourne sur une machine personnelle ;
+- **où les données vivent** : une base DuckDB en couches (données brutes, nettoyées, métier, observabilité, prédiction), restaurée depuis une release GitHub au début et sauvegardée à la fin ;
 - **la porte de qualité** : la seule bifurcation du schéma. D'un côté le site est publié, de l'autre une alerte s'ouvre.
 
 Règle suivie : un nœud par **décision d'architecture**, pas par fichier. Le détail des modèles dbt est dans la section 3.
@@ -168,7 +168,10 @@ Ce qui n'y figure **pas** : une tendance de saison, un taux de détection des fe
 
 ## 7. Ce qui reste à faire
 
-- **Charger l'archive FIRMS** des années passées, pour répondre à la question de la saison.
-- **Intégrer la BDIFF**, pour mesurer la part des feux déclarés que les satellites voient.
-- **Une couche d'analyse cartographique**, à la façon de Nicolas Bouchaid, quand l'historique permettra de relier les épisodes entre eux.
-- **Passer au monde** en élargissant l'emprise. L'ingestion le permet déjà, mais il faudra revoir le référentiel géographique.
+État au 23 décembre 2026. L'archive FIRMS (étape 9), la BDIFF (étape 10) et la carte des feux par épisode sont faites.
+
+- **Une vue réseau des épisodes**, à la façon de Nicolas Bouchaid : relier les épisodes entre eux, ce que la carte ne fait pas. L'historique nécessaire est maintenant chargé.
+- **Passer au monde** en élargissant l'emprise. L'ingestion le permet déjà, mais le reste est pensé pour la France : contours, registre industriel, BDIFF, occupation du sol, météo par département, modèle de risque.
+- **Rendre la mesure « km² en feu » plus claire.** Son nom évoque encore une surface brûlée, et les classements cumulent des années aux satellites différents ([audit](audit/audit.md), 3.2).
+- **Recalibrer les probabilités du modèle de risque**, environ deux fois trop fortes dans les niveaux hauts. Le site le dit, mais ne les corrige pas (audit, 3.3).
+- **Obtenir la confirmation de l'IGN** sur la licence de la BDIFF (audit, 4.4).
