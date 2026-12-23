@@ -84,7 +84,8 @@ COUCHES = (
 
 LICENCES = (
     "Détections : NASA FIRMS (données libres, citer la source). "
-    "Feux déclarés : BDIFF, Licence Ouverte 2.0. "
+    "Feux déclarés : BDIFF (https://bdiff.agriculture.gouv.fr), droits de reproduction réservés : "
+    "lire ses mentions légales avant toute réutilisation. "
     "Contours des départements : data.gouv.fr, ODbL (partage à l'identique). "
     "Surfaces brûlées : EFFIS, Copernicus. Occupation du sol : Corine Land Cover, SDES."
 )
