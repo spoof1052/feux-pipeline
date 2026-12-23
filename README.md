@@ -130,20 +130,20 @@ Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au
 
 ### Les résultats chiffrés
 
-Ces chiffres sont mesurés dans la base de production après le rattrapage de toute l'archive FIRMS, du 1er novembre 2000 au 11 décembre 2026.
+Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l'archive FIRMS depuis le 1er novembre 2000. Les totaux bougent un peu chaque jour ; le [site](https://spoof1052.github.io/feux-pipeline/) donne ceux du jour. Les mailles-jours par région sont additionnées par département, comme sur le site.
 
 | Mesure | Valeur |
 |---|---|
-| Détections reçues dans l'emprise | 829 177 (MODIS depuis novembre 2000, VIIRS depuis janvier 2012) |
-| Détections situées en France | 412 406 |
-| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 248 204, soit 60 % (en tête : une usine de chaux, 92 344 détections, puis une usine de ferromanganèse, 42 317) |
-| Écartées comme sources de chaleur persistantes, puis pour confiance faible | 10 159, puis 6 589 |
-| Feux probables | 147 454, soit 89 196 mailles-jours en 52 153 épisodes, dans les 96 départements |
-| Classement des régions (mailles-jours) | Nouvelle-Aquitaine 23 815, Occitanie 19 419, Provence-Alpes-Côte d'Azur 8 933, Auvergne-Rhône-Alpes 6 670 |
-| Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 286) et les Hauts-de-France (35 789) arriveraient en tête ; ils tombent à 8 933 et 2 924 |
-| Grands feux (épisodes d'au moins 5 mailles-jours, affichés par défaut) | 1 646 épisodes, 20 819 mailles-jours, dans 83 départements |
-| Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (744) et février 2019 (603) ; Gironde, juillet 2022 (542) |
-| Début de saison, brûlages agricoles compris (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
+| Détections reçues dans l'emprise | 829 642 (MODIS depuis novembre 2000, VIIRS depuis janvier 2012) |
+| Détections situées en France | 412 681 |
+| Écartées comme sites industriels (registre IREP de 9 526 établissements) | 248 767, soit 60 % (en tête : une usine de chaux, 92 487 détections, puis une usine de ferromanganèse, 42 336) |
+| Écartées comme sources de chaleur persistantes, puis pour confiance faible | 10 172, puis 6 562 |
+| Feux probables | 147 180, soit 89 084 mailles-jours et 51 971 épisodes, dans les 96 départements |
+| Classement des régions (mailles-jours) | Nouvelle-Aquitaine 23 788, Occitanie 19 378, Provence-Alpes-Côte d'Azur 8 910, Auvergne-Rhône-Alpes 6 642 |
+| Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 356) et les Hauts-de-France (35 814) arriveraient en tête ; ils tombent à 8 910 et 2 916 |
+| Grands feux (épisodes d'au moins 5 mailles-jours, affichés par défaut) | 1 645 épisodes, 20 811 mailles-jours, dans 83 départements |
+| Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (743) et février 2019 (603) ; Gironde, juillet 2022 (542) |
+| Début de la saison estivale (MODIS 2001-2026, France métropolitaine, sans écobuages ni brûlages) | vers le 1er juillet en 2001-2013, vers le 30 juin en 2014-2026 (médianes) : pas nettement plus tôt. Avec les brûlages, certaines pentes régionales racontent autre chose : −17,5 jours par décennie en Centre-Val de Loire |
 | Feux déclarés vus par satellite (BDIFF 2006-2025, métropole, 50 946 feux localisés) | 10,7 % des feux, mais 74,3 % de la surface brûlée : 6,0 % des feux de moins de 1 ha, 17,7 % de 1 à 10 ha, 53,1 % de 10 à 100 ha, 86,5 % des feux de 100 ha et plus. Règle de l'étape 10 (feux probables FIRMS seuls) : 82,3 % des feux de 100 ha et plus |
 | Ce qui a fait passer les feux de 100 ha et plus vus de 82,3 % à 86,5 % (282 feux) | les détections écartées comme industrielles ou persistantes : 240 vus au lieu de 232, hasard de 2,3 à 4,3 % ; puis les surfaces brûlées EFFIS (Copernicus) : 244 vus, sans hausse du hasard. Depuis 2016, où EFFIS couvre la France : 92,3 %. Le gain d'EFFIS est faible car il part des mêmes images MODIS |
 | Effet de VIIRS sur les feux de 10 ha et plus | 40,2 % vus avant 2012 (MODIS seul), 63,7 % depuis |
@@ -155,7 +155,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 
 ### Les limites
 
-- **Les pentes de début de saison sont une description, pas un test statistique.** MODIS et VIIRS restent deux séries séparées, car le nombre de détections dépend de l'instrument. Elles se contredisent en Occitanie et en Corse.
+- **Le début de saison est une description, pas un test statistique.** Il varie beaucoup d'une année à l'autre. Il est mesuré avec MODIS seul, pour comparer des années homogènes, mais MODIS voit mal les feux rapides.
 - **Le filtre industriel écarte aussi un peu de vrais feux.** Pendant les incendies de Gironde du 12 au 25 juillet 2022, environ 490 détections sur 5 670 (9 %) tombent près d'un site IREP vu chaud plusieurs jours. J'ai essayé une règle plus stricte : elle n'en récupère qu'une centaine, donc je l'ai gardée telle quelle.
 - **Le registre IREP publié ne contient que l'année 2019.** Il sert pour toute l'archive : un site fermé avant 2019 n'est pas connu, et un site ouvert depuis peut écarter des détections antérieures.
 - **La BDIFF ne donne que la commune d'un feu déclaré**, pas sa position. Un feu satellite voisin sans rapport peut être pris pour lui, surtout dans les grandes communes en été. La table croisée avec les détections est une version transformée par l'auteur du projet, et non la donnée d'origine. Elle ne recense que les feux de forêt, pas les feux agricoles, et ses exports sont mis à jour à la main une fois par an ([étape 10](docs/etape-10-bdiff.md)). Sur les 31 feux de plus de 1 000 ha, 2 ne sont pas appariés : le feu de Landiras d'août 2022 (repris le 9 août, mais déclaré le 12, quand il brûlait à 4 km de la commune ; EFFIS trace bien sa surface, mais à Belin-Béliet) et celui de Vendémian en 2009. Celui de Rognac en 2016 est retrouvé depuis l'étape 11.
@@ -295,20 +295,20 @@ To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "Gi
 
 ### Results
 
-These figures are measured in the production database after the backfill of the whole FIRMS archive, from 1 November 2000 to 11 December 2026.
+These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. Regional cell-days are summed by department, as on the site.
 
 | Measure | Value |
 |---|---|
-| Detections received in the bounding box | 829,177 (MODIS since November 2000, VIIRS since January 2012) |
-| Detections located in France | 412,406 |
-| Excluded as industrial sites (IREP register, 9,526 facilities) | 248,204, i.e. 60 % (top: a lime plant, 92,344 detections, then a ferromanganese plant, 42,317) |
-| Excluded as persistent heat sources, then for low confidence | 10,159, then 6,589 |
-| Probable fires | 147,454, i.e. 89,196 cell-days in 52,153 episodes, in all 96 departments |
-| Region ranking (cell-days) | Nouvelle-Aquitaine 23,815, Occitanie 19,419, Provence-Alpes-Côte d'Azur 8,933, Auvergne-Rhône-Alpes 6,670 |
-| Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,286) and Hauts-de-France (35,789) would come first; they drop to 8,933 and 2,924 |
-| Large fires (episodes of at least 5 cell-days, shown by default) | 1,646 episodes, 20,819 cell-days, in 83 departments |
-| Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (744) and February 2019 (603); Gironde, July 2022 (542) |
-| Season start, agricultural burning included (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
+| Detections received in the bounding box | 829,642 (MODIS since November 2000, VIIRS since January 2012) |
+| Detections located in France | 412,681 |
+| Excluded as industrial sites (IREP register, 9,526 facilities) | 248,767, i.e. 60 % (top: a lime plant, 92,487 detections, then a ferromanganese plant, 42,336) |
+| Excluded as persistent heat sources, then for low confidence | 10,172, then 6,562 |
+| Probable fires | 147,180, i.e. 89,084 cell-days and 51,971 episodes, in all 96 departments |
+| Region ranking (cell-days) | Nouvelle-Aquitaine 23,788, Occitanie 19,378, Provence-Alpes-Côte d'Azur 8,910, Auvergne-Rhône-Alpes 6,642 |
+| Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,356) and Hauts-de-France (35,814) would come first; they drop to 8,910 and 2,916 |
+| Large fires (episodes of at least 5 cell-days, shown by default) | 1,645 episodes, 20,811 cell-days, in 83 departments |
+| Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (743) and February 2019 (603); Gironde, July 2022 (542) |
+| Summer season start (MODIS 2001–2026, mainland France, without pastoral or agricultural burning) | around 1 July in 2001–2013, around 30 June in 2014–2026 (medians): not clearly earlier. With burning included, some regional slopes tell another story: −17.5 days per decade in Centre-Val de Loire |
 | Declared fires seen by satellite (BDIFF 2006–2025, mainland, 50,946 located fires) | 10.7 % of fires, but 74.3 % of the burned area: 6.0 % of fires under 1 ha, 17.7 % at 1–10 ha, 53.1 % at 10–100 ha, 86.5 % of fires of 100 ha or more. Step 10 rule (FIRMS probable fires only): 82.3 % of fires of 100 ha or more |
 | What took fires of 100 ha or more from 82.3 % to 86.5 % seen (282 fires) | detections excluded as industrial or persistent: 240 seen instead of 232, chance matches from 2.3 to 4.3 %; then EFFIS burnt areas (Copernicus): 244 seen, with no increase in chance matches. Since 2016, when EFFIS covers France: 92.3 %. EFFIS adds little because it starts from the same MODIS images |
 | Effect of VIIRS on fires of 10 ha or more | 40.2 % seen before 2012 (MODIS only), 63.7 % since |
@@ -320,7 +320,7 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 
 ### Limits
 
-- **The season-start slopes are a description, not a statistical test.** MODIS and VIIRS stay two separate series, because detection counts depend on the instrument. They disagree in Occitanie and Corsica.
+- **The season start is a description, not a statistical test.** It varies a lot from year to year. It is measured with MODIS alone, to compare like with like, but MODIS misses many fast-moving fires.
 - **The industrial filter also removes some real fires.** During the Gironde fires of 12–25 July 2022, about 490 of 5,670 detections (9 %) fall near an IREP site seen hot on several days. I tried a stricter rule: it only recovers about a hundred, so I kept the rule as it is.
 - **The published IREP register only covers 2019.** It is used for the whole archive: a site closed before 2019 is unknown, and a site opened since can exclude earlier detections.
 - **BDIFF only gives the municipality of a declared fire**, not its position. An unrelated nearby satellite fire can be matched to it, especially in large municipalities in summer. The BDIFF table joined with satellite detections is a version transformed by this project's author, not the original data. It only covers forest fires, not agricultural fires, and its exports are updated by hand once a year ([step 10, FR](docs/etape-10-bdiff.md)). Of the 31 fires over 1,000 ha, 2 are not matched: the Landiras fire of August 2022 (restarted on 9 August but declared on the 12th, when it was burning 4 km from the municipality; EFFIS does map its burnt area, but in Belin-Béliet) and Vendémian in 2009. Rognac in 2016 has been matched since step 11.
