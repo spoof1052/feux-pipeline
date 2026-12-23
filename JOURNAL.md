@@ -823,3 +823,11 @@ L'audit complet est dans `docs/audit/audit.md`. Corrections, une par une :
 **Simplification.** Retirés, car devenus inutiles : les deux exécutions de nuit et leur job de garde (rattrapage météo fini depuis le 14 décembre), les branches prévues pour une base de moins de 400 jours ou sans type de feu, du code jamais appelé. La BDIFF n'est réécrite que si ses exports changent, et EFFIS (260 Mo) n'est retéléchargé que dans ce cas, au lieu de chaque semaine.
 
 **Vitesse des modèles dbt.** `fct_mailles_jours` et `fct_incendies_declares` prenaient 351 s des 382 s de calcul en production. Leurs étapes intermédiaires sont maintenant de vraies tables (`int_mailles_jours`, `int_mailles_jours_voisines`, `int_detections_bdiff`) : quelques secondes pour les deux, et 12 s pour les 203 nœuds dbt (mesuré en local sur la base de production). Résultats comparés ligne à ligne : aucun épisode ni aucun feu déclaré ne change. Seul écart : pour une vingtaine de mailles à cheval sur deux départements, à égalité de détections, le département était tiré au sort à chaque calcul ; il est maintenant stable.
+
+**Textes du site.** Trois affirmations corrigées, avec les mesures de l'audit :
+
+- « km² en feu » n'est ni une surface brûlée, ni indépendant des satellites (1 338 par an en 2001-2011, 4 566 en 2012-2025, après l'arrivée de VIIRS) : la page Technique et l'assistant le disent maintenant ;
+- la page Prédiction montre ce que valent ses niveaux (test sur 2016-2026) : bon classement, mais probabilités hautes environ deux fois trop fortes ;
+- la page Feux déclarés donne la part de feux « vus » par hasard pour chaque taille, et plus seulement pour les 100 ha et plus.
+
+Le flux RSS nomme les écobuages (« Écobuage probable »), environ la moitié des alertes. Le README perd les chiffres techniques qui vieillissaient (nombre de tests, taille de la base, durée).

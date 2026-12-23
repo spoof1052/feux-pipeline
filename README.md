@@ -7,7 +7,7 @@
 
 ## Français
 
-Un pipeline de données de bout en bout, automatisé et gratuit, sur les feux détectés par satellite en France. Chaque matin, il récupère les nouvelles détections de la NASA, les nettoie, les contrôle et publie un tableau de bord. Si un contrôle échoue, rien n'est publié et une alerte s'ouvre. Chaque décision et chaque problème sont notés dans [JOURNAL.md](JOURNAL.md), et chaque étape est expliquée dans [docs/](docs/).
+Un pipeline de données de bout en bout, automatisé et gratuit, sur les feux détectés par satellite en France. Chaque jour, il récupère les nouvelles détections de la NASA, les nettoie, les contrôle et publie un tableau de bord. Si un contrôle échoue, rien n'est publié et une alerte s'ouvre. Chaque décision et chaque problème sont notés dans [JOURNAL.md](JOURNAL.md), et chaque étape est expliquée dans [docs/](docs/).
 
 ### Le problème
 
@@ -103,11 +103,11 @@ flowchart LR
 | Couche | Rôle | Outils |
 |---|---|---|
 | Ingestion | Ne redemande que les jours manquants, redemande toujours la veille (données tardives), reprise sur erreur, chargement atomique | Python, httpx |
-| Stockage | Une base en un seul fichier, sauvegardée chaque jour dans une release GitHub | DuckDB (+ extension spatiale) |
+| Stockage | Une base en un seul fichier, sauvegardée chaque jour dans une release GitHub (deux copies, à tour de rôle) | DuckDB (+ extension spatiale) |
 | Transformation | `raw` (tel que reçu) → `nettoye` (typé, rattaché à un département) → `metier` (feux qualifiés, agrégats, épisodes) | dbt |
-| Qualité | 94 tests de données et 5 tests unitaires. Un échec bloquant empêche la publication, et le site de la veille reste en ligne | dbt, pytest |
+| Qualité | Tests de données et tests unitaires à chaque exécution. Un échec bloquant empêche la publication, et le site de la veille reste en ligne | dbt, pytest |
 | Orchestration | Un job Dagster : chaque modèle dbt est un asset, chaque test un contrôle. Il tourne en local ou sur GitHub Actions | Dagster, GitHub Actions |
-| Restitution | Neuf pages statiques dont « Feux en cours », un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
+| Restitution | Pages statiques dont « Feux en cours » et « Prédiction » (risque de grand feu par département, jusqu'à 15 jours), un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
 Couleurs : bleu pour les sources, orange pour les transformations, crème pour le stockage, vert-bleu pour la publication, rose pour l'alerte.
@@ -115,7 +115,7 @@ Couleurs : bleu pour les sources, orange pour les transformations, crème pour l
 Deux choix de fond :
 
 - **Qualifier plutôt que supprimer.** Les détections douteuses restent dans les données, avec un motif : confiance faible, site industriel, source persistante. Seuls les agrégats les écartent.
-- **Compter des mailles-jours plutôt que des détections.** On compte les mailles d'environ 1 km en feu chaque jour, indépendamment du nombre de satellites qui les ont vues.
+- **Compter des mailles-jours plutôt que des détections.** On compte les mailles d'environ 1 km en feu chaque jour : une maille vue par trois satellites ne compte qu'une fois. La mesure reste sensible aux satellites (VIIRS, depuis 2012, voit des feux plus petits), donc on ne compare des années qu'avec un seul instrument.
 
 ### Comment lancer
 
@@ -163,15 +163,12 @@ Ces chiffres sont mesurés dans la base de production après le rattrapage de to
 | Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 286) et les Hauts-de-France (35 789) arriveraient en tête ; ils tombent à 8 933 et 2 924 |
 | Grands feux (épisodes d'au moins 5 mailles-jours, affichés par défaut) | 1 646 épisodes, 20 819 mailles-jours, dans 83 départements |
 | Plus grands épisodes | Gironde, juillet 2026 (1 064 mailles-jours en 11 jours) ; Pyrénées-Atlantiques, février 2026 (744) et février 2019 (603) ; Gironde, juillet 2022 (542) |
-| Début de saison (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
+| Début de saison, brûlages agricoles compris (pente en jours par décennie, MODIS 2001-2026 / VIIRS 2012-2026) | plus tôt dans le nord agricole : Centre-Val de Loire −17,5 / −20,2, Hauts-de-France −17,2 / −15,6, Île-de-France −13,7 / −22,5 ; à peu près stable en Provence-Alpes-Côte d'Azur (−0,7 / −5,0) et en Nouvelle-Aquitaine (+1,1 / +1,8). Les deux séries ont le même signe dans 11 régions sur 13 |
 | Feux déclarés vus par satellite (BDIFF 2006-2025, métropole, 50 946 feux localisés) | 10,7 % des feux, mais 74,3 % de la surface brûlée : 6,0 % des feux de moins de 1 ha, 17,7 % de 1 à 10 ha, 53,1 % de 10 à 100 ha, 86,5 % des feux de 100 ha et plus. Règle de l'étape 10 (feux probables FIRMS seuls) : 82,3 % des feux de 100 ha et plus |
 | Ce qui a fait passer les feux de 100 ha et plus vus de 82,3 % à 86,5 % (282 feux) | les détections écartées comme industrielles ou persistantes : 240 vus au lieu de 232, hasard de 2,3 à 4,3 % ; puis les surfaces brûlées EFFIS (Copernicus) : 244 vus, sans hausse du hasard. Depuis 2016, où EFFIS couvre la France : 92,3 %. Le gain d'EFFIS est faible car il part des mêmes images MODIS |
 | Effet de VIIRS sur les feux de 10 ha et plus | 40,2 % vus avant 2012 (MODIS seul), 63,7 % depuis |
 | Robustesse de l'appariement (feux de 10 ha et plus, règle de l'étape 10) | 55,5 % à 2 km ; 50,4 % à 0 km, 58,0 % à 5 km. Avec les dates décalées d'un an, 2,9 % des feux de 10 ha et plus seraient « vus » par hasard (1,8 % de tous les feux) ; 3,9 % avec la règle actuelle |
 | Rattrapage de l'historique (GitHub Actions) | 3 343 fenêtres de 5 jours, 0 échec, 794 772 lignes nouvelles, 1 h 22 dont 40 min de pauses imposées par le quota de l'API |
-| Pipeline complet sur toute l'archive | 1 min 41 s (dont 97 s de dbt), plus 37 s au premier chargement de la BDIFF |
-| Base sauvegardée | 299 Mo, 135 Mo compressée |
-| Tests | 197 tests pytest, plus 132 tests de données et 6 tests unitaires dbt |
 | Coût | 0 € : GitHub Actions, GitHub Pages et des données ouvertes |
 
 Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 jours que sa documentation annonce, puis elle a coupé le deuxième run au quota. Les deux échecs et leurs correctifs sont dans le [journal](JOURNAL.md).
@@ -186,7 +183,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Le type de feu (végétation naturelle, agricole) vient de Corine Land Cover 2018** : unité minimale de 25 ha, millésime unique. Une parcelle agricole au milieu d'un bois, ou une coupe rase depuis 2018, est mal classée. Sur 2006-2025, 59 % des épisodes FIRMS sont agricoles et seuls 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle ([étape 14](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS ne couvre la France que depuis 2016**, ne vise que les feux d'environ 30 ha et plus, et ne distingue pas un incendie d'un brûlage dirigé. Ses dates encadrent le feu sans donner l'heure de départ.
-- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation, pas encore une prévision.
+- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation. Le modèle de la page Prédiction classe bien les jours, mais ses probabilités les plus hautes sont environ deux fois trop fortes.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
 - **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
 
@@ -196,7 +193,7 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 
 ## English
 
-An automated, free, end-to-end data pipeline on satellite-detected fires in France. Every morning it fetches NASA's new detections, cleans and checks them, and publishes a dashboard. If a check fails, nothing is published and an alert is opened. Every decision and problem is logged in [JOURNAL.md](JOURNAL.md) (in French), and each step is explained in [docs/](docs/).
+An automated, free, end-to-end data pipeline on satellite-detected fires in France. Every day it fetches NASA's new detections, cleans and checks them, and publishes a dashboard. If a check fails, nothing is published and an alert is opened. Every decision and problem is logged in [JOURNAL.md](JOURNAL.md) (in French), and each step is explained in [docs/](docs/).
 
 ### The problem
 
@@ -218,17 +215,17 @@ The diagram above applies (labels in French). It shows the sources (blue), the d
 | Layer | Role | Tools |
 |---|---|---|
 | Ingestion | Only requests missing days, always re-requests the last day (late data), retries, atomic loads | Python, httpx |
-| Storage | A single-file database, backed up daily as a GitHub release asset | DuckDB (+ spatial extension) |
+| Storage | A single-file database, backed up daily as a GitHub release asset (two alternating copies) | DuckDB (+ spatial extension) |
 | Transformation | `raw` (as received) → `nettoye` (typed, matched to a department) → `metier` (qualified fires, aggregates, episodes) | dbt |
-| Quality | 94 data tests and 5 unit tests. A blocking failure stops publication, and yesterday's site stays online | dbt, pytest |
+| Quality | Data tests and unit tests on every run. A blocking failure stops publication, and yesterday's site stays online | dbt, pytest |
 | Orchestration | One Dagster job: every dbt model is an asset, every test an asset check. It runs locally or on GitHub Actions | Dagster, GitHub Actions |
-| Presentation | Nine static pages including "Fires in progress", an RSS feed of new large fires, filters and a municipality search running in the browser (precomputed JSON), no server, no cookies | Jinja2, Plotly, GitHub Pages |
+| Presentation | Static pages including "Fires in progress" and "Prediction" (large-fire risk per department, up to 15 days ahead), an RSS feed of new large fires, filters and a municipality search running in the browser (precomputed JSON), no server, no cookies | Jinja2, Plotly, GitHub Pages |
 | Observability | Every step recorded, a "pipeline health" page, a run summary, an alert issue | DuckDB, dbt, `gh` |
 
 Two design choices:
 
 - **Flag, don't delete.** Doubtful detections stay in the data with a reason: low confidence, industrial site, persistent source. Only the aggregates exclude them.
-- **Count cell-days, not detections.** Measures count ~1 km grid cells on fire each day, regardless of how many satellites saw them.
+- **Count cell-days, not detections.** Measures count ~1 km grid cells on fire each day: a cell seen by three satellites counts once. The measure still depends on the satellites (VIIRS, since 2012, sees smaller fires), so years are only compared within a single instrument.
 
 ### How to run
 
@@ -240,7 +237,7 @@ cp .env.example .env         # then set FIRMS_MAP_KEY
 uv run feux-ingest           # first run: last 10 days; afterwards: incremental
 uv run feux-ref              # department boundaries and industrial sites (once)
 uv run feux-bdiff            # declared fires (BDIFF exports in data/bdiff/) and their municipalities
-uv run feux-effis            # EFFIS burnt areas in France (260 MB file, reloaded weekly)
+uv run feux-effis            # EFFIS burnt areas in France (260 MB file, reloaded when the BDIFF exports change)
 uv run feux-occupation-sol   # land cover of each grid cell (Corine Land Cover 2018, computed once)
 uv run feux-meteo            # daily weather per department (backfilled in chunks, Open-Meteo quota)
 uv run feux-publish          # dbt build + checks, then publish if everything is green
@@ -275,15 +272,12 @@ These figures are measured in the production database after the backfill of the 
 | Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,286) and Hauts-de-France (35,789) would come first; they drop to 8,933 and 2,924 |
 | Large fires (episodes of at least 5 cell-days, shown by default) | 1,646 episodes, 20,819 cell-days, in 83 departments |
 | Largest episodes | Gironde, July 2026 (1,064 cell-days over 11 days); Pyrénées-Atlantiques, February 2026 (744) and February 2019 (603); Gironde, July 2022 (542) |
-| Season start (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
+| Season start, agricultural burning included (slope in days per decade, MODIS 2001–2026 / VIIRS 2012–2026) | earlier in the agricultural north: Centre-Val de Loire −17.5 / −20.2, Hauts-de-France −17.2 / −15.6, Île-de-France −13.7 / −22.5; roughly flat in Provence-Alpes-Côte d'Azur (−0.7 / −5.0) and Nouvelle-Aquitaine (+1.1 / +1.8). Both series agree in sign in 11 of 13 regions |
 | Declared fires seen by satellite (BDIFF 2006–2025, mainland, 50,946 located fires) | 10.7 % of fires, but 74.3 % of the burned area: 6.0 % of fires under 1 ha, 17.7 % at 1–10 ha, 53.1 % at 10–100 ha, 86.5 % of fires of 100 ha or more. Step 10 rule (FIRMS probable fires only): 82.3 % of fires of 100 ha or more |
 | What took fires of 100 ha or more from 82.3 % to 86.5 % seen (282 fires) | detections excluded as industrial or persistent: 240 seen instead of 232, chance matches from 2.3 to 4.3 %; then EFFIS burnt areas (Copernicus): 244 seen, with no increase in chance matches. Since 2016, when EFFIS covers France: 92.3 %. EFFIS adds little because it starts from the same MODIS images |
 | Effect of VIIRS on fires of 10 ha or more | 40.2 % seen before 2012 (MODIS only), 63.7 % since |
 | Robustness of the matching (fires of 10 ha or more, step 10 rule) | 55.5 % at 2 km; 50.4 % at 0 km, 58.0 % at 5 km. With dates shifted by one year, 2.9 % of fires of 10 ha or more would be "seen" by chance (1.8 % of all fires); 3.9 % with the current rule |
 | History backfill (GitHub Actions) | 3,343 five-day windows, 0 failures, 794,772 new rows, 1 h 22 min including 40 min of pauses forced by the API quota |
-| Full pipeline on the whole archive | 1 min 41 s (97 s of dbt), plus 37 s the first time BDIFF is loaded |
-| Backed-up database | 299 MB, 135 MB compressed |
-| Tests | 197 pytest tests, plus 132 dbt data tests and 6 dbt unit tests |
 | Cost | €0: GitHub Actions, GitHub Pages and open data |
 
 The backfill succeeded on the third attempt. The API refused the 10-day windows its documentation advertises, then cut the second run off at the quota. Both failures and their fixes are in the [journal](JOURNAL.md).
@@ -298,7 +292,7 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **Fire type (natural vegetation, agricultural) comes from Corine Land Cover 2018**: 25 ha minimum mapping unit, a single vintage. A field inside a wood, or a clear-cut since 2018, is misclassified. Over 2006-2025, 59 % of FIRMS episodes are agricultural and only 4.5 % of them match a BDIFF fire, against 17.8 % of natural vegetation episodes ([step 14, FR](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS only covers France since 2016**, targets fires of about 30 ha or more, and does not tell a wildfire from a prescribed burn. Its dates bracket the fire without giving the start time.
-- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation, not yet a forecast.
+- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation. The model behind the Prediction page ranks days well, but its highest probabilities are about twice too high.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
 - **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
 

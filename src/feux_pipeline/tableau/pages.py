@@ -706,6 +706,17 @@ def feux_en_cours(pub: Publication) -> dict[str, Any]:
 NIVEAUX_RISQUE = [libelle for _, libelle in reversed(risque_jour.NIVEAUX)]
 
 
+# Ce que valent les niveaux : chaque année de 2016 à 2026 prédite par un modèle entraîné sur les
+# années précédentes seulement. Mesuré le 23/12/2026, à refaire si le modèle ou les seuils
+# changent. (niveau, départements-jours, départs attendus, départs observés, fréquence observée)
+CALIBRATION = (
+    ("Faible", 375_703, 16.8, 23, "1 sur 16 000"),
+    ("Modéré", 6_219, 13.8, 19, "1 sur 330"),
+    ("Élevé", 2_221, 21.3, 11, "1 sur 200"),
+    ("Très élevé", 721, 36.7, 17, "1 sur 40"),
+)
+
+
 def _une_chance_sur(p: float) -> str:
     """0,0021 -> « 1 sur 480 » (2 chiffres significatifs, plus lisible qu'un pourcentage)."""
     if p <= 0:
@@ -808,6 +819,7 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
         "lignes": lignes,
         "comptes": comptes,
+        "calibration": CALIBRATION,
         "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
         "carte": graphiques.html(carte_, "carte-risque", fixe=True),
         "donnees_risque": {
@@ -918,6 +930,15 @@ def sante(pub: Publication) -> dict[str, Any]:
     }
 
 
+# Part des feux « vus » par pur hasard, par classe de surface : même appariement (FIRMS seul,
+# 2013-2024), avec des dates décalées de 364 jours avant puis après. Mesuré le 23/12/2026,
+# à refaire si la règle d'appariement change.
+VUS_PAR_HASARD = {
+    "moins de 1 ha": "environ 4 %",
+    "1 à 10 ha": "environ 3 %",
+    "10 à 100 ha": "environ 4 %",
+    "100 ha et plus": "environ 5 %",
+}
 # En dessous de ce nombre de feux, un taux par classe de surface ne veut rien dire.
 MIN_FEUX_PAR_CLASSE = 20
 
@@ -972,6 +993,7 @@ def detection(pub: Publication) -> dict[str, Any]:
         c["taux_modis"] = _taux(c["nb_vus_modis"], c["nb_feux"])
         c["taux_viirs"] = _taux(c["nb_vus_viirs"], c["nb_feux_periode_viirs"])
         c["fiable"] = c["nb_feux"] >= MIN_FEUX_PAR_CLASSE
+        c["hasard"] = VUS_PAR_HASARD[c["classe_surface"]]
     annees = pub.lignes(
         """
         select

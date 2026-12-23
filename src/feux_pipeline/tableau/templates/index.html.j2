@@ -3,13 +3,13 @@
 {% block contenu %}
 <div class="accroche">
   <p class="accroche-titre">Où brûle la France, <em>vu de l'espace</em></p>
-  <p>Chaque matin, les points chauds vus par les satellites de la NASA sont nettoyés, contrôlés, débarrassés des sites industriels puis publiés ici, avec les feux déclarés aux pompiers et la météo.</p>
+  <p>Chaque jour, les points chauds vus par les satellites de la NASA sont nettoyés, contrôlés, débarrassés des sites industriels puis publiés ici, avec les feux déclarés aux pompiers et la météo.</p>
 </div>
 <section aria-labelledby="chiffres">
   <h2 id="chiffres" class="visuellement-cache">Chiffres clés</h2>
   <div class="tuiles">
     <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
-    <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">km² en feu {% call info("km² en feu") %}Surface vue en feu, cumulée jour après jour : un km² qui brûle 3 jours compte 3 fois. C'est la mesure des cartes et graphiques du site.{% endcall %}</span></div>
+    <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">km² en feu, cumulés jour après jour {% call info("km² en feu") %}Un km² qui brûle 3 jours compte 3 fois : ce n'est pas la surface brûlée. C'est la mesure des cartes et graphiques du site.{% endcall %}</span></div>
     <div class="tuile"><span class="valeur">{{ nb_departements_recents }}</span><span class="libelle">départements sur {{ nb_departements }} avec un feu probable ces {{ jours_recents }} derniers jours</span></div>
     <div class="tuile"><span class="valeur">{{ periode.nb_jours | nombre }}</span><span class="libelle">jours observés</span></div>
   </div>

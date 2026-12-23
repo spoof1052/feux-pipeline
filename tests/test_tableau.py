@@ -1094,6 +1094,23 @@ def test_flux_rss(publication: Path):
     assert racine.findtext("channel/lastBuildDate") == "Fri, 04 Dec 2026 05:30:00 +0000"
 
 
+def test_flux_rss_nomme_les_ecobuages(publication: Path):
+    _scenario_alertes(publication)
+    _remplacer(
+        publication, "agg_episodes", "update t set type_feu = 'écobuage' where episode_id = 'dom'"
+    )
+    pub = ouvrir(publication)
+    try:
+        xml = alertes.flux_rss(pub, "", "2026-12-04T05:30:00+00:00")
+    finally:
+        pub.fermer()
+    titres = [i.findtext("title") for i in ElementTree.fromstring(xml).findall("channel/item")]
+    assert titres == [
+        "Feu de végétation : Var (3 km² en feu)",
+        "Écobuage probable : Guadeloupe (5 km² en feu)",
+    ]
+
+
 def test_site_sans_chat_par_defaut(publication: Path, tmp_path: Path, monkeypatch):
     monkeypatch.delenv("SITE_CHAT_URL", raising=False)
     sortie = tmp_path / "site"

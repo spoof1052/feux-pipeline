@@ -4,6 +4,8 @@ Audit du 23 décembre 2026, sur `main` au commit `c716ff2` (PR #74 comprise). Il
 
 Priorités retenues : **1. simplifier, 2. vérifier les chiffres publiés, 3. fiabiliser l'exécution quotidienne**. Aucun code n'a été modifié.
 
+> **Suites (23 décembre 2026).** Corrigés depuis ce rapport : 3.1, 3.4, 4.1, le texte de licence de 4.4, les simplifications sans perte et la lenteur des deux modèles dbt. Corrigés en partie : 3.2 (textes corrigés, mais la mesure garde son nom et les classements couvrent toujours toute la période), 3.3 (tableau de fiabilité publié, probabilités non recalibrées) et 3.5. Détail dans `JOURNAL.md`. Le reste du rapport décrit l'état d'avant.
+
 ## 1. L'essentiel
 
 **Note : 72 / 100.** Le code est propre et testé, la chaîne tourne et le modèle de risque fait mieux que sa référence. Les points perdus viennent surtout de quelques affirmations du site que les données contredisent, et d'un projet qui a grossi plus vite que son nettoyage.

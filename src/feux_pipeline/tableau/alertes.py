@@ -1,14 +1,14 @@
 """Alertes sans serveur : la page « Feux en cours » et le flux RSS des nouveaux grands feux.
 
-Les deux sont recalculés chaque matin avec le reste du site, à partir des épisodes publiés.
+Les deux sont recalculés chaque jour avec le reste du site, à partir des épisodes publiés.
 
 Règle d'alerte (étape 15) : un épisode alerte s'il est en végétation naturelle (forêt, lande,
 maquis, garrigue, d'après Corine Land Cover, étape 14) et compte au moins
 `SEUIL_VEGETATION` mailles-jours, ou s'il compte au moins `SEUIL_TOUS` mailles-jours
 (le seuil « grand feu » de l'étape 11) sans être agricole. Les feux agricoles n'alertent
 jamais : ce sont des brûlages de chaumes que la BDIFF ne recense pas.
-Sur 2016-2025, cette règle donne environ 190 alertes par an, dont 110 en février-mars
-(écobuage pastoral) et 33 de juin à septembre.
+Sur 2016-2025, cette règle donne environ 110 alertes par an, dont 57 écobuages : le flux
+les nomme comme tels.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ FICHIER_FLUX = "alertes.xml"
 
 VEGETATION = "végétation naturelle"
 AGRICOLE = "agricole"
+GENRES = {VEGETATION: "Feu de végétation", "écobuage": "Écobuage probable"}
 
 # Seuil de mailles-jours de chaque épisode (NULL : jamais d'alerte, feu agricole).
 SEUIL_SQL = f"""case
@@ -144,7 +145,7 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
     items = []
     for e in contexte["recentes"]:
         date_pub = datetime.combine(e["date_alerte"], time(12), tzinfo=UTC)
-        genre = "Feu de végétation" if e.get("type_feu") == VEGETATION else "Grand feu"
+        genre = GENRES.get(e["type_feu"], "Grand feu")
         items.append(
             "    <item>\n"
             f"      <title>{genre}"
@@ -169,7 +170,7 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
         "    <title>Nouveaux grands feux détectés par satellite en France</title>\n"
         f"    <link>{escape(base + 'en-cours.html')}</link>\n"
         "    <description>Grands feux de végétation vus par les satellites de la NASA (FIRMS), "
-        "hors brûlages agricoles. Mis à jour chaque matin.</description>\n"
+        "hors brûlages agricoles. Mis à jour chaque jour.</description>\n"
         "    <language>fr</language>\n"
         f"    <lastBuildDate>{format_datetime(maj)}</lastBuildDate>\n"
         "    <ttl>720</ttl>\n"

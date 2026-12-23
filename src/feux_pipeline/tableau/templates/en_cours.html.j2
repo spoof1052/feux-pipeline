@@ -5,7 +5,7 @@
 <p class="aide">
   Grands feux de végétation vus par satellite le {{ fin | date_fr }} ou la veille.
   Être prévenu : <a href="{{ flux }}">flux RSS des nouveaux grands feux</a>.
-  {% call info("Flux RSS") %}Page recalculée chaque matin. Le flux RSS se colle dans un lecteur de flux (Feedly, Thunderbird…) pour recevoir chaque nouvelle alerte.{% endcall %}
+  {% call info("Flux RSS") %}Page recalculée chaque jour. Le flux RSS se colle dans un lecteur de flux (Feedly, Thunderbird…) pour recevoir chaque nouvelle alerte.{% endcall %}
 </p>
 
 {% if fin is none %}
@@ -78,6 +78,6 @@
 
 <aside class="limite">
   <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
-  {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">En février et mars, la plupart des alertes sont des écobuages, souvent autorisés. Les satellites passent quelques fois par jour et la page est publiée le matin.</span>{% endcall %}
+  {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">Environ la moitié des alertes de l'année sont des écobuages, surtout en février et mars, souvent autorisés : le flux les annonce comme « Écobuage probable ». Les satellites passent quelques fois par jour et la page est publiée une fois par jour.</span>{% endcall %}
 </aside>
 {% endblock %}

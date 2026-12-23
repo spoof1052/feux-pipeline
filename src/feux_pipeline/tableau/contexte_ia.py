@@ -23,8 +23,9 @@ DEFINITIONS = "\n".join(
         "- Feu probable : détection ni de confiance faible, ni sur un site industriel ou une"
         " source de chaleur persistante.",
         "- Maille : carré d'environ 1 km². Mailles-jours : somme, jour par jour, des mailles"
-        " avec au moins un feu probable. C'est la mesure de référence, moins sensible que le"
-        " nombre de détections au nombre de satellites en service.",
+        " avec au moins un feu probable. C'est la mesure de référence, pas une surface"
+        " brûlée. Elle augmente avec les satellites en service (environ trois fois plus depuis"
+        " VIIRS en 2012) : ne pas comparer les années d'avant et d'après.",
         "- Épisode : groupe de mailles-jours voisines dans l'espace et le temps (un même"
         " incendie, à peu près).",
         "- Densité : mailles-jours pour 10 000 km².",

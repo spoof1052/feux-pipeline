@@ -138,7 +138,7 @@ def test_modis_and_viirs_share_raw_table(settings):
 
 def test_main_without_key_returns_2(monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("FIRMS_MAP_KEY", raising=False)
+    monkeypatch.setenv("FIRMS_MAP_KEY", "")  # vide : un .env local ne la remplace pas
     assert ingest.main([]) == 2
     assert "FIRMS_MAP_KEY" in capsys.readouterr().err
 

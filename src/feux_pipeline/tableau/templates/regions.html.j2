@@ -4,7 +4,7 @@
 <h2>Quelles régions brûlent le plus ?</h2>
 <p class="aide">
   Deux classements : en volume, qui favorise les grandes régions, et rapporté à la surface, qui les compare à taille égale.
-  {% call info("Calcul") %}Du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}. La densité est rapportée à 10 000 km² de territoire.{% endcall %}
+  {% call info("Calcul") %}Du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}. La densité est rapportée à 10 000 km² de territoire. Depuis 2012, les satellites VIIRS voient plus de petits feux : les années récentes pèsent plus lourd dans le total.{% endcall %}
 </p>
 
 {% include "_filtres.html.j2" %}
