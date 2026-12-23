@@ -127,7 +127,7 @@ cp .env.example .env         # puis renseigner FIRMS_MAP_KEY
 uv run feux-ingest           # 1er lancement : 10 derniers jours ; ensuite : incrémental
 uv run feux-ref              # contours des départements et sites industriels (une fois)
 uv run feux-bdiff            # feux déclarés (exports BDIFF de data/bdiff/) et contours de leurs communes
-uv run feux-effis            # surfaces brûlées EFFIS en France (fichier de 260 Mo, rechargé chaque semaine)
+uv run feux-effis            # surfaces brûlées EFFIS en France (fichier de 260 Mo, rechargé quand les exports BDIFF changent)
 uv run feux-occupation-sol   # occupation du sol de chaque maille (Corine Land Cover 2018, calculée une fois)
 uv run feux-meteo            # météo quotidienne par département (rattrapage par morceaux, quota Open-Meteo)
 uv run feux-publish          # dbt build + contrôles, puis publication si tout est vert

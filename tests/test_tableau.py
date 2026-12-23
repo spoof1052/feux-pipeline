@@ -118,6 +118,8 @@ def ecrire_publication(dossier: Path, *, annees_completes: tuple[int, ...] = ())
             ('93-2026-12', '93', 2026, 12, date '2026-12-01', 2, 3, 2, 4, false)
         ) as t(region_mois_id, code_region, annee, numero_mois, mois, nb_mailles_jours,
                nb_detections, nb_jours_avec_feu, nb_jours_couverts, est_mois_complet)
+        cross join (select 0 as nb_mailles_jours_ecobuage, 0 as nb_mailles_jours_agricole,
+            0 as nb_mailles_jours_brulage_isole)
         """,
     )
     table(
@@ -371,8 +373,6 @@ def test_vue_ensemble(publication: Path):
     assert ctx["periode"]["nb_jours"] == 4
     assert ctx["nb_departements_touches"] == 2
     assert ctx["nb_mailles_jours"] == 2
-    # les jours sans feu sont présents avec 0, pour ne pas fausser la série
-    assert [j["mailles"] for j in ctx["jours"]] == [1, 0, 1, 0]
 
 
 def _remplacer(publication: Path, table: str, sql: str) -> None:
@@ -418,13 +418,14 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
     _remplacer(
         publication,
         "agg_feux_mois_region",
-        "insert into t values ('93-2026-09', '93', 2026, 9, date '2026-09-01', 1, 1, 1, 30, true)",
+        "insert into t values "
+        "('93-2026-09', '93', 2026, 9, date '2026-09-01', 1, 1, 1, 30, true, 0, 0, 0)",
     )
     pub = ouvrir(publication)
     ctx = pages.saison(pub)
     pub.fermer()
     traces = _traces(ctx["chaleur"])
-    assert [t["meta"] for t in traces] == [["2026", "defaut"]] * 2
+    assert [t["meta"] for t in traces] == [["2026", "defaut"]] * 2 + [["2026", "tous"]] * 2
     assert traces[0]["y"] == ["France entière"]
     assert traces[0]["z"][0][8] == 1  # France = somme des régions
     ligne = traces[1]["z"][0]
@@ -440,26 +441,16 @@ def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
     _remplacer(
         publication,
         "agg_feux_mois_region",
-        "alter table t add column nb_mailles_jours_ecobuage bigint default 0; "
-        "alter table t add column nb_mailles_jours_agricole bigint default 0; "
         "update t set nb_mailles_jours_ecobuage = 1, nb_mailles_jours_agricole = 1 "
         "where numero_mois = 11",
     )
     pub = ouvrir(publication)
     ctx = pages.saison(pub)
     pub.fermer()
-    assert ctx["filtre_ecobuages"]
     traces = _traces(ctx["chaleur"])
     assert [t["visible"] for t in traces] == [True, True, False, False]
     assert [t["meta"][1] for t in traces] == ["defaut", "defaut", "tous", "tous"]
     assert traces[1]["z"][0][10:] == [1, 2] and traces[3]["z"][0][10:] == [3, 2]
-
-
-def test_chaleur_sans_colonnes_de_type_ne_filtre_pas(publication: Path):
-    # Publication antérieure aux écobuages : une seule trace, pas de case à cocher.
-    ctx = pages.saison(ouvrir(publication))
-    assert not ctx["filtre_ecobuages"]
-    assert '"visible":false' not in ctx["chaleur"].replace(" ", "")
 
 
 def test_regions_volume_et_densite(publication: Path):
@@ -495,7 +486,8 @@ def test_saison_sans_historique_ne_trace_rien(publication: Path):
     assert ctx["saisons_completes"] == []
     # carte de chaleur : une seule année, pas d'année type ; décembre collecté en partie
     traces = _traces(ctx["chaleur"])
-    assert len(traces) == 2  # France entière, puis les régions
+    # France entière, puis les régions ; sans les brûlages, puis (masquées) avec
+    assert len(traces) == 4
     assert traces[1]["customdata"][0][10:] == ["", "<br>collecté 4 jours sur 31"]
 
 
@@ -610,12 +602,14 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
             "mois": d(2024, 8, 1),
             "nom_region": "Corse",
             "nb_mailles_jours": 10,
+            "nb_mailles_jours_vegetation": 10,
             "est_mois_complet": True,
         },
         {
             "mois": d(2025, 8, 1),
             "nom_region": "Corse",
             "nb_mailles_jours": 30,
+            "nb_mailles_jours_vegetation": 30,
             "est_mois_complet": True,
         },
         # incomplet : ignoré dans la moyenne
@@ -623,17 +617,19 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
             "mois": d(2026, 8, 1),
             "nom_region": "Corse",
             "nb_mailles_jours": 99,
+            "nb_mailles_jours_vegetation": 99,
             "est_mois_complet": False,
         },
         {
             "mois": d(2025, 3, 1),
             "nom_region": "Bretagne",
             "nb_mailles_jours": 4,
+            "nb_mailles_jours_vegetation": 4,
             "est_mois_complet": True,
         },
     ]
     couverts = {r["mois"]: 31 for r in par_mois}
-    vues = pages._vues_chaleur(par_mois, ["Corse", "Bretagne"], couverts, filtre=False)
+    vues = pages._vues_chaleur(par_mois, ["Corse", "Bretagne"], couverts)
     assert [v["nom"] for v in vues] == ["moyenne", "2026", "2025", "2024"]
     moyenne = vues[0]
     assert moyenne["titre"] == "Année type (2024-2025)"
@@ -644,17 +640,14 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
     assert vues[2]["z"][0][7] == 30 and vues[2]["z"][1][2] == 4 and vues[2]["z"][0][0] is None
     # une seule année par mois : pas d'année type
     seules = par_mois[:1] + par_mois[3:]
-    vues = pages._vues_chaleur(seules, ["Corse"], couverts, filtre=False)
+    vues = pages._vues_chaleur(seules, ["Corse"], couverts)
     assert "moyenne" not in [v["nom"] for v in vues]
 
 
-def test_accueil_longue_periode_une_ligne_par_instrument(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(pages, "JOURS_MAX_SERIE_QUOTIDIENNE", 2)
-    dossier = ecrire_publication(tmp_path / "p")
-    pub = ouvrir(dossier)
+def test_accueil_une_ligne_par_instrument(publication: Path):
+    pub = ouvrir(publication)
     ctx = pages.vue_ensemble(pub)
     pub.fermer()
-    assert ctx["jours"] == []
     # décembre 2026 : VIIRS voit 1 maille-jour (a et b, même maille, même jour), MODIS 1
     assert ctx["annees_serie"] == [{"annee": 2026, "MODIS": 1, "VIIRS": 1}]
     assert "serie-annuelle" in ctx["serie"]
@@ -903,11 +896,6 @@ def test_coordonnee_reste_dans_sa_maille():
 def test_nom_de_tuile():
     assert exploration.nom_tuile(44.5, -0.9) == "44_-1"
     assert exploration.nom_tuile(43.0, 5.99) == "43_5"
-
-
-def test_emprises_des_departements():
-    geo = {"features": [{"id": "13", "geometry": carre(5, 43)}]}
-    assert exploration.emprises_departements(geo) == {"13": [5, 43, 6, 44]}
 
 
 def test_page_de_recherche(publication: Path):

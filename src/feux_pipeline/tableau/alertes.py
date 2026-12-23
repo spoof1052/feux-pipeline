@@ -29,23 +29,12 @@ FICHIER_FLUX = "alertes.xml"
 VEGETATION = "végétation naturelle"
 AGRICOLE = "agricole"
 
-
-def _colonnes(pub: Publication) -> set[str]:
-    return {c[0] for c in pub.con.execute("select * from agg_episodes limit 0").description}
-
-
-def _seuil_sql(pub: Publication) -> str:
-    """Seuil de mailles-jours de chaque épisode (NULL : jamais d'alerte, feu agricole).
-
-    Sans la colonne `type_feu` (base antérieure à l'étape 14), seul le seuil de taille joue.
-    """
-    if "type_feu" not in _colonnes(pub):
-        return f"{SEUIL_TOUS}"
-    return f"""case
-        when e.type_feu = '{VEGETATION}' then {SEUIL_VEGETATION}
-        when e.type_feu = '{AGRICOLE}' then null
-        else {SEUIL_TOUS}
-    end"""
+# Seuil de mailles-jours de chaque épisode (NULL : jamais d'alerte, feu agricole).
+SEUIL_SQL = f"""case
+    when e.type_feu = '{VEGETATION}' then {SEUIL_VEGETATION}
+    when e.type_feu = '{AGRICOLE}' then null
+    else {SEUIL_TOUS}
+end"""
 
 
 def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
@@ -54,12 +43,10 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
     `date_alerte` est le jour où l'épisode a franchi son seuil : un feu qui grandit sur
     trois jours n'alerte qu'au troisième, et le flux le date de ce jour-là.
     """
-    type_feu = "e.type_feu" if "type_feu" in _colonnes(pub) else "null"
-    part = "e.part_vegetation_naturelle" if "type_feu" in _colonnes(pub) else "null"
     return pub.lignes(
         f"""
         with candidats as (
-            select e.*, {_seuil_sql(pub)} as seuil, {type_feu} as type, {part} as part_vn
+            select e.*, {SEUIL_SQL} as seuil
             from agg_episodes as e
             where e.date_fin >= ?
         ),
@@ -77,8 +64,8 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
         select
             c.episode_id, c.libelle, c.code_departement, c.nom_departement,
             c.date_debut, c.date_fin, c.nb_jours, c.nb_mailles, c.nb_mailles_jours,
-            c.nb_detections, c.latitude, c.longitude, c.type as type_feu,
-            c.part_vn as part_vegetation_naturelle,
+            c.nb_detections, c.latitude, c.longitude, c.type_feu,
+            c.part_vegetation_naturelle,
             min(k.date_acquisition) as date_alerte
         from candidats as c
         join cumul as k on k.episode_id = c.episode_id and k.mailles_jours_cumulees >= c.seuil
@@ -103,12 +90,11 @@ def en_cours(pub: Publication) -> dict[str, Any]:
     actifs = [e for e in recentes if e["date_fin"] >= debut_en_cours]
     ids = [e["episode_id"] for e in actifs]
     # Épisodes actifs qui n'alertent pas : pour dire ce que la page laisse de côté.
-    type_feu = "type_feu" if "type_feu" in _colonnes(pub) else "null"
     autres = pub.lignes(
         f"""
         select
-            count(*) filter (where {type_feu} = '{AGRICOLE}') as agricoles,
-            count(*) filter (where coalesce({type_feu}, '') <> '{AGRICOLE}') as petits
+            count(*) filter (where type_feu = '{AGRICOLE}') as agricoles,
+            count(*) filter (where coalesce(type_feu, '') <> '{AGRICOLE}') as petits
         from agg_episodes
         where date_fin >= ? and not list_contains(?, episode_id)
         """,

@@ -133,7 +133,7 @@ des produits MODIS ont été collectés tous les jours de juin à octobre.
 |---|---|---|
 | Épisodes de feu | requête récursive qui suit tous les chemins : coût en carré de la taille d'un épisode | propagation d'étiquettes avec `using key` (DuckDB 1.3+) : on ne fait repartir que les étiquettes qui viennent de changer. 227 000 mailles-jours synthétiques, dont 40 épisodes de ~1 800 : **2 s**. Mêmes épisodes que l'ancienne version sur la base de production (49 mailles-jours, identiques une à une) |
 | Rattachement aux départements | test « point dans polygone » de chaque point contre les 101 contours | rectangle englobant d'abord (comparaisons simples), polygone ensuite |
-| Accueil | une barre par jour | au-delà de 400 jours : une ligne par mois et par instrument |
+| Accueil | une barre par jour | une ligne par an et par instrument |
 | Page Saison | chronologie mois par mois | profil saisonnier (moyenne par mois de l'année, sur les mois entièrement collectés) + les 24 derniers mois |
 | Durée maximale du job | 30 min | 5 h 30 quand on lance un rattrapage, 30 min sinon |
 

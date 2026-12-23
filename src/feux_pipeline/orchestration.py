@@ -213,8 +213,8 @@ def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeR
     group_name="ingestion",
     description=(
         "Surfaces brûlées en France cartographiées par EFFIS (raw.effis_surfaces_brulees), "
-        "rechargées une fois par semaine. Non bloquant : en cas d'échec, les contours déjà "
-        "chargés sont gardés."
+        "rechargées quand les exports BDIFF changent. Non bloquant : en cas d'échec, "
+        "les contours déjà chargés sont gardés."
     ),
 )
 def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:

@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from feux_pipeline.tableau.donnees import Publication
+from feux_pipeline.tableau.exploration import MOIS_ETE
 
 FICHIER = "contexte-ia.md"
 
@@ -112,12 +113,13 @@ def resume(pub: Publication) -> str:
         "## 30 départements les plus touchés, toute la période",
         tableau(
             pub.lignes(
-                """
+                f"""
                 select d.nom_departement, d.code_departement, d.nom_region,
                     sum(a.nb_mailles_feu) as mailles,
                     round(sum(a.nb_mailles_feu) * 10000 / d.superficie_km2, 1) as densite,
                     round(100 * coalesce(sum(a.nb_mailles_feu) filter (
-                        where month(a.date_acquisition) between 6 and 10), 0)
+                        where month(a.date_acquisition)
+                            between {MOIS_ETE[0]} and {MOIS_ETE[1]}), 0)
                         / sum(a.nb_mailles_feu)) as part_ete
                 from agg_feux_jour_departement as a
                 join dim_departements as d using (code_departement)

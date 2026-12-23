@@ -31,7 +31,6 @@
 </section>
 
 <section aria-labelledby="titre-serie">
-  {% if annees_serie %}
   <h2 id="titre-serie">Année après année</h2>
   <p class="aide">Une courbe par satellite.
     {% call info("Pourquoi deux courbes") %}MODIS (pixels de 1 km) observe depuis 2000, VIIRS (375 m) depuis 2012 et voit des feux plus petits : les additionner ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes.{% endcall %}</p>
@@ -39,27 +38,12 @@
   <details>
     <summary>Voir les données</summary>
     <table>
-      <thead><tr><th scope="col">Année</th>{% for i in annees_serie[0].keys() if i != "annee" %}<th scope="col" class="nombre">{{ i }}</th>{% endfor %}</tr></thead>
+      <thead><tr><th scope="col">Année</th>{% for i in (annees_serie[0] if annees_serie else {}) if i != "annee" %}<th scope="col" class="nombre">{{ i }}</th>{% endfor %}</tr></thead>
       <tbody>
         {% for a in annees_serie %}<tr><td>{{ a.annee }}</td>{% for i, v in a.items() if i != "annee" %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}
       </tbody>
     </table>
   </details>
-  {% else %}
-  <h2 id="titre-serie">Jour après jour</h2>
-  <p class="aide">Surface vue en feu en France chaque jour, tous satellites confondus.
-    {% call info("Calcul") %}Le territoire est découpé en carrés d'environ 1 km² : on compte ceux où au moins un satellite a vu un feu. Une zone vue par deux satellites ne compte qu'une fois.{% endcall %}</p>
-  <figure class="graphique">{{ serie | safe }}</figure>
-  <details>
-    <summary>Voir les données</summary>
-    <table>
-      <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">km² en feu</th></tr></thead>
-      <tbody>
-        {% for j in jours %}<tr><td>{{ j.jour | date_fr }}</td><td class="nombre">{{ j.mailles | nombre }}</td></tr>{% endfor %}
-      </tbody>
-    </table>
-  </details>
-  {% endif %}
 </section>
 
 <section aria-labelledby="titre-questions">

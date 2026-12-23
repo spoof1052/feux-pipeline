@@ -10,7 +10,13 @@ import pytest
 import respx
 
 from feux_pipeline import bdiff
-from feux_pipeline.bdiff import BdiffError, lire_dossier, lire_export, parse_communes
+from feux_pipeline.bdiff import (
+    BdiffError,
+    contours_communes,
+    lire_dossier,
+    lire_export,
+    lire_geojson,
+)
 from feux_pipeline.reference import ReferentielError
 
 from .geo import collection, rectangle
@@ -95,7 +101,7 @@ def test_dossier_vide(tmp_path):
         lire_dossier(tmp_path)
 
 
-def test_parse_communes_ne_garde_que_les_communes_citees():
+def test_contours_communes_ne_garde_que_les_communes_citees():
     texte = json.dumps(
         {
             "type": "FeatureCollection",
@@ -105,7 +111,7 @@ def test_parse_communes_ne_garde_que_les_communes_citees():
             ],
         }
     )
-    lignes = parse_communes(texte, {"56179", "83126"})
+    lignes = contours_communes(lire_geojson(texte), {"56179", "83126"})
     assert [(code, nom, dep) for code, nom, dep, _ in lignes] == [("56179", "Pont-Scorff", "56")]
 
 
@@ -133,11 +139,11 @@ def test_centre_d_une_commune_en_plusieurs_morceaux():
     assert (lon, lat) == (pytest.approx(0.5), pytest.approx(0.5))
 
 
-def test_parse_communes_rejette_un_fichier_invalide():
+def test_lire_geojson_rejette_un_fichier_invalide():
     with pytest.raises(ReferentielError):
-        parse_communes("pas du json", {"1"})
+        lire_geojson("pas du json")
     with pytest.raises(ReferentielError):
-        parse_communes(collection([]).replace("FeatureCollection", "Feature"), {"1"})
+        lire_geojson(collection([]).replace("FeatureCollection", "Feature"))
 
 
 def _settings(settings, tmp_path, url=URL):
@@ -178,6 +184,31 @@ def test_run_charge_les_feux_et_leurs_communes(settings, tmp_path):
     con = duckdb.connect(str(s.duckdb_path))
     assert con.execute("select count(*) from raw.bdiff_incendies").fetchone() == (2,)
     con.close()
+
+
+@respx.mock
+def test_run_ne_recharge_que_si_les_exports_changent(settings, tmp_path):
+    s = _settings(settings, tmp_path)
+    respx.get(URL).mock(return_value=httpx.Response(200, text=_communes("56179", "83126")))
+
+    def feux_et_date():
+        bdiff.run(s)
+        con = duckdb.connect(str(s.duckdb_path))
+        try:
+            return con.execute(
+                "select count(*), max(loaded_at) from raw.bdiff_incendies"
+            ).fetchone()
+        finally:
+            con.close()
+
+    premier = feux_et_date()
+    assert feux_et_date() == premier
+    # Même nombre de feux, mais une surface corrigée : la table est réécrite.
+    chemin = s.bdiff_dir / "bdiff-2025.csv"
+    texte = chemin.read_text(encoding="utf-8")
+    chemin.write_text(texte.replace(FEU_1, FEU_1.replace("Estimées", "Mesurées")), encoding="utf-8")
+    corrige = feux_et_date()
+    assert corrige[0] == premier[0] and corrige[1] > premier[1]
 
 
 @respx.mock

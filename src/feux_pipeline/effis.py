@@ -10,7 +10,7 @@ laisser une cicatrice qu'EFFIS cartographie après coup.
 
 Le fichier est un shapefile zippé pour toute l'Europe (environ 260 Mo). Il est téléchargé sur
 disque, pas en mémoire, et seuls les contours français sont gardés. Comme il ne sert qu'aux
-feux déclarés (BDIFF, mise à jour une fois par an), un chargement par semaine suffit.
+feux déclarés, il n'est rechargé que quand les exports BDIFF changent (une fois par an).
 
 Licence : CC BY 4.0, « © European Union, 1995-2026 », source EFFIS.
 """
@@ -25,7 +25,7 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,6 @@ log = logging.getLogger("feux_pipeline.effis")
 PAYS = "FR"
 # En dessous, le fichier est suspect (tronqué, ou format changé) : on garde l'ancien.
 MIN_CONTOURS = 1000
-JOURS_ENTRE_CHARGEMENTS = 7
 DECIMALES = 5  # environ 1 m : bien plus fin que les 250 m de MODIS
 
 Contour = tuple[str, datetime, datetime | None, datetime | None, str, str, float | None, str, str]
@@ -185,24 +184,23 @@ def charger(
     return len(contours)
 
 
-def a_recharger(con: duckdb.DuckDBPyConnection, now: datetime) -> bool:
+def a_recharger(con: duckdb.DuckDBPyConnection) -> bool:
+    """Vrai si rien n'est chargé, ou si les feux déclarés ont changé depuis."""
     dernier = storage.scalaire(con, "select max(loaded_at) from raw.effis_surfaces_brulees")
-    return dernier is None or now - dernier >= timedelta(days=JOURS_ENTRE_CHARGEMENTS)
+    bdiff = storage.scalaire(con, "select max(loaded_at) from raw.bdiff_incendies")
+    return dernier is None or (bdiff is not None and bdiff > dernier)
 
 
 def run(
     settings: Settings, *, force: bool = False, http: httpx.Client | None = None
 ) -> dict[str, Any]:
-    """Recharge les surfaces brûlées françaises si le dernier chargement a plus d'une semaine."""
+    """Recharge les surfaces brûlées françaises si les feux déclarés ont changé."""
     now = datetime.now(UTC).replace(tzinfo=None)
     con = storage.connect(settings.duckdb_path)
     try:
-        if not force and not a_recharger(con, now):
+        if not force and not a_recharger(con):
             nb = storage.scalaire(con, "select count(*) from raw.effis_surfaces_brulees")
-            log.info(
-                "Surfaces brûlées EFFIS chargées il y a moins de %d jours : rien à faire",
-                JOURS_ENTRE_CHARGEMENTS,
-            )
+            log.info("Feux déclarés inchangés depuis le dernier chargement EFFIS : rien à faire")
             return {"contours": nb, "telecharge": False}
         with tempfile.TemporaryDirectory(prefix="effis-zip-") as tmp:
             chemin = Path(tmp) / "effis_layer.zip"
@@ -228,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="retélécharger même si le dernier chargement est récent",
+        help="retélécharger même si les feux déclarés n'ont pas changé",
     )
     args = parser.parse_args(argv)
     try:
