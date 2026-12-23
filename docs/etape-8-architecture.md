@@ -79,6 +79,8 @@ flowchart LR
         AJ[agg_feux_jour_departement]
         AM[agg_feux_mois_region]
         AS[agg_saison_region_annee]
+        IM[int_mailles_jours]
+        IV[int_mailles_jours_voisines]
         FM[fct_mailles_jours]
         AE[agg_episodes]
     end
@@ -102,7 +104,8 @@ flowchart LR
     FD --> AS
     MW --> AS
     MW --> AM
-    FD --> FM --> AE
+    FD --> IM --> IV --> FM --> AE
+    IM --> FM
     DD --> AE
     ME --> OE
     MD --> OE

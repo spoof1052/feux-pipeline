@@ -285,6 +285,35 @@ models:
       - name: est_mois_complet
         description: Vrai si tous les jours du mois ont été collectés.
 
+  - name: int_mailles_jours
+    description: >
+      Mailles-jours en feu avant leur rattachement à un épisode. Table de travail de
+      `fct_mailles_jours`, non publiée.
+    columns:
+      - name: maille_jour_id
+        description: Clé « AAAA-MM-JJ_maille ».
+        data_tests: [unique, not_null]
+
+  - name: int_mailles_jours_voisines
+    description: >
+      Couples de mailles-jours voisines dans l'espace et dans le temps (variables
+      episode_voisinage_mailles et episode_ecart_jours). Table de travail de
+      `fct_mailles_jours`, non publiée.
+    columns:
+      - name: depart
+        description: Première maille-jour du couple.
+      - name: arrivee
+        description: Seconde maille-jour du couple (le couple inverse existe aussi).
+
+  - name: int_detections_bdiff
+    description: >
+      Détections à rapprocher des feux déclarés, avec leur position en Lambert-93. Table de
+      travail de `fct_incendies_declares`, non publiée.
+    columns:
+      - name: detection_id
+        description: Identifiant de la détection.
+        data_tests: [unique, not_null]
+
   - name: fct_mailles_jours
     description: >
       Une ligne par maille (~1 km²) et par jour avec au moins un feu probable, rattachée à
@@ -538,35 +567,61 @@ unit_tests:
         - {region_annee_id: 93-2026-VIIRS, nb_mailles_feu: 10, nb_jours_avec_feu: 3, premier_jour_feu: '2026-06-01', date_debut_saison: '2026-06-01', date_fin_saison: '2026-08-01', date_pic: '2026-08-01', jour_debut_saison: 152, nb_jours_couverts: 153, nb_jours_saison: 153, est_saison_complete: true}
         - {region_annee_id: 93-2026-MODIS, nb_mailles_feu: 1, nb_jours_avec_feu: 1, premier_jour_feu: '2026-07-06', date_debut_saison: '2026-07-06', date_fin_saison: '2026-07-06', date_pic: '2026-07-06', jour_debut_saison: 187, nb_jours_couverts: 61, nb_jours_saison: 153, est_saison_complete: false}
 
-  - name: test_episodes_de_feu
+  - name: test_mailles_jours
     description: >
-      Des mailles-jours voisines (2 mailles, 1 jour) forment un même épisode, de proche en
-      proche ; une maille éloignée, ou la même maille trois jours plus tard, forme un autre
-      épisode. Les détections non probables sont ignorées.
-    model: fct_mailles_jours
+      Une ligne par maille et par jour ; les détections non probables sont ignorées.
+    model: int_mailles_jours
     given:
       - input: ref('fct_detections')
         rows:
-          # Épisode A : le feu avance d'une maille par jour vers l'est pendant 4 jours (chaîne).
           - {maille_id: '4300_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.005, frp_mw: 10.0, est_feu_probable: true}
           - {maille_id: '4300_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.006, longitude: 3.006, frp_mw: 5.0, est_feu_probable: true}
-          - {maille_id: '4300_302', date_acquisition: '2026-07-02', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.025, frp_mw: 1.0, est_feu_probable: true}
-          - {maille_id: '4300_304', date_acquisition: '2026-07-03', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.045, frp_mw: 1.0, est_feu_probable: true}
-          - {maille_id: '4301_306', date_acquisition: '2026-07-03', code_departement: '11', code_region: '76', latitude: 43.015, longitude: 3.065, frp_mw: 1.0, est_feu_probable: true}
-          # Épisode B : la première maille reprend 3 jours plus tard (trop tard pour être relié).
           - {maille_id: '4300_300', date_acquisition: '2026-07-07', code_departement: '11', code_region: '76', latitude: 43.005, longitude: 3.005, frp_mw: 2.0, est_feu_probable: true}
-          # Épisode C : même jour que A, mais à 3 mailles (trop loin).
-          - {maille_id: '4303_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.035, longitude: 3.005, frp_mw: 2.0, est_feu_probable: true}
-          # Ignorée : non probable, elle relierait A et C.
           - {maille_id: '4302_300', date_acquisition: '2026-07-01', code_departement: '11', code_region: '76', latitude: 43.025, longitude: 3.005, frp_mw: 2.0, est_feu_probable: false}
     expect:
       rows:
-        - {maille_jour_id: 2026-07-01_4300_300, episode_id: 2026-07-01_4300_300, nb_detections: 2}
-        - {maille_jour_id: 2026-07-02_4300_302, episode_id: 2026-07-01_4300_300, nb_detections: 1}
-        - {maille_jour_id: 2026-07-03_4300_304, episode_id: 2026-07-01_4300_300, nb_detections: 1}
-        - {maille_jour_id: 2026-07-03_4301_306, episode_id: 2026-07-01_4300_300, nb_detections: 1}
-        - {maille_jour_id: 2026-07-07_4300_300, episode_id: 2026-07-07_4300_300, nb_detections: 1}
-        - {maille_jour_id: 2026-07-01_4303_300, episode_id: 2026-07-01_4303_300, nb_detections: 1}
+        - {maille_jour_id: 2026-07-01_4300_300, ligne: 4300, colonne: 300, nb_detections: 2, frp_total_mw: 15.0}
+        - {maille_jour_id: 2026-07-07_4300_300, ligne: 4300, colonne: 300, nb_detections: 1, frp_total_mw: 2.0}
+
+  - name: test_mailles_jours_voisines
+    description: Voisines à 2 mailles et 1 jour au plus ; à 3 mailles ou 2 jours, non.
+    model: int_mailles_jours_voisines
+    given:
+      - input: ref('int_mailles_jours')
+        rows:
+          - {maille_jour_id: a, date_acquisition: '2026-07-01', ligne: 4300, colonne: 300}
+          - {maille_jour_id: b, date_acquisition: '2026-07-02', ligne: 4300, colonne: 302}
+          - {maille_jour_id: trop_loin, date_acquisition: '2026-07-01', ligne: 4303, colonne: 300}
+          - {maille_jour_id: trop_tard, date_acquisition: '2026-07-04', ligne: 4300, colonne: 300}
+    expect:
+      rows:
+        - {depart: a, arrivee: b}
+        - {depart: b, arrivee: a}
+
+  - name: test_episodes_de_feu
+    description: >
+      Des mailles-jours reliées de proche en proche forment un même épisode, nommé d'après la
+      plus petite ; une maille-jour sans voisine forme le sien.
+    model: fct_mailles_jours
+    given:
+      - input: ref('int_mailles_jours')
+        rows:
+          - {maille_jour_id: 2026-07-01_a, nb_detections: 2}
+          - {maille_jour_id: 2026-07-02_b, nb_detections: 1}
+          - {maille_jour_id: 2026-07-03_c, nb_detections: 1}
+          - {maille_jour_id: 2026-07-07_seule, nb_detections: 1}
+      - input: ref('int_mailles_jours_voisines')
+        rows:
+          - {depart: 2026-07-01_a, arrivee: 2026-07-02_b}
+          - {depart: 2026-07-02_b, arrivee: 2026-07-01_a}
+          - {depart: 2026-07-02_b, arrivee: 2026-07-03_c}
+          - {depart: 2026-07-03_c, arrivee: 2026-07-02_b}
+    expect:
+      rows:
+        - {maille_jour_id: 2026-07-01_a, episode_id: 2026-07-01_a, nb_detections: 2}
+        - {maille_jour_id: 2026-07-02_b, episode_id: 2026-07-01_a, nb_detections: 1}
+        - {maille_jour_id: 2026-07-03_c, episode_id: 2026-07-01_a, nb_detections: 1}
+        - {maille_jour_id: 2026-07-07_seule, episode_id: 2026-07-07_seule, nb_detections: 1}
 
 
   - name: test_grand_feu_par_satellite_de_reference
