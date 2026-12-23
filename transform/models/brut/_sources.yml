@@ -185,9 +185,11 @@ sources:
 
   - name: bdiff
     description: >
-      Feux de forêt déclarés, Base de données sur les incendies de forêts en France
-      (bdiff.agriculture.gouv.fr). Exports CSV versés sans modification dans data/bdiff/ et
-      chargés par `feux-bdiff`.
+      Feux de forêt déclarés, BDIFF, https://bdiff.agriculture.gouv.fr (ministère de
+      l'Agriculture et IGN). Licence Ouverte 2.0 selon data.gouv.fr, confirmation demandée à
+      l'IGN. Feux de 2006 à 2025, exportés le 11 décembre 2026. Les exports CSV sont versés
+      sans modification dans data/bdiff/ et chargés par `feux-bdiff`.
+      https://www.data.gouv.fr/datasets/base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff
     schema: raw
     tables:
       - name: bdiff_incendies

@@ -1,3 +1,6 @@
+{% macro source_bdiff(transformee=false) -%}
+<a href="{{ url_bdiff }}">BDIFF, {{ url_bdiff }}</a> · <a href="{{ url_data_gouv_bdiff }}">fiche data.gouv.fr</a> · {{ licence_bdiff }} · 2006-2025, export du {{ date_export_bdiff }}{% if transformee %} · version transformée par l'auteur de ce projet{% endif %}
+{%- endmacro %}
 {# Bulle d'information : un « i » survolable (ou touché, ou atteint au clavier) qui garde les
    explications techniques hors du texte courant. Usage : {% call info() %}texte{% endcall %} #}
 {% macro info(libelle="En savoir plus") -%}

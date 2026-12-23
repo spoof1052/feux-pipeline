@@ -446,6 +446,10 @@ models:
       Chaque feu de forêt déclaré (BDIFF) et ce que les satellites en ont vu : un feu est
       « vu » si un feu probable tombe dans sa commune ou à moins de `bdiff_distance_km` de sa
       limite, entre `bdiff_jours_avant` jour avant l'alerte et `bdiff_jours_apres` jours après.
+      Source : https://bdiff.agriculture.gouv.fr ; Licence Ouverte 2.0 selon data.gouv.fr,
+      confirmation demandée à l'IGN ; feux 2006-2025 exportés le 11 décembre 2026. Cette table
+      croise les feux déclarés avec les détections satellite : une version transformée par
+      l'auteur de ce projet.
     columns:
       - name: incendie_id
         description: Identifiant « année-département-numéro ».
@@ -492,6 +496,9 @@ models:
     description: >
       Taux de détection des feux déclarés, par année et classe de surface, sur les feux de
       métropole dont la commune est localisée.
+      Source : https://bdiff.agriculture.gouv.fr ; Licence Ouverte 2.0 selon data.gouv.fr,
+      confirmation demandée à l'IGN ; feux 2006-2025 exportés le 11 décembre 2026. Agrégat
+      d'une version transformée par l'auteur de ce projet, croisant la BDIFF et les détections.
     columns:
       - name: annee_classe_id
         description: Identifiant « année-classe ».

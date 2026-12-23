@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import info, source_bdiff %}
 {% block contenu %}
 <h2>Les satellites voient-ils les feux déclarés ?</h2>
 {% if not total.nb_localises %}
@@ -76,5 +76,6 @@
   <strong>À lire avec prudence :</strong> la BDIFF ne donne que la commune de départ, pas la position du feu.
   {% call info("Les limites") %}<span class="ligne">Un feu satellite voisin, sans rapport, peut être pris pour un feu déclaré, surtout dans les grandes communes en été. À l'inverse, un grand feu peut s'être déplacé à plusieurs kilomètres, ou avoir brûlé entre deux passages de satellite.</span><span class="ligne">La BDIFF ne recense que les feux de forêt, maquis et garrigue, pas les feux agricoles. EFFIS ne distingue pas un incendie d'un brûlage dirigé.</span>{% endcall %}
 </aside>
+<p class="aide"><small>{{ source_bdiff(transformee=true) }}</small></p>
 {% endif %}
 {% endblock %}

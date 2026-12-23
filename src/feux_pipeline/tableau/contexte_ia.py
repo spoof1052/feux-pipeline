@@ -10,6 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.tableau.donnees import Publication
 from feux_pipeline.tableau.exploration import MOIS_ETE
 
@@ -31,6 +32,8 @@ DEFINITIONS = "\n".join(
         "- Densité : mailles-jours pour 10 000 km².",
         "- BDIFF : base nationale des feux de forêt déclarés. Un feu déclaré est « vu » si un"
         " satellite (FIRMS) ou un contour EFFIS le recoupe.",
+        f"- Source BDIFF : {SOURCE_BDIFF} Les tables croisées avec les satellites sont une "
+        "version transformée par l'auteur de ce projet.",
         "- Une détection satellite n'est pas un incendie confirmé. Les petits feux et les feux"
         " sous nuages échappent aux satellites.",
     ]

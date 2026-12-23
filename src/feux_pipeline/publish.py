@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 
 from feux_pipeline import non_regression, observabilite, storage, transform
+from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings
 
 if TYPE_CHECKING:
@@ -192,6 +193,7 @@ def publier(
             suivi.statut = observabilite.AVERTISSEMENT
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
+        "source_bdiff": SOURCE_BDIFF,
         "run_id": run_id,
         "controles": {s.name: dict(s.statuses) for s in steps},
         "alertes": sum(s.statuses.get("warn", 0) for s in steps) + len(verdict.alertes),

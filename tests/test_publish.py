@@ -59,6 +59,9 @@ def test_publishes_when_all_green(pub_settings):
     )
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["alertes"] == 1
+    assert "https://bdiff.agriculture.gouv.fr" in manifest["source_bdiff"]
+    assert "Licence Ouverte 2.0" in manifest["source_bdiff"]
+    assert "11 décembre 2026" in manifest["source_bdiff"]
     assert manifest["lignes"]["fct_detections"] == 2
     assert manifest["lignes"]["obs_executions"] == 2
     # Observabilité : les trois étapes sont enregistrées, sous l'identifiant du manifeste.

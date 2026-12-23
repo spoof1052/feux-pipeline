@@ -28,6 +28,13 @@ from pathlib import Path
 import duckdb
 
 from feux_pipeline import transform
+from feux_pipeline.bdiff import (
+    DATE_EXPORT_BDIFF,
+    LICENCE_BDIFF,
+    SOURCE_BDIFF,
+    URL_BDIFF,
+    URL_DATA_GOUV_BDIFF,
+)
 
 log = logging.getLogger("feux_pipeline.donnees_ouvertes")
 
@@ -64,7 +71,9 @@ COUCHES = (
     ),
     CoucheGeo(
         "fct_incendies_declares",
-        "Feux de forêt déclarés (BDIFF), au centre de leur commune, avec leur détection.",
+        "Version transformée par l'auteur de ce projet : feux BDIFF croisés avec les "
+        "détections satellite, au centre de leur commune. "
+        f"Source : {URL_BDIFF} ; {LICENCE_BDIFF} ; export du {DATE_EXPORT_BDIFF}.",
         f"""
         select i.*, case when c.longitude is not null then {_point("c")} end as geometry
         from fct_incendies_declares as i
@@ -84,8 +93,8 @@ COUCHES = (
 
 LICENCES = (
     "Détections : NASA FIRMS (données libres, citer la source). "
-    "Feux déclarés : BDIFF (https://bdiff.agriculture.gouv.fr), droits de reproduction réservés : "
-    "lire ses mentions légales avant toute réutilisation. "
+    f"Feux déclarés : {SOURCE_BDIFF} Lire les mentions légales BDIFF avant toute réutilisation. "
+    "Les CSV d'origine dans data/bdiff/ sont conservés sans modification. "
     "Contours des départements : data.gouv.fr, ODbL (partage à l'identique). "
     "Surfaces brûlées : EFFIS, Copernicus. Occupation du sol : Corine Land Cover, SDES."
 )
@@ -197,6 +206,10 @@ select * from 'https://spoof1052.github.io/feux-pipeline/donnees/geo/agg_episode
 order by nb_mailles_jours desc limit 10;</code></pre>
 <p>QGIS 3.32 et plus, et GDAL 3.8 et plus, ouvrent aussi ces fichiers directement.</p>
 <h2>Licences</h2>
+<p><a href="{URL_BDIFF}">BDIFF, {URL_BDIFF}</a> (ministère de l'Agriculture et IGN) ;
+<a href="{URL_DATA_GOUV_BDIFF}">fiche data.gouv.fr</a> ;
+<a href="{URL_BDIFF}/mentions-legales">mentions légales</a>. Version transformée par l'auteur du
+projet : feux déclarés croisés avec les détections satellite.</p>
 <p>{e(LICENCES)}</p>
 </main>
 </body>

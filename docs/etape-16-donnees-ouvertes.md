@@ -5,7 +5,7 @@
 | Adresse sur le site | Contenu |
 |---|---|
 | `donnees/index.html` | Catalogue : fichiers, lignes, taille, colonnes, licences, exemples de lecture |
-| `donnees/geo/*.parquet` | Tables principales en GeoParquet : `fct_detections`, `fct_mailles_jours`, `agg_episodes` (points), `fct_incendies_declares` (centre de la commune), `dim_departements` (contours) |
+| `donnees/geo/*.parquet` | Tables principales en GeoParquet : `fct_detections`, `fct_mailles_jours`, `agg_episodes` (points), `fct_incendies_declares` (version transformée par l'auteur du projet, feux croisés avec les détections, centre de la commune), `dim_departements` (contours) |
 | `donnees/geo/catalogue.json` | Le même catalogue, lisible par une machine |
 | `dbt/index.html` | Documentation dbt : modèles, colonnes, tests et schéma de lignée, en un seul fichier |
 
@@ -37,3 +37,5 @@ Le résultat est une étape `non_regression` de l'observabilité (rapport du run
 
 - Le premier passage n'a pas de référence : il enregistre les chiffres sans rien comparer.
 - La génération de la documentation dbt et le GeoParquet sur les vrais modèles ne sont vérifiés qu'en CI (extension spatiale indisponible dans mon bac à sable).
+
+**BDIFF.** Source : [BDIFF, https://bdiff.agriculture.gouv.fr](https://bdiff.agriculture.gouv.fr) (ministère de l'Agriculture et IGN), [fiche data.gouv.fr](https://www.data.gouv.fr/datasets/base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff). Licence Ouverte 2.0 selon data.gouv.fr, confirmation demandée à l'IGN. Les feux 2006-2025 ont été exportés le 11 décembre 2026. `fct_incendies_declares` et `agg_bdiff_detection` sont des versions transformées par l'auteur du projet ; les CSV `data/bdiff/` restent inchangés.

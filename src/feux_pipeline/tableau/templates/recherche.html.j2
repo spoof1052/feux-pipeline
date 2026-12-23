@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import info, source_bdiff %}
 {% block contenu %}
 <h2>Des feux près de chez moi ?</h2>
 <p class="aide">
@@ -59,6 +59,7 @@
     <thead><tr><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu par satellite ?</th><th scope="col" class="nombre">Détections</th></tr></thead>
     <tbody></tbody>
   </table>
+  <p class="aide"><small>{{ source_bdiff(transformee=true) }}</small></p>
   <p class="aide"><small>Lien direct vers cette recherche : <a id="lien-recherche" href="#"></a></small></p>
 </section>
 

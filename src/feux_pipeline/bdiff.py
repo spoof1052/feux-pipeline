@@ -1,13 +1,16 @@
 """Feux de forêt déclarés (BDIFF) et contours des communes où ils ont eu lieu.
 
-La Base de données sur les incendies de forêts en France (BDIFF, bdiff.agriculture.gouv.fr)
+La Base de données sur les incendies de forêts en France (BDIFF, https://bdiff.agriculture.gouv.fr)
 recense chaque feu de forêt déclaré depuis 2006 : commune, date et heure de la première
 alerte, surface parcourue. Elle répond à la question 3 du projet : quelle part des feux
 déclarés les satellites détectent-ils ?
 
 La BDIFF n'a pas d'API. Les exports CSV se font à la main sur le site (une fois par an
 suffit : la base est validée par campagne) et sont versés tels quels dans `data/bdiff/`.
-Les mentions légales autorisent cette reproduction sans modification, en citant la source.
+Source : ministère de l'Agriculture et IGN. La licence annoncée par data.gouv.fr est la Licence
+Ouverte 2.0, à confirmer auprès de l'IGN. Les feux vont de 2006 à 2025, exportés le 11 décembre
+2026. Les CSV sont conservés sans modification ; les tables croisées avec les détections sont
+une version transformée par l'auteur de ce projet.
 
 Un export commence par deux lignes d'information (nombre d'incendies, critères), puis
 l'en-tête. Le chargement cherche l'en-tête au lieu de supposer sa position : un export
@@ -45,6 +48,18 @@ from feux_pipeline.reference import ReferentielError, download
 from feux_pipeline.tableau.carto import simplifier_geometrie
 
 log = logging.getLogger("feux_pipeline.bdiff")
+
+URL_BDIFF = "https://bdiff.agriculture.gouv.fr"
+URL_DATA_GOUV_BDIFF = (
+    "https://www.data.gouv.fr/datasets/base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff"
+)
+LICENCE_BDIFF = "Licence Ouverte 2.0 selon data.gouv.fr, confirmation demandée à l'IGN"
+DATE_EXPORT_BDIFF = "11 décembre 2026"
+SOURCE_BDIFF = (
+    f"BDIFF, {URL_BDIFF} (ministère de l'Agriculture et IGN) ; "
+    f"fiche data.gouv.fr : {URL_DATA_GOUV_BDIFF} ; {LICENCE_BDIFF} ; "
+    "feux de 2006 à 2025, exportés le " + DATE_EXPORT_BDIFF + "."
+)
 
 # Colonnes de l'export utilisées, et leur nom dans raw.bdiff_incendies.
 COLONNES = {

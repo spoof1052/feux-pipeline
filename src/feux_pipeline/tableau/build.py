@@ -26,6 +26,12 @@ from dotenv import load_dotenv
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 from plotly.offline import get_plotlyjs
 
+from feux_pipeline.bdiff import (
+    DATE_EXPORT_BDIFF,
+    LICENCE_BDIFF,
+    URL_BDIFF,
+    URL_DATA_GOUV_BDIFF,
+)
 from feux_pipeline.publish import TABLES, TABLES_PREDICTION
 from feux_pipeline.tableau import alertes, contexte_ia, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
@@ -161,6 +167,12 @@ def environnement() -> Environment:
     env.filters["nombre"] = nombre
     env.filters["date_fr"] = date_fr
     env.filters["versionne"] = versionne
+    env.globals.update(
+        url_bdiff=URL_BDIFF,
+        url_data_gouv_bdiff=URL_DATA_GOUV_BDIFF,
+        licence_bdiff=LICENCE_BDIFF,
+        date_export_bdiff=DATE_EXPORT_BDIFF,
+    )
     return env
 
 

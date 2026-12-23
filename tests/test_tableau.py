@@ -1284,3 +1284,23 @@ def test_contours_orientes_pour_d3():
     # Déjà dans le bon sens : inchangé (et MultiPolygon traité morceau par morceau).
     multi = carto.orienter_pour_d3({"type": "MultiPolygon", "coordinates": [[exterieur[::-1]]]})
     assert multi["coordinates"] == [[exterieur[::-1]]]
+
+
+def test_source_bdiff_sur_toutes_les_pages(publication: Path, tmp_path: Path):
+    sortie = tmp_path / "site-bdiff"
+    build.generer(publication, sortie)
+    for page in pages.PAGES:
+        html = (sortie / page.fichier).read_text(encoding="utf-8")
+        assert "BDIFF, https://bdiff.agriculture.gouv.fr</a>" in html
+        assert "base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff" in html
+        assert "Licence Ouverte 2.0" in html
+        assert "11 décembre 2026" in html
+        assert "http:" + "//bdiff" not in html
+    for nom in ("detection.html", "recherche.html", "methode.html"):
+        html = (sortie / nom).read_text(encoding="utf-8")
+        assert "version transformée par l'auteur de ce projet" in html
+    contexte = (sortie / "donnees" / "contexte-ia.md").read_text(encoding="utf-8")
+    assert "est « vu » si un satellite (FIRMS) ou un contour EFFIS le recoupe" in contexte
+    assert "Source BDIFF" in contexte
+    assert "https://bdiff.agriculture.gouv.fr" in contexte
+    assert "version transformée par l'auteur de ce projet" in contexte
