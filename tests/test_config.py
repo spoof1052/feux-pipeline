@@ -31,7 +31,7 @@ def test_parse_sources_invalid(raw):
 
 def test_missing_key_is_explicit(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)  # aucun .env lu
-    monkeypatch.delenv("FIRMS_MAP_KEY", raising=False)
+    monkeypatch.setenv("FIRMS_MAP_KEY", "")  # vide : un .env local ne la remplace pas
     with pytest.raises(ConfigError, match="FIRMS_MAP_KEY"):
         load_settings()
 

@@ -7,12 +7,6 @@ on:
     # 05:17 UTC (06:17 à Paris en hiver, 07:17 en été). Une minute « impaire » pour éviter
     # l'heure pile, où GitHub retarde souvent les tâches planifiées.
     - cron: "17 5 * * *"
-    # Rattrapage de la météo (Open-Meteo) : deux exécutions de plus chaque nuit, juste après
-    # la remise à zéro du quota journalier (minuit UTC), à plus d'une heure d'écart pour
-    # le quota horaire. 00:31 et 02:07 UTC = 01:31 et 03:07 à Paris en hiver. Le job
-    # « garde » les rend inutiles (rien ne tourne) dès que l'historique est complet.
-    - cron: "31 0 * * *"
-    - cron: "7 2 * * *"
   workflow_dispatch: # lancement manuel depuis l'onglet Actions
     inputs:
       # Étape 9 : rattrapage de l'historique, à lancer une fois (puis seulement pour reprendre
@@ -48,50 +42,7 @@ env:
   UV_NO_SYNC: "1"
 
 jobs:
-  # Exécutions de nuit seulement : compte les départements dont la météo reste à rattraper.
-  # S'il n'en reste plus, le pipeline ne tourne pas (celui de 05:17 suffit). En cas de
-  # doute (base ou release illisible), le pipeline tourne quand même.
-  garde:
-    if: github.event_name == 'schedule' && github.event.schedule != '17 5 * * *'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read # lire la release « donnees »
-    outputs:
-      reste: ${{ steps.compte.outputs.reste }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
-        with:
-          enable-cache: false
-
-      - name: Installer les dépendances (sans les outils de développement)
-        run: uv sync --locked --no-dev
-
-      - name: Télécharger la base depuis la release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p data
-          gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data
-          gunzip data/feux.duckdb.gz
-
-      - name: Compter les départements à rattraper
-        id: compte
-        run: |
-          reste=$(uv run feux-meteo --reste)
-          echo "Départements dont la météo reste à rattraper : $reste"
-          echo "reste=$reste" >> "$GITHUB_OUTPUT"
-
   pipeline:
-    needs: garde
-    # Hors exécutions de nuit, « garde » est sautée et le pipeline tourne comme avant.
-    # La nuit, il ne tourne que s'il reste de la météo à rattraper (ou si le compte a échoué).
-    if: >-
-      !cancelled() && (needs.garde.result == 'skipped' || needs.garde.outputs.reste != '0')
     runs-on: ubuntu-latest
     # 30 min chaque jour ; jusqu'à 5 h 30 pour un rattrapage (quota FIRMS, ~2 000 requêtes).
     timeout-minutes: ${{ inputs.historique_depuis != '' && 330 || 30 }}
@@ -141,19 +92,7 @@ jobs:
             echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
             exit 0
           fi
-          for essai in 1 2 3 4; do
-            rm -f data/feux.duckdb.gz
-            if gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data \
-               && gunzip -t data/feux.duckdb.gz; then
-              gunzip data/feux.duckdb.gz
-              echo "Base restaurée : $(du -h data/feux.duckdb | cut -f1)"
-              exit 0
-            fi
-            echo "Essai $essai : téléchargement interrompu, nouvel essai."
-            sleep $((15 * essai))
-          done
-          echo "::error::Téléchargement de la base impossible après 4 essais."
-          exit 1
+          bash .github/base.sh restaurer
 
       # Lancement manuel avec une date seulement. La valeur passe par une variable
       # d'environnement, jamais directement dans le script (pas d'injection de commande).
@@ -186,24 +125,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gzip -9 -c data/feux.duckdb > feux.duckdb.gz
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --latest=false \
               --title "Données du pipeline (mises à jour chaque jour)" \
               --notes "Base DuckDB du pipeline, remplacée à chaque exécution quotidienne. Données : NASA FIRMS ; contours : data.gouv.fr (ODbL)."
           fi
-          for essai in 1 2 3 4; do
-            if gh release upload "$RELEASE_TAG" feux.duckdb.gz --clobber; then
-              break
-            fi
-            if [ "$essai" = 4 ]; then
-              echo "::error::Envoi de la base impossible après 4 essais."
-              exit 1
-            fi
-            echo "Essai $essai : envoi interrompu, nouvel essai."
-            sleep $((15 * essai))
-          done
-          echo "Sauvegarde : $(du -h feux.duckdb.gz | cut -f1)"
+          bash .github/base.sh sauvegarder
 
       # Le site n'est construit que si tout a réussi : il lit uniquement la publication,
       # qui n'existe sur ce runner que si la porte de qualité a laissé passer les données.
@@ -278,9 +205,6 @@ jobs:
   # d'écrire sur GitHub Pages, et il ne démarre que si le pipeline a entièrement réussi.
   deploiement:
     needs: pipeline
-    # Condition explicite : sans elle, « garde » sautée (exécution de jour) ferait sauter ce
-    # job aussi, car GitHub tient compte de tous les jobs en amont.
-    if: ${{ !cancelled() && needs.pipeline.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

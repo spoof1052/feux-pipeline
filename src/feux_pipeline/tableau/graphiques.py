@@ -390,23 +390,6 @@ def barres_horizontales(
     return _mise_en_page(fig, max(220, 28 * len(noms) + 60))
 
 
-def serie_quotidienne(jours: list[date], valeurs: list[float], libelle: str) -> go.Figure:
-    """Une barre par jour. Les jours sans feu sont présents (valeur 0), pas absents."""
-    fig = go.Figure(
-        go.Bar(
-            x=jours,
-            y=valeurs,
-            marker={"color": ORANGE, "line": {"color": SURFACE, "width": 1}},
-            hovertemplate="%{x|%d/%m/%Y}<br>" + libelle + " : %{y:,}<extra></extra>",
-        )
-    )
-    fig.update_xaxes(tickformat="%d/%m", showgrid=False)
-    fig.update_yaxes(
-        title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}}, rangemode="tozero"
-    )
-    return _mise_en_page(fig, 300)
-
-
 # Deux instruments, deux séries (page saison, série longue de l'accueil). Couleurs reprises
 # de la palette des épisodes (validées pour les daltoniens sur ce fond), toujours avec une
 # légende : jamais la couleur seule.

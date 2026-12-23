@@ -1,6 +1,6 @@
 # Étape 6 : un tableau de bord statique, publié chaque jour
 
-Les tables métier existent et passent les contrôles. Il reste à les montrer : un site que tout le monde peut ouvrir, mis à jour chaque matin, sans serveur à faire tourner.
+Les tables métier existent et passent les contrôles. Il reste à les montrer : un site que tout le monde peut ouvrir, mis à jour chaque jour, sans serveur à faire tourner.
 
 Plan :
 

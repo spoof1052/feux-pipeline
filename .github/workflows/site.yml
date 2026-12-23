@@ -57,8 +57,7 @@ jobs:
           echo "Publication de l'exécution $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
           gh run download "$run_id" --name publication --dir data/publication
           test -f data/publication/manifest.json
-          gh release download "$RELEASE_TAG" --pattern feux.duckdb.gz --dir data
-          gunzip data/feux.duckdb.gz
+          bash .github/base.sh restaurer
 
       - name: Générer le tableau de bord
         env:

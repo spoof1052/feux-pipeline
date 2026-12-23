@@ -64,7 +64,7 @@ Le classement des variantes ne change pas : la règle retenue reste celle qui ga
 
 ```
 uv run feux-effis            # télécharge et charge les surfaces brûlées françaises
-uv run feux-effis --force    # même si le dernier chargement a moins d'une semaine
+uv run feux-effis --force    # même si les exports BDIFF n'ont pas changé
 ```
 
 - **`feux-effis`** (nouveau module `effis.py`) :
@@ -72,7 +72,7 @@ uv run feux-effis --force    # même si le dernier chargement a moins d'une sema
   - il est lu avec `pyshp`, une petite bibliothèque Python sans dépendance ;
   - seuls les contours français sont gardés, avec des coordonnées arrondies à 5 décimales (environ 1 m), soit 21 Mo de GeoJSON au lieu de 260 Mo ;
   - le chargement remplace toute la table `raw.effis_surfaces_brulees` en une transaction ;
-  - il n'a lieu qu'une fois par semaine : EFFIS ne sert qu'aux feux déclarés, dont les exports BDIFF changent une fois par an ;
+  - il n'a lieu que quand les exports BDIFF changent (une fois par an) : EFFIS ne sert qu'aux feux déclarés ;
   - moins de 1 000 contours français signalent un fichier suspect : l'ancien est gardé.
 - **Dagster** : un asset `surfaces_brulees_effis`, non bloquant comme la BDIFF. Sans EFFIS, l'appariement se fait avec FIRMS seul.
 - **dbt** :
@@ -83,7 +83,7 @@ uv run feux-effis --force    # même si le dernier chargement a moins d'une sema
 
 ## 6. Ce que tu dois lancer
 
-Rien en local. Après la fusion, relancer « Pipeline quotidien ». Le premier run télécharge le fichier EFFIS (environ 260 Mo), puis une fois par semaine.
+Rien en local. Après la fusion, relancer « Pipeline quotidien ». Le premier run télécharge le fichier EFFIS (environ 260 Mo), les suivants seulement si les exports BDIFF ont changé.
 
 ## 7. Problèmes rencontrés
 

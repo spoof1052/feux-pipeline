@@ -31,7 +31,7 @@ import json
 import logging
 import sys
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -163,29 +163,24 @@ def lire_dossier(dossier: Path) -> list[Incendie]:
 def charger_incendies(
     con: duckdb.DuckDBPyConnection, incendies: Sequence[Incendie], *, now: datetime
 ) -> int:
-    """Remplace toute la table en une transaction : les exports sont la seule vérité."""
+    """Remplace toute la table en une transaction : les exports sont la seule vérité.
+
+    Si la table contient déjà exactement ces feux, rien n'est écrit : `loaded_at` reste la date
+    du dernier vrai changement (EFFIS s'en sert pour savoir quand se recharger).
+    """
+    lignes = [astuple(i) for i in incendies]
+    colonnes = ", ".join(f.name for f in fields(Incendie))
+    deja = con.execute(f"select {colonnes} from raw.bdiff_incendies").fetchall()
+    if len(deja) == len(lignes) and set(deja) == set(lignes):
+        log.info("Exports BDIFF inchangés : rien à recharger")
+        return len(incendies)
     con.execute("begin transaction")
     try:
         con.execute("delete from raw.bdiff_incendies")
         con.executemany(
-            "insert into raw.bdiff_incendies values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    i.annee,
-                    i.numero,
-                    i.code_departement,
-                    i.code_insee,
-                    i.nom_commune,
-                    i.alerte_le,
-                    i.surface_m2,
-                    i.surface_foret_m2,
-                    i.precision_surfaces,
-                    i.nature,
-                    i.fichier_source,
-                    now,
-                )
-                for i in incendies
-            ],
+            f"insert into raw.bdiff_incendies ({colonnes}, loaded_at) "
+            "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(*ligne, now) for ligne in lignes],
         )
         con.execute("commit")
     except Exception:
@@ -265,14 +260,10 @@ def centres_communes(
     return list(centres.values())
 
 
-def parse_communes(texte: str, codes: Iterable[str]) -> list[tuple[str, str, str | None, str]]:
-    """Extrait (code, nom, département, géométrie GeoJSON) des communes demandées."""
-    return contours_communes(lire_geojson(texte), codes)
-
-
 def contours_communes(
     data: dict[str, Any], codes: Iterable[str]
 ) -> list[tuple[str, str, str | None, str]]:
+    """Extrait (code, nom, département, géométrie GeoJSON) des communes demandées."""
     voulus = set(codes)
     lignes: dict[str, tuple[str, str, str | None, str]] = {}
     for feature in data.get("features", []):
@@ -348,7 +339,7 @@ def run(
     con = storage.connect(settings.duckdb_path)
     try:
         nb = charger_incendies(con, incendies, now=now)
-        log.info("%d feux déclarés chargés dans raw.bdiff_incendies", nb)
+        log.info("%d feux déclarés dans raw.bdiff_incendies", nb)
 
         # On ne retélécharge les contours que si un export cite une commune jamais demandée :
         # les codes Insee disparus depuis (communes fusionnées) ne seront jamais trouvés, et

@@ -2,7 +2,7 @@ import io
 import json
 import zipfile
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -101,24 +101,33 @@ def test_rejette_une_date_illisible(tmp_path):
         effis.lire_archive(chemin)
 
 
+def declarer_un_feu(con, charge_le):
+    con.execute(
+        "insert into raw.bdiff_incendies by name select 2025 as annee, 1 as numero, "
+        "'33' as code_departement, '33001' as code_insee, timestamp '2025-08-01' as alerte_le, "
+        "? as loaded_at",
+        [charge_le],
+    )
+
+
 @pytest.fixture
 def petit_seuil(monkeypatch):
     monkeypatch.setattr(effis, "MIN_CONTOURS", 2)
 
 
 @respx.mock
-def test_run_charge_puis_attend_une_semaine(settings, petit_seuil):
+def test_run_charge_puis_attend_de_nouveaux_feux_declares(settings, petit_seuil):
     s = replace(settings, effis_url=URL)
     route = respx.get(URL).mock(
         return_value=httpx.Response(200, content=archive([contour("1"), contour("2")]))
     )
     assert effis.run(s) == {"contours": 2, "telecharge": True, "taille_mo": 0}
-    # Chargé il y a moins d'une semaine : pas de nouveau téléchargement.
+    # Feux déclarés inchangés : pas de nouveau téléchargement.
     assert effis.run(s) == {"contours": 2, "telecharge": False}
     assert route.call_count == 1
-    # Une semaine plus tard, ou avec --force : on recharge.
+    # Nouveaux exports BDIFF, ou --force : on recharge.
     con = storage.connect(s.duckdb_path)
-    con.execute("update raw.effis_surfaces_brulees set loaded_at = loaded_at - interval 8 day")
+    declarer_un_feu(con, datetime.now(UTC).replace(tzinfo=None))
     con.close()
     assert effis.run(s)["telecharge"] is True
     assert effis.run(s, force=True)["telecharge"] is True
@@ -165,10 +174,14 @@ def test_telechargement_reessaie_apres_une_erreur_serveur(tmp_path):
 def test_a_recharger(settings):
     con = storage.connect(settings.duckdb_path)
     now = datetime(2026, 12, 12)
-    assert effis.a_recharger(con, now)
+    assert effis.a_recharger(con)
     effis.charger(con, [("1", now, None, None, "", "", 1.0, "", "{}")], source_url="t", now=now)
-    assert not effis.a_recharger(con, now + timedelta(days=6))
-    assert effis.a_recharger(con, now + timedelta(days=7))
+    assert not effis.a_recharger(con)  # aucun feu déclaré
+    declarer_un_feu(con, now - timedelta(days=1))
+    assert not effis.a_recharger(con)
+    con.execute("delete from raw.bdiff_incendies")
+    declarer_un_feu(con, now + timedelta(days=1))
+    assert effis.a_recharger(con)
     con.close()
 
 

@@ -417,24 +417,3 @@ def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
             dossier / "fonds" / "communes" / f"{dep}.json", contenu
         )
     return tailles
-
-
-def emprises_departements(geojson: dict[str, Any]) -> dict[str, list[float]]:
-    """Rectangle englobant (lon min, lat min, lon max, lat max) de chaque département."""
-    emprises: dict[str, list[float]] = {}
-
-    def points(coords: Any) -> list[tuple[float, float]]:
-        if coords and isinstance(coords[0], (int, float)):
-            return [(coords[0], coords[1])]
-        return [p for c in coords for p in points(c)]
-
-    for f in geojson["features"]:
-        pts = points(f["geometry"]["coordinates"])
-        lons, lats = [p[0] for p in pts], [p[1] for p in pts]
-        emprises[f["id"]] = [
-            round(min(lons), 3),
-            round(min(lats), 3),
-            round(max(lons), 3),
-            round(max(lats), 3),
-        ]
-    return emprises

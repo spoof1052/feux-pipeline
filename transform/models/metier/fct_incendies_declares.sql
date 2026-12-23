@@ -32,12 +32,17 @@ with incendies as (
 
 ),
 
-detections as (
+-- Une ligne par feu et par jour de sa fenêtre : la jointure se fait alors sur une date égale,
+-- bien plus rapide pour DuckDB qu'un intervalle de dates.
+jours_incendies as (
 
-    select detection_id, date_acquisition, latitude, longitude, instrument, est_feu_probable
-    from {{ ref('fct_detections') }}
-    where est_feu_probable
-        or motif_exclusion in ('site industriel', 'source de chaleur persistante')
+    select
+        i.*,
+        i.date_alerte + unnest(
+            range(-{{ var('bdiff_jours_avant') }}, {{ var('bdiff_jours_apres') }} + 1)
+        )::integer as jour
+    from incendies as i
+    where i.commune_trouvee and i.est_metropole
 
 ),
 
@@ -49,22 +54,13 @@ appariements as (
         d.instrument,
         d.date_acquisition,
         d.est_feu_probable
-    from incendies as i
-    join detections as d
-        on i.commune_trouvee
-        and i.est_metropole
-        and d.date_acquisition between i.date_alerte - {{ var('bdiff_jours_avant') }}
-            and i.date_alerte + {{ var('bdiff_jours_apres') }}
+    from jours_incendies as i
+    join {{ ref('int_detections_bdiff') }} as d
+        on d.date_acquisition = i.jour
         -- Préfiltre en degrés (0,03° > 2 km dans les deux sens en France), distance exacte ensuite.
         and d.longitude between i.longitude_min - 0.03 and i.longitude_max + 0.03
         and d.latitude between i.latitude_min - 0.03 and i.latitude_max + 0.03
-        and ST_DWithin(
-            i.geometrie_l93,
-            ST_Transform(
-                ST_Point(d.longitude, d.latitude), 'EPSG:4326', 'EPSG:2154', always_xy := true
-            ),
-            {{ var('bdiff_distance_km') }} * 1000
-        )
+        and ST_DWithin(i.geometrie_l93, d.geometrie_l93, {{ var('bdiff_distance_km') }} * 1000)
 
 ),
 

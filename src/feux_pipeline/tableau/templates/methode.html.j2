@@ -18,7 +18,7 @@
     <dt id="grand-feu">Grand feu</dt>
     <dd>Un feu d'au moins {{ seuil_grand_feu }} km² en feu (voir ci-dessous) : par exemple {{ seuil_grand_feu }} km² en un jour, ou 1 km² brûlant {{ seuil_grand_feu }} jours de suite. Ce seuil écarte la plupart des brûlages d'une journée.</dd>
     <dt id="km2-en-feu">km² en feu</dt>
-    <dd>La mesure des cartes et graphiques : la surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Elle ne dépend pas du nombre de satellites en service, ce qui permet de comparer les années. Dans les tables de données, elle s'appelle « mailles-jours ».</dd>
+    <dd>La mesure des cartes et graphiques : la surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Ce n'est pas la surface brûlée. La mesure dépend moins des satellites que le nombre de détections, mais elle en dépend encore : depuis l'arrivée de VIIRS en 2012, elle est trois fois plus élevée en moyenne. On ne peut donc comparer des années qu'avec un seul instrument. Dans les tables de données, elle s'appelle « mailles-jours ».</dd>
     <dt id="ensemble">Ensemble de feux</dt>
     <dd>Des grands feux proches (moins de 30 km et 7 jours d'écart), réunis sous un nom sur la carte.</dd>
     <dt id="ecobuage">Écobuage</dt>
@@ -65,7 +65,9 @@
     persistants ne peut encore rien écarter (il faut 30 jours).{% endif %}
     Elles comptent les jours année par année : sur un long historique, une parcelle écobuée chaque hiver
     ou une prairie brûlée près d'un élevage du registre ne devient pas une « source persistante ».
-    En contrepartie, un site industriel vu chaud un seul jour dans l'année reste compté comme feu probable.
+    Un site industriel reconnu une année le reste l'année suivante, pour ne pas repasser en feu probable
+    chaque 1er janvier. En contrepartie, un site vu chaud un seul jour dans l'année, et pas reconnu l'année
+    d'avant, reste compté comme feu probable.
     Le registre utilisé date de 2019 (dernière année publiée).
   </aside>
   <table>
@@ -106,7 +108,8 @@
     Les détections écartées des cartes comme site industriel ou source persistante comptent pour cet
     appariement (pas celles de confiance faible) : sur les feux de 100 ha et plus, elles font passer
     les feux vus de 232 à 240 sur 282, pour un taux de hasard qui passe de 2,3 à 4,3 % (mesuré en
-    décalant les dates d'un an). Un feu compte aussi comme vu si une surface brûlée cartographiée par
+    décalant les dates d'un an). Ce hasard est du même ordre pour toutes les tailles : il pèse peu pour les
+    grands feux, mais explique environ la moitié des feux de moins de 1 ha « vus ». Un feu compte aussi comme vu si une surface brûlée cartographiée par
     EFFIS (Copernicus, depuis 2016) est à moins de 2 km de sa commune et a grandi pendant la même
     fenêtre : 244 feux vus sur 282, sans hausse du taux de hasard.
     La BDIFF est validée une fois par an : ses exports sont mis à jour à la main

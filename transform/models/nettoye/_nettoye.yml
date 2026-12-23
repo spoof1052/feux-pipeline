@@ -240,7 +240,7 @@ models:
       - name: est_persistant_statistique
         description: Vrai si la maille dépasse les deux seuils (jours distincts et étendue).
       - name: est_site_industriel
-        description: Vrai si la maille est proche d'un établissement IREP dont les environs ont été vus chauds au moins 2 jours (variable site_industriel_min_jours).
+        description: Vrai si la maille est proche d'un établissement IREP dont les environs ont été vus chauds au moins 2 jours cette année-là (variable site_industriel_min_jours), ou si elle l'était déjà l'année précédente.
       - name: est_site_persistant
         description: Vrai si l'une des deux règles (statistique ou registre) s'applique.
         data_tests: [not_null]
@@ -364,6 +364,27 @@ unit_tests:
         - {produit_firms: VIIRS_NOAA21_NRT, instrument: VIIRS, plateforme: NOAA-21, classe_confiance: faible, acquis_le_utc: '2026-07-01 13:05:00', temperature_brillance_k: 310.0, temperature_fond_k: 290.0, frp_mw: 1.0, est_de_jour: true}
         - {produit_firms: MODIS_NRT, instrument: MODIS, plateforme: Aqua, classe_confiance: faible, acquis_le_utc: '2026-07-02 10:30:00', temperature_brillance_k: 320.4, temperature_fond_k: 295.2, frp_mw: 20.0, est_de_jour: true}
         - {produit_firms: MODIS_NRT, instrument: MODIS, plateforme: Terra, classe_confiance: haute, acquis_le_utc: '2026-07-02 10:31:00', temperature_brillance_k: 330.0, temperature_fond_k: 296.0, frp_mw: null, est_de_jour: true}
+
+  - name: test_site_industriel_reconduit
+    description: >
+      Au 1er janvier, une usine reconnue l'année précédente reste un site industriel dès son
+      premier jour de chauffe. Le report ne dure qu'un an et ne se propage pas.
+    model: int_sites_persistants
+    given:
+      - input: ref('int_detections_retenues')
+        rows:
+          - {maille_id: usine, date_acquisition: '2024-06-01', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          - {maille_id: usine, date_acquisition: '2024-06-02', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          - {maille_id: usine, date_acquisition: '2025-01-01', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+          - {maille_id: usine, date_acquisition: '2026-01-01', latitude: 43.44, longitude: 4.88, code_departement: '13'}
+      - input: ref('stg_ref__sites_industriels')
+        rows:
+          - {site_id: '1', nom: Aciérie, latitude: 43.449, longitude: 4.885}
+    expect:
+      rows:
+        - {annee: 2024, nb_jours_site_industriel: 2, est_site_industriel: true, est_site_persistant: true}
+        - {annee: 2025, nb_jours_site_industriel: 1, est_site_industriel: true, est_site_persistant: true}
+        - {annee: 2026, nb_jours_site_industriel: 1, est_site_industriel: false, est_site_persistant: false}
 
   - name: test_site_persistant
     description: >

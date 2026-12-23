@@ -809,3 +809,25 @@ Premier risque du jour publié : l'Ariège en « très élevé » le 16 décembr
 ## Niveaux de risque : seuils fixes plutôt qu'un classement (2026-12-16)
 
 Le niveau était un rang centile parmi les scores historiques : un département un peu au-dessus des autres pouvait passer « très élevé » un jour de décembre (Ariège, probabilité 0,07 %, à peine 3,6 fois le taux moyen). Les niveaux sont maintenant des seuils fixes sur la probabilité du jour : « Modéré » dès 1 sur 1 000 (5 fois le taux moyen de 0,019 %), « Élevé » dès 1 sur 200, « Très élevé » dès 1 sur 50. Sur l'historique (scores en échantillon du modèle du 16 décembre) : 2,1 % des départements-jours au moins « Modéré », 0,6 % au moins « Élevé », 0,15 % « Très élevé » ; en juillet-août, 8 % au moins « Modéré » ; en décembre, 0,04 %. Le 16 décembre, les 96 départements sont « Faible ».
+
+## Suites de l'audit (2026-12-23)
+
+L'audit complet est dans `docs/audit/audit.md`. Corrections, une par une :
+
+**Faux feux de janvier.** Les sites industriels étaient reconnus année par année, donc oubliés chaque 1er janvier : le 1er janvier 2026, 14 des 17 mailles-jours affichées étaient des usines, écartées quelques jours plus tard. Une maille reconnue par le registre une année le reste maintenant l'année suivante (`int_sites_persistants`). En rejouant les quinze premiers jours de janvier de 2020 à 2026, cela évite 868 fausses mailles-jours sur 939. Coût : 321 détections retenues en moins sur 147 501 (0,2 %).
+
+**Licence de la BDIFF.** Le catalogue des données ouvertes annonçait « Licence Ouverte 2.0 ». Les mentions légales du site disent le contraire (droits de reproduction réservés) : le catalogue y renvoie désormais. Reste à décider si la table des feux déclarés doit rester publiée.
+
+**Sauvegarde.** Remplacer un fichier de release, c'est le supprimer puis l'envoyer : un envoi coupé pouvait perdre l'unique copie de la base. Deux fichiers sont maintenant écrits à tour de rôle (`.github/base.sh`), et la restauration se rabat sur l'autre si le plus récent est illisible.
+
+**Simplification.** Retirés, car devenus inutiles : les deux exécutions de nuit et leur job de garde (rattrapage météo fini depuis le 14 décembre), les branches prévues pour une base de moins de 400 jours ou sans type de feu, du code jamais appelé. La BDIFF n'est réécrite que si ses exports changent, et EFFIS (260 Mo) n'est retéléchargé que dans ce cas, au lieu de chaque semaine.
+
+**Vitesse des modèles dbt.** `fct_mailles_jours` et `fct_incendies_declares` prenaient 351 s des 382 s de calcul en production. Leurs étapes intermédiaires sont maintenant de vraies tables (`int_mailles_jours`, `int_mailles_jours_voisines`, `int_detections_bdiff`) : quelques secondes pour les deux, et 12 s pour les 203 nœuds dbt (mesuré en local sur la base de production). Résultats comparés ligne à ligne : aucun épisode ni aucun feu déclaré ne change. Seul écart : pour une vingtaine de mailles à cheval sur deux départements, à égalité de détections, le département était tiré au sort à chaque calcul ; il est maintenant stable.
+
+**Textes du site.** Trois affirmations corrigées, avec les mesures de l'audit :
+
+- « km² en feu » n'est ni une surface brûlée, ni indépendant des satellites (1 338 par an en 2001-2011, 4 566 en 2012-2025, après l'arrivée de VIIRS) : la page Technique et l'assistant le disent maintenant ;
+- la page Prédiction montre ce que valent ses niveaux (test sur 2016-2026) : bon classement, mais probabilités hautes environ deux fois trop fortes ;
+- la page Feux déclarés donne la part de feux « vus » par hasard pour chaque taille, et plus seulement pour les 100 ha et plus.
+
+Le flux RSS nomme les écobuages (« Écobuage probable »), environ la moitié des alertes. Le README perd les chiffres techniques qui vieillissaient (nombre de tests, taille de la base, durée).

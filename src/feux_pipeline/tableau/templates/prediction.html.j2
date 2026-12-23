@@ -65,11 +65,24 @@
   </table>
 </section>
 
+<section aria-labelledby="titre-fiabilite">
+  <h3 id="titre-fiabilite">Ce que valent ces niveaux</h3>
+  <p class="aide">
+    Test sur 2016-2026 : chaque année est prédite par un modèle qui n'a vu que les années d'avant. Les niveaux classent bien les jours, mais les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ deux fois trop fortes</strong>. Et un départ sur trois a eu lieu un jour « Faible ».
+  </p>
+  <table>
+    <thead><tr><th scope="col">Niveau</th><th scope="col" class="nombre">Départements-jours</th><th scope="col" class="nombre">Départs attendus</th><th scope="col" class="nombre">Départs observés</th><th scope="col" class="nombre">Fréquence observée</th></tr></thead>
+    <tbody>
+      {% for niveau, jours, attendus, observes, frequence in calibration %}<tr><td>{{ niveau }}</td><td class="nombre">{{ jours | nombre }}</td><td class="nombre">{{ attendus | nombre(1) }}</td><td class="nombre">{{ observes }}</td><td class="nombre">{{ frequence }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
 <section aria-labelledby="titre-limites-risque">
   <h3 id="titre-limites-risque">Limites</h3>
   <ul>
     <li>La météo est prise en un seul point par département, son centre : grossier pour un grand département de montagne.</li>
-    <li>Un « départ » est le premier jour d'un grand feu vu par satellite : les petits feux, éteints vite, ne comptent pas.</li>
+    <li>Un « départ » est le premier jour d'un grand feu vu par satellite : les petits feux, éteints vite, ne comptent pas. « Grand feu » est ici plus strict qu'ailleurs sur le site : le seuil dépend du satellite, et seuls les feux de végétation naturelle comptent.</li>
     <li>Le modèle ne connaît ni les activités humaines du jour ni l'état réel de la végétation : il dit quand les conditions ressemblent à celles des départs passés.</li>
     <li>Pour un jour à venir, l'activité des feux des 7 jours précédents n'est connue que jusqu'à aujourd'hui.</li>
     <li>Les jours passés recalculés après coup font partie de l'apprentissage du modèle : ils ne mesurent pas sa qualité.</li>

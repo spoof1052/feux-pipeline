@@ -19,13 +19,13 @@
 
 <section aria-labelledby="titre-classes">
   <h3 id="titre-classes">Selon la taille du feu</h3>
-  <p class="aide">Les petits feux échappent presque tous aux satellites.
-    {% call info("Pourquoi") %}Un pixel couvre 14 ha (VIIRS) à 100 ha (MODIS), et un feu vite éteint peut se dérouler entre deux passages.{% endcall %}</p>
+  <p class="aide">Les petits feux échappent presque tous aux satellites. Sous 1 ha, environ la moitié des feux « vus » le sont par hasard : un autre feu brûlait près de là au même moment.
+    {% call info("Pourquoi") %}Un pixel couvre 14 ha (VIIRS) à 100 ha (MODIS), et un feu vite éteint peut se dérouler entre deux passages. « Dont par hasard » : le taux obtenu en décalant les dates d'un an (points chauds FIRMS, 2013-2024). Plus il est proche du taux, moins celui-ci veut dire quelque chose.{% endcall %}</p>
   {% if barres_classes %}<figure class="graphique">{{ barres_classes | safe }}</figure>{% endif %}
   <table>
-    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th><th scope="col" class="nombre">Vus par EFFIS seulement</th></tr></thead>
+    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Dont par hasard</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th><th scope="col" class="nombre">Vus par EFFIS seulement</th></tr></thead>
     <tbody>
-      {% for c in classes %}<tr><td>{{ c.classe_surface }}</td><td class="nombre">{{ c.nb_feux | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.fiable %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.fiable %}{{ c.taux_modis | nombre(1) }} %{% endif %}</td><td class="nombre">{% if c.fiable and c.taux_viirs is not none %}{{ c.taux_viirs | nombre(1) }} %{% endif %}</td><td class="nombre">{{ (c.nb_vus_effis_seul or 0) | nombre }}</td></tr>{% endfor %}
+      {% for c in classes %}<tr><td>{{ c.classe_surface }}</td><td class="nombre">{{ c.nb_feux | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.fiable %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{{ c.hasard }}</td><td class="nombre">{% if c.fiable %}{{ c.taux_modis | nombre(1) }} %{% endif %}</td><td class="nombre">{% if c.fiable and c.taux_viirs is not none %}{{ c.taux_viirs | nombre(1) }} %{% endif %}</td><td class="nombre">{{ (c.nb_vus_effis_seul or 0) | nombre }}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>

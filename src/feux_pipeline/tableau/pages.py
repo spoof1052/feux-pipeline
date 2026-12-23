@@ -10,19 +10,17 @@ from __future__ import annotations
 import statistics
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from feux_pipeline import risque_jour
 from feux_pipeline.tableau import alertes, carto, exploration, graphiques
 from feux_pipeline.tableau.donnees import Publication
+from feux_pipeline.tableau.exploration import MOIS_ETE
+from feux_pipeline.tableau.graphiques import MOIS_AXE
 
 # Nombre minimal d'années complètes pour tracer le début de saison d'une région.
 MIN_ANNEES_TENDANCE = 2
-# Au-delà de cette durée, l'accueil passe d'une barre par jour à une ligne par mois.
-JOURS_MAX_SERIE_QUOTIDIENNE = 400
-# Saison estivale (mois de début et de fin), comme saison_mois_* dans dbt_project.yml.
-SAISON_MOIS = (6, 10)
 # Types de feu retirés des bandes de saison : pas des incendies de végétation.
 BRULAGES = "'agricole', 'écobuage', 'brûlage isolé'"
 
@@ -57,10 +55,6 @@ def periode(pub: Publication) -> dict[str, Any]:
     return {**ligne, "nb_jours": nb_jours}
 
 
-def _jours(debut: date, fin: date) -> list[date]:
-    return [debut + timedelta(days=i) for i in range((fin - debut).days + 1)]
-
-
 def vue_ensemble(pub: Publication) -> dict[str, Any]:
     per = periode(pub)
     par_dep = pub.lignes(
@@ -78,25 +72,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         geojson, {d["code_departement"]: d["mailles"] for d in par_dep}, "km² en feu"
     )
 
-    if per["nb_jours"] > JOURS_MAX_SERIE_QUOTIDIENNE:
-        serie, jours, annees_serie = _serie_longue(pub)
-    else:
-        par_jour = {
-            r["date_acquisition"]: r["mailles"]
-            for r in pub.lignes(
-                "select date_acquisition, sum(nb_mailles_feu) as mailles "
-                "from agg_feux_jour_departement group by date_acquisition"
-            )
-        }
-        les_jours = _jours(per["debut"], per["fin"]) if per["debut"] else []
-        serie = graphiques.html(
-            graphiques.serie_quotidienne(
-                les_jours, [par_jour.get(j, 0) for j in les_jours], "km² en feu"
-            ),
-            "serie-quotidienne",
-        )
-        jours = [{"jour": j, "mailles": par_jour.get(j, 0)} for j in les_jours]
-        annees_serie = []
+    serie, annees_serie = _serie_annuelle(pub)
     nb_departements_touches = sum(1 for d in par_dep if d["mailles"] > 0)
     return {
         "periode": per,
@@ -120,13 +96,8 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         "bdiff": resume_bdiff(pub),
         "carte": graphiques.html(carte, "carte-departements", fixe=True),
         "serie": serie,
-        "jours": jours,
         "annees_serie": annees_serie,
     }
-
-
-# Saison estivale (juin à octobre), comme dans agg_saison_region_annee.
-MOIS_ETE = (6, 10)
 
 
 def premier_departement(pub: Publication) -> dict[str, Any] | None:
@@ -176,7 +147,7 @@ def resume_bdiff(pub: Publication) -> dict[str, Any] | None:
     }
 
 
-def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+def _serie_annuelle(pub: Publication) -> tuple[str, list[dict[str, Any]]]:
     """Mailles-jours en feu par an, une ligne par instrument.
 
     Sur plusieurs années, une barre par jour (ou un point par mois) devient illisible ; et
@@ -194,7 +165,7 @@ def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dic
         """
     )
     if not lignes:
-        return "", [], []
+        return "", []
     annees = list(range(lignes[0]["annee"], lignes[-1]["annee"] + 1))
     valeurs = {(r["annee"], r["instrument"]): r["mailles"] for r in lignes}
     instruments = [i for i in ("MODIS", "VIIRS") if any(r["instrument"] == i for r in lignes)]
@@ -206,7 +177,7 @@ def _serie_longue(pub: Publication) -> tuple[str, list[dict[str, Any]], list[dic
     }
     figure = graphiques.series_annuelles(annees, series, "km² en feu")
     tableau = [{"annee": a, **{i: series[i][k] for i in instruments}} for k, a in enumerate(annees)]
-    return graphiques.html(figure, "serie-annuelle"), [], tableau
+    return graphiques.html(figure, "serie-annuelle"), tableau
 
 
 def regions(pub: Publication) -> dict[str, Any]:
@@ -228,7 +199,7 @@ def regions(pub: Publication) -> dict[str, Any]:
     )
     par_densite = sorted(lignes, key=lambda r: (-r["densite"], r["nom_region"]))
     top_departements = pub.lignes(
-        """
+        f"""
         select
             d.nom_departement,
             d.code_departement,
@@ -239,7 +210,7 @@ def regions(pub: Publication) -> dict[str, Any]:
             (select max(m.frp_total_mw) from fct_mailles_jours as m
                 where m.code_departement = d.code_departement) as frp_max_mw,
             round(100 * coalesce(sum(a.nb_mailles_feu) filter (
-                where month(a.date_acquisition) between 6 and 10), 0)
+                where month(a.date_acquisition) between {MOIS_ETE[0]} and {MOIS_ETE[1]}), 0)
                 / sum(a.nb_mailles_feu)) as part_ete
         from agg_feux_jour_departement as a
         join dim_departements as d using (code_departement)
@@ -270,12 +241,6 @@ def regions(pub: Publication) -> dict[str, Any]:
         "top_departements": top_departements,
         "filtres": exploration.donnees_filtres(pub),
     }
-
-
-MOIS_COURTS = (
-    *("janv.", "févr.", "mars", "avr.", "mai", "juin"),
-    *("juil.", "août", "sept.", "oct.", "nov.", "déc."),
-)
 
 
 def _jours_dans_mois(mois: date) -> int:
@@ -340,19 +305,14 @@ def saison(pub: Publication) -> dict[str, Any]:
     puis le début de la saison estivale, seule période où « plus tôt » a un sens.
     """
     # 1. Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages (agricoles et
-    # isolés). Colonnes absentes d'une publication antérieure : pas de filtre, ou pas de
-    # retrait des brûlages isolés.
-    colonnes = {
-        c[0] for c in pub.con.execute("select * from agg_feux_mois_region limit 0").description
-    }
-    filtre = {"nb_mailles_jours_ecobuage", "nb_mailles_jours_agricole"} <= colonnes
-    retires = "m.nb_mailles_jours_ecobuage + m.nb_mailles_jours_agricole" if filtre else "0"
-    if filtre and "nb_mailles_jours_brulage_isole" in colonnes:
-        retires += " + m.nb_mailles_jours_brulage_isole"
+    # isolés).
     par_mois = pub.lignes(
-        f"""
+        """
         select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet,
-            greatest(m.nb_mailles_jours - ({retires}), 0) as nb_mailles_jours_vegetation
+            greatest(
+                m.nb_mailles_jours - m.nb_mailles_jours_ecobuage - m.nb_mailles_jours_agricole
+                - m.nb_mailles_jours_brulage_isole, 0
+            ) as nb_mailles_jours_vegetation
         from agg_feux_mois_region as m
         join dim_regions as r using (code_region)
         """
@@ -388,9 +348,9 @@ def saison(pub: Publication) -> dict[str, Any]:
         connus = [r["mois"] for r in par_mois] + list(collectes)
         mois = _mois_entre(min(connus), max(connus))
         jours_couverts = {m: max(collectes.get(m, 0), couverture_feux.get(m, 0)) for m in mois}
-        vues = _vues_chaleur(par_mois, regions_metro, jours_couverts, filtre)
+        vues = _vues_chaleur(par_mois, regions_metro, jours_couverts)
         chaleur = graphiques.html(
-            graphiques.carte_chaleur(list(MOIS_COURTS), regions_metro, vues), "chaleur"
+            graphiques.carte_chaleur(list(MOIS_AXE), regions_metro, vues), "chaleur"
         )
         annees_chaleur = [{"valeur": v["nom"], "libelle": v["titre"]} for v in vues]
 
@@ -418,7 +378,6 @@ def saison(pub: Publication) -> dict[str, Any]:
         "secheresse": secheresse(pub),
         "chaleur": chaleur,
         "annees_chaleur": annees_chaleur,
-        "filtre_ecobuages": filtre,
         "saisons_completes": saisons_completes,
         "min_annees": MIN_ANNEES_TENDANCE,
         "debut": debut,
@@ -446,7 +405,7 @@ def saisons_france(pub: Publication, completes: set[tuple[str, int]]) -> dict[st
             left join fct_mailles_jours as m using (maille_id, date_acquisition)
             left join agg_episodes as e using (episode_id)
             where d.est_feu_probable and r.est_metropole and d.instrument in ('MODIS', 'VIIRS')
-                and month(d.date_acquisition) between {SAISON_MOIS[0]} and {SAISON_MOIS[1]}
+                and month(d.date_acquisition) between {MOIS_ETE[0]} and {MOIS_ETE[1]}
                 and coalesce(e.type_feu, '') not in ({BRULAGES})
             group by all
         ),
@@ -520,16 +479,15 @@ def _vues_chaleur(
     par_mois: list[dict[str, Any]],
     regions_metro: list[str],
     jours_couverts: dict[date, int],
-    filtre: bool,
 ) -> list[dict[str, Any]]:
     """Vues de la carte de chaleur région x mois : l'année type, puis chaque année.
 
     L'année type fait la moyenne de chaque mois sur les années où il a été entièrement
     collecté ; elle n'apparaît qu'à partir de deux années pour au moins un mois. Pour une
     année, un mois sans collecte reste vide et un mois collecté en partie le dit au survol.
-    Avec `filtre`, chaque vue montre d'abord les feux sans écobuages ni brûlages.
+    Chaque vue montre d'abord les feux sans écobuages ni brûlages.
     """
-    vegetation = "nb_mailles_jours_vegetation" if filtre else "nb_mailles_jours"
+    vegetation = "nb_mailles_jours_vegetation"
     valeurs = {(r["mois"], r["nom_region"]): r for r in par_mois}
     vues = []
 
@@ -565,7 +523,7 @@ def _vues_chaleur(
                 "titre": f"Année type ({annees[0]}-{annees[-1]})",
                 "libelle": "km² en feu par an (moyenne)",
                 "z": moyennes(vegetation),
-                "z_tous": moyennes("nb_mailles_jours") if filtre else None,
+                "z_tous": moyennes("nb_mailles_jours"),
                 "notes": notes,
             }
         )
@@ -596,7 +554,7 @@ def _vues_chaleur(
                 "titre": str(annee),
                 "libelle": "km² en feu",
                 "z": grille(vegetation),
-                "z_tous": grille("nb_mailles_jours") if filtre else None,
+                "z_tous": grille("nb_mailles_jours"),
                 "notes": [note for _ in regions_metro],
             }
         )
@@ -609,13 +567,13 @@ JOURS_CARTE = 30  # la carte montre les détections des 30 derniers jours publi�
 def nom_court_episode(e: dict[str, Any]) -> str:
     """« Lozère, 7-8 déc. » : assez précis pour distinguer deux épisodes du même mois."""
     debut, fin = e["date_debut"], e["date_fin"]
-    mois_fin = MOIS_COURTS[fin.month - 1]
+    mois_fin = MOIS_AXE[fin.month - 1]
     if debut == fin:
         jours = f"{debut.day} {mois_fin}"
     elif (debut.year, debut.month) == (fin.year, fin.month):
         jours = f"{debut.day}\N{EN DASH}{fin.day} {mois_fin}"
     else:
-        jours = f"{debut.day} {MOIS_COURTS[debut.month - 1]} \N{EN DASH} {fin.day} {mois_fin}"
+        jours = f"{debut.day} {MOIS_AXE[debut.month - 1]} \N{EN DASH} {fin.day} {mois_fin}"
     return f"{e['nom_departement']}, {jours}"
 
 
@@ -748,6 +706,17 @@ def feux_en_cours(pub: Publication) -> dict[str, Any]:
 NIVEAUX_RISQUE = [libelle for _, libelle in reversed(risque_jour.NIVEAUX)]
 
 
+# Ce que valent les niveaux : chaque année de 2016 à 2026 prédite par un modèle entraîné sur les
+# années précédentes seulement. Mesuré le 23/12/2026, à refaire si le modèle ou les seuils
+# changent. (niveau, départements-jours, départs attendus, départs observés, fréquence observée)
+CALIBRATION = (
+    ("Faible", 375_703, 16.8, 23, "1 sur 16 000"),
+    ("Modéré", 6_219, 13.8, 19, "1 sur 330"),
+    ("Élevé", 2_221, 21.3, 11, "1 sur 200"),
+    ("Très élevé", 721, 36.7, 17, "1 sur 40"),
+)
+
+
 def _une_chance_sur(p: float) -> str:
     """0,0021 -> « 1 sur 480 » (2 chiffres significatifs, plus lisible qu'un pourcentage)."""
     if p <= 0:
@@ -850,6 +819,7 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
         "lignes": lignes,
         "comptes": comptes,
+        "calibration": CALIBRATION,
         "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
         "carte": graphiques.html(carte_, "carte-risque", fixe=True),
         "donnees_risque": {
@@ -960,6 +930,15 @@ def sante(pub: Publication) -> dict[str, Any]:
     }
 
 
+# Part des feux « vus » par pur hasard, par classe de surface : même appariement (FIRMS seul,
+# 2013-2024), avec des dates décalées de 364 jours avant puis après. Mesuré le 23/12/2026,
+# à refaire si la règle d'appariement change.
+VUS_PAR_HASARD = {
+    "moins de 1 ha": "environ 4 %",
+    "1 à 10 ha": "environ 3 %",
+    "10 à 100 ha": "environ 4 %",
+    "100 ha et plus": "environ 5 %",
+}
 # En dessous de ce nombre de feux, un taux par classe de surface ne veut rien dire.
 MIN_FEUX_PAR_CLASSE = 20
 
@@ -1014,6 +993,7 @@ def detection(pub: Publication) -> dict[str, Any]:
         c["taux_modis"] = _taux(c["nb_vus_modis"], c["nb_feux"])
         c["taux_viirs"] = _taux(c["nb_vus_viirs"], c["nb_feux_periode_viirs"])
         c["fiable"] = c["nb_feux"] >= MIN_FEUX_PAR_CLASSE
+        c["hasard"] = VUS_PAR_HASARD[c["classe_surface"]]
     annees = pub.lignes(
         """
         select
@@ -1121,7 +1101,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
         "parametres": {
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
             "taille_tuile": exploration.TAILLE_TUILE,
-            "mois_ete": list(exploration.MOIS_ETE),
+            "mois_ete": list(MOIS_ETE),
             "seuil": exploration.SEUIL_GRAND_FEU,
             "couleurs": {"recent": graphiques.COULEURS_CARTE[2], "ancien": graphiques.ANCIENS},
         },

@@ -225,7 +225,6 @@
   }
 
   // --- Ensembles de grands feux : leurs noms posés sur la carte ------------------------------
-  var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   // « Aude, 5–7 août » (même format que nom_court_episode côté Python).
   function nomCourt(e) {
     var d = e.debut.split("-").map(Number), f = e.fin.split("-").map(Number), jours;
