@@ -130,7 +130,7 @@ Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au
 
 ### Les résultats chiffrés
 
-Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l'archive FIRMS depuis le 1er novembre 2000. Les totaux bougent un peu chaque jour ; le [site](https://spoof1052.github.io/feux-pipeline/) donne ceux du jour. Les mailles-jours par région sont additionnées par département, comme sur le site.
+Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l'archive FIRMS depuis le 1er novembre 2000. Les totaux bougent un peu chaque jour ; le [site](https://spoof1052.github.io/feux-pipeline/) donne ceux du jour. Le total national compte des mailles distinctes. Les chiffres par région sont ceux du site : une maille à cheval sur deux départements compte dans chacun, donc leur somme (89 084) dépasse un peu ce total.
 
 | Mesure | Valeur |
 |---|---|
@@ -138,7 +138,7 @@ Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l
 | Détections situées en France | 412 681 |
 | Écartées comme sites industriels (registre IREP de 9 526 établissements) | 248 767, soit 60 % (en tête : une usine de chaux, 92 487 détections, puis une usine de ferromanganèse, 42 336) |
 | Écartées comme sources de chaleur persistantes, puis pour confiance faible | 10 172, puis 6 562 |
-| Feux probables | 147 180, soit 89 084 mailles-jours et 51 971 épisodes, dans les 96 départements |
+| Feux probables | 147 180, soit 88 959 mailles-jours et 51 971 épisodes, dans les 96 départements |
 | Classement des régions (mailles-jours) | Nouvelle-Aquitaine 23 788, Occitanie 19 378, Provence-Alpes-Côte d'Azur 8 910, Auvergne-Rhône-Alpes 6 642 |
 | Effet des filtres de sites sur le classement | sans eux, Provence-Alpes-Côte d'Azur (43 356) et les Hauts-de-France (35 814) arriveraient en tête ; ils tombent à 8 910 et 2 916 |
 | Grands feux (épisodes d'au moins 5 mailles-jours, affichés par défaut) | 1 645 épisodes, 20 811 mailles-jours, dans 83 départements |
@@ -295,7 +295,7 @@ To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "Gi
 
 ### Results
 
-These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. Regional cell-days are summed by department, as on the site.
+These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. The national total counts distinct cells. Regional figures are those of the site: a cell straddling two departments counts in each, so their sum (89,084) is slightly above that total.
 
 | Measure | Value |
 |---|---|
@@ -303,7 +303,7 @@ These figures come from the production database of 23 December 2026, over the wh
 | Detections located in France | 412,681 |
 | Excluded as industrial sites (IREP register, 9,526 facilities) | 248,767, i.e. 60 % (top: a lime plant, 92,487 detections, then a ferromanganese plant, 42,336) |
 | Excluded as persistent heat sources, then for low confidence | 10,172, then 6,562 |
-| Probable fires | 147,180, i.e. 89,084 cell-days and 51,971 episodes, in all 96 departments |
+| Probable fires | 147,180, i.e. 88,959 cell-days and 51,971 episodes, in all 96 departments |
 | Region ranking (cell-days) | Nouvelle-Aquitaine 23,788, Occitanie 19,378, Provence-Alpes-Côte d'Azur 8,910, Auvergne-Rhône-Alpes 6,642 |
 | Effect of the site filters on the ranking | without them, Provence-Alpes-Côte d'Azur (43,356) and Hauts-de-France (35,814) would come first; they drop to 8,910 and 2,916 |
 | Large fires (episodes of at least 5 cell-days, shown by default) | 1,645 episodes, 20,811 cell-days, in 83 departments |

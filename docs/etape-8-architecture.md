@@ -188,7 +188,8 @@ Les deux fiches sont dans [docs/portfolio/](portfolio/). Chaque chiffre vient d'
 | Chiffre | Source |
 |---|---|
 | 412 681 détections en France, 248 767 sur des sites industriels, 147 180 feux probables, 51 971 épisodes | Base de production du 23 décembre 2026 (release `donnees`) |
-| 89 084 mailles-jours et classement des régions | Même base, `agg_feux_jour_departement`, comme sur le site. Une maille à cheval sur deux départements compte dans chacun : `fct_mailles_jours`, qui n'en garde qu'un, en a 88 959 |
+| 88 959 mailles-jours au total | Même base, `fct_mailles_jours` : mailles distinctes |
+| Mailles-jours par région | Même base, `agg_feux_jour_departement`, comme sur le site. Une maille à cheval sur deux départements compte dans chacun : la somme donne 89 084 |
 | Provence-Alpes-Côte d'Azur passe de 43 356 à 8 910 mailles-jours, les Hauts-de-France de 35 814 à 2 916 | Même base, avec et sans les filtres de sites |
 | Début de saison : 1er juillet, puis 30 juin | Page « Saison » du site |
 | 50 946 feux déclarés localisés, 10,7 % vus, 74,3 % de la surface | Même base, `agg_bdiff_detection` |
