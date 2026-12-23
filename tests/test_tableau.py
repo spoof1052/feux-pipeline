@@ -852,30 +852,33 @@ def test_fichiers_de_l_exploration(publication: Path, tmp_path: Path):
     pub.fermer()
     dossier = tmp_path / "explorer"
     # une tuile de 1° par case contenant des mailles en feu
-    assert json.loads((dossier / "mailles" / "index.json").read_text()) == ["43_5", "43_6"]
-    tuile = json.loads((dossier / "mailles" / "43_5.json").read_text())
+    assert json.loads((dossier / "mailles" / "index.json").read_text(encoding="utf-8")) == [
+        "43_5",
+        "43_6",
+    ]
+    tuile = json.loads((dossier / "mailles" / "43_5.json").read_text(encoding="utf-8"))
     assert tuile["e"] == [6] and tuile["j"] == [(date(2026, 12, 1) - date(2000, 1, 1)).days]
     # rang de l'épisode (pour le nommer) et brûlage agricole (pour le filtre)
     assert tuile["ep"] == [1] and tuile["a"] == [1]
-    assert json.loads((dossier / "mailles" / "43_6.json").read_text())["a"] == [0]
-    communes = json.loads((dossier / "communes.json").read_text())
+    assert json.loads((dossier / "mailles" / "43_6.json").read_text(encoding="utf-8"))["a"] == [0]
+    communes = json.loads((dossier / "communes.json").read_text(encoding="utf-8"))
     assert communes["nom"][0] == "Aix-en-Provence" and len(communes["code"]) == 3
-    bdiff_var = json.loads((dossier / "bdiff" / "83.json").read_text())
+    bdiff_var = json.loads((dossier / "bdiff" / "83.json").read_text(encoding="utf-8"))
     assert len(bdiff_var["commune"]) == 56 and set(bdiff_var["commune"]) == {"83001", "83002"}
-    episodes = json.loads((dossier / "episodes.json").read_text())
+    episodes = json.loads((dossier / "episodes.json").read_text(encoding="utf-8"))
     assert [e["nom"] for e in episodes["2026-tout"]] == ["Bouches-du-Rhône", "Var"]
     assert episodes["2026-hors_ete"] == episodes["2026-tout"] and "2026-ete" not in episodes
     # Contours de la carte des feux : régions, départements (avec leur région), communes
     # par département (celles sans contour sont omises).
-    regions = json.loads((dossier / "fonds" / "regions.json").read_text())
+    regions = json.loads((dossier / "fonds" / "regions.json").read_text(encoding="utf-8"))
     assert [f["id"] for f in regions["features"]] == ["53", "93"]
-    deps = json.loads((dossier / "fonds" / "departements.json").read_text())
+    deps = json.loads((dossier / "fonds" / "departements.json").read_text(encoding="utf-8"))
     assert {f["id"]: f["properties"]["region"] for f in deps["features"]} == {
         "13": "93",
         "29": "53",
         "83": "93",
     }
-    var = json.loads((dossier / "fonds" / "communes" / "83.json").read_text())
+    var = json.loads((dossier / "fonds" / "communes" / "83.json").read_text(encoding="utf-8"))
     assert [(f["id"], f["properties"]["nom"]) for f in var["features"]] == [
         ("83001", "Saint-Étienne-du-Var")
     ]
