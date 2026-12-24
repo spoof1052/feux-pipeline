@@ -89,6 +89,10 @@ def resume(pub: Publication) -> str:
         f"Période couverte : du {periode['debut']} au {periode['fin']}. "
         f"Publication du {pub.manifeste.get('publie_le', '?')}.",
         DEFINITIONS,
+        "Total France métropolitaine : "
+        f"{pub.valeur('select count(*) from fct_mailles_jours')} mailles-jours, en mailles "
+        "distinctes. Une maille à cheval sur deux départements compte dans chacun : la somme "
+        "des régions ou des départements est un peu plus élevée.",
         "## Régions de métropole, toute la période",
         tableau(
             pub.lignes(

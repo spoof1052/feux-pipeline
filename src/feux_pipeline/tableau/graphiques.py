@@ -597,17 +597,10 @@ def series_annuelles(
 FRANCE = "France entière"
 
 
-def _ligne_france(z: list[list[float | None]]) -> list[float | None]:
-    """Somme des régions, mois par mois ; vide si aucune région n'a été collectée."""
-    return [
-        None if all(v is None for v in col) else round(sum(v or 0 for v in col), 1)
-        for col in zip(*z, strict=True)
-    ]
-
-
 def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, Any]]) -> go.Figure:
     """Carte de chaleur (une teinte) : une ligne France entière, puis une ligne par région.
 
+    `lignes`, `z` et `notes` commencent par la France.
     La ligne France a sa propre échelle de couleurs : à l'échelle des régions, elle serait
     toujours la plus foncée et n'apprendrait rien.
     Chaque vue (une année, ou l'année type) donne `nom`, `libelle` et `z` ; avec `z_tous`, une
@@ -617,7 +610,7 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
     première série sont visibles, la page bascule de l'une à l'autre.
     Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
     """
-    hauteur = max(260, 26 * (len(lignes) + 1) + 110)
+    hauteur = max(260, 26 * len(lignes) + 110)
     # Part de la hauteur de tracé pour la ligne France, et espace sous elle.
     trace_h = hauteur - 50
     part, ecart = 26 / trace_h, 16 / trace_h
@@ -643,9 +636,9 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
             fig.add_trace(
                 go.Heatmap(
                     **commun,
-                    y=[FRANCE],
-                    z=[_ligne_france(z)],
-                    customdata=[notes[0]],
+                    y=lignes[:1],
+                    z=z[:1],
+                    customdata=notes[:1],
                     yaxis="y2",
                     showscale=False,  # une barre de 26 px serait illisible ; le survol suffit
                 )
@@ -653,9 +646,9 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
             fig.add_trace(
                 go.Heatmap(
                     **commun,
-                    y=lignes,
-                    z=z,
-                    customdata=notes,
+                    y=lignes[1:],
+                    z=z[1:],
+                    customdata=notes[1:],
                     colorbar={
                         "title": {"text": vue["libelle"], "side": "right"},
                         "thickness": 12,
