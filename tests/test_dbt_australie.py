@@ -1,7 +1,7 @@
 """Les modèles dbt sur une petite base australienne (FEUX_PAYS=australie)."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from feux_pipeline import industriels, reference, storage, transform
 
@@ -40,6 +40,27 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
         "values ('test', ?, ?, 'success')",
         [maintenant - timedelta(hours=1)] * 2,
     )
+    # Feux déclarés autour du feu et ailleurs : voir les attendus plus bas.
+    declares = [
+        ("1", "12", date(2024, 11, 11), 90, None, (150.50, -32.50, 150.51, -32.45)),
+        ("2", "12", date(2024, 11, 11), 60, None, (150.50, -32.45, 150.51, -32.40)),
+        ("3", None, date(2024, 11, 11), 20, None, (150.50, -32.50, 150.51, -32.47)),
+        ("4", "0", date(2024, 11, 11), 30, "Ground intelligence", (150.8, -32.9, 150.81, -32.89)),
+        ("5", "0", date(2024, 11, 11), 30, "Sentinel", (150.5, -32.5, 150.51, -32.49)),
+        ("6", "0", date(2024, 1, 1), 30, None, (150.5, -32.5, 150.51, -32.49)),
+        ("7", "0", date(2024, 11, 11), 5, None, (150.9, -32.5, 150.91, -32.49)),
+    ]
+    for objectid, fire_id, jour, ha, methode, boite in declares:
+        con.execute(
+            "insert into raw.feux_declares_au (couche, objectid, fire_id, nom, date_depart, "
+            "surface_ha, methode_releve, etat, geometrie_geojson) "
+            "values (3, ?, ?, 'Feu', ?, ?, ?, 'NSW', ?)",
+            [objectid, fire_id, jour, ha, methode, json.dumps(rectangle(*boite))],
+        )
+    con.execute(
+        "insert into meta.ingestion_windows values "
+        "('avant', 'VIIRS_NOAA20_NRT', '2023-01-01', '2025-01-01', 'success', 0, 0, 0, null)"
+    )
     con.close()
     # Un feu de 9 mailles en 2024 : grand feu, alors que la référence française est Suomi NPP.
     feu = [det(VIIRS20, -32.495 + i / 100, 150.505, "2024-11-12") for i in range(9)]
@@ -63,3 +84,10 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
     assert query(
         base, "select code_departement, est_grand_feu, nb_mailles_jours from metier.agg_episodes"
     ) == [("1040", True, 9)]
+    # Le 12 réunit ses deux morceaux ; le 3 est son doublon ; le 5 vient d'un satellite, le 6 est
+    # au 1er janvier, le 7 est trop petit.
+    assert query(
+        base,
+        "select feu_id, surface_ha, est_releve_terrain, est_vu, delai_detection_jours, "
+        "est_vu_hasard from metier.fct_feux_declares_au order by feu_id",
+    ) == [("NSW-12", 150, False, True, 1, False), ("NSW-sans-3-4", 30, True, False, None, False)]

@@ -451,12 +451,14 @@ def graduations_jours(bas: int, haut: int) -> tuple[list[int], list[str]]:
     positions, textes = [], []
     # Le 15 seulement sur une plage courte : sinon les libellés s'entassent.
     jours_du_mois = (1, 15) if haut - bas <= 75 else (1,)
-    for mois in range(1, 13):
+    # Au-delà de 12, les mois de l'année suivante : l'été austral est à cheval sur deux années.
+    for mois in range(18):
         for jour in jours_du_mois:
-            j = date(2001, mois, jour).timetuple().tm_yday  # année non bissextile
+            jour_date = date(2001 + mois // 12, mois % 12 + 1, jour)  # année non bissextile
+            j = (jour_date - date(2001, 1, 1)).days + 1
             if bas <= j <= haut:
                 positions.append(j)
-                textes.append(f"{'1er' if jour == 1 else jour} {MOIS_AXE[mois - 1]}")
+                textes.append(f"{'1er' if jour == 1 else jour} {MOIS_AXE[mois % 12]}")
     return positions, textes
 
 
@@ -548,6 +550,8 @@ def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
         showgrid=False,
         fixedrange=True,
     )
+    if "noms" in bandes:  # « 2019-20 » au lieu de 2019 ; repris au survol
+        fig.update_yaxes(tickvals=annees, ticktext=bandes["noms"])
     _mise_en_page(fig, 20 * len(annees) + 90)
     fig.update_layout(bargap=0, margin={"t": 32, "b": 28})
     return fig
@@ -615,9 +619,6 @@ def series_annuelles(
     if len(series) > 1:
         _legende_en_haut(fig)
     return fig
-
-
-FRANCE = "France entière"
 
 
 def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, Any]]) -> go.Figure:

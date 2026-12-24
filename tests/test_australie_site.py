@@ -1,6 +1,7 @@
 """Site australien (lot 2) : pages, suivi Himawari, page de secours, copie de la base."""
 
 import json
+import math
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 
 from feux_pipeline import himawari, publish, sauvegarde, storage
 from feux_pipeline.config import load_settings
-from feux_pipeline.tableau import build, exploration, pages
+from feux_pipeline.tableau import build, exploration, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from tests.test_tableau import ecrire_publication
 
@@ -48,7 +49,7 @@ def test_site_australien(tmp_path, australie):
     ecrites = build.generer(pub, sortie)
     assert {p.name for p in ecrites} == {
         "index.html", "carte.html", "en-cours.html", "recherche.html", "regions.html",
-        "methode.html", "sante.html"
+        "saison.html", "detection.html", "methode.html", "sante.html"
     }  # fmt: skip
     for page in ecrites:
         html = page.read_text(encoding="utf-8")
@@ -59,6 +60,9 @@ def test_site_australien(tmp_path, australie):
     assert "indisponible" not in en_cours
     # Ni table brute, ni résumé pour le chat.
     assert not (sortie / "donnees" / "fct_detections.parquet").exists()
+    assert not (sortie / "donnees" / "fct_mailles_jours.parquet").exists()
+    # Une publication d'avant le lot 5 n'a pas les feux déclarés : la page le dit.
+    assert "pas encore chargés" in (sortie / "detection.html").read_text(encoding="utf-8")
     # Seuls les feux déclarés français manquent à la recherche ; ses tuiles sont là.
     assert (sortie / "donnees" / "explorer" / "mailles" / "index.json").exists()
     assert not (sortie / "donnees" / "explorer" / "bdiff").exists()
@@ -99,6 +103,107 @@ def test_carte_par_periode_garde_tous_les_km2(tmp_path, australie):
     assert sum(fichiers["recent"]["p"]) > 0
 
 
+def test_tuiles_de_la_recherche(tmp_path, australie):
+    """Tuiles de 0,5° : chaque maille-jour y est une fois, dans la tuile que cherche la page."""
+    p = ouvrir(publication(tmp_path)[0])
+    try:
+        tuiles = list(exploration.tuiles_mailles(p))
+        assert sum(len(t["j"]) for _, t in tuiles) == p.valeur(
+            "select count(*) from fct_mailles_jours"
+        )
+    finally:
+        p.fermer()
+    assert len({nom for nom, _ in tuiles}) == len(tuiles)
+    for nom, t in tuiles:
+        assert {
+            f"{math.floor(a / 0.5)}_{math.floor(o / 0.5)}"
+            for a, o in zip(t["lat"], t["lon"], strict=True)
+        } == {nom}
+        assert "ep" not in t and len(t["g"]) == len(t["j"])
+
+
+def _publier(dossier, **tables):
+    con = duckdb.connect()
+    for nom, sql in tables.items():
+        con.execute(f"copy ({sql}) to '{(dossier / nom).as_posix()}.parquet' (format parquet)")
+    con.close()
+
+
+def test_saisons_des_deux_zones(tmp_path, australie):
+    pub, _ = publication(tmp_path)
+    # Deux ans collectés, juillet 2019 à juin 2021 : une saison du nord, deux du sud.
+    _publier(
+        pub,
+        agg_feux_mois_region="""
+            select 'NSW' as code_region, mois::date as mois, true as est_mois_complet
+            from range(date '2019-07-01', date '2021-07-01', interval 1 month) as t(mois)""",
+        agg_episodes="""select unnest(['n', 's', 'champ']) as episode_id,
+            unnest(['végétation naturelle', 'végétation naturelle', 'agricole']) as type_feu""",
+        fct_mailles_jours="""
+            select * from (values
+                ('n', '7010', date '2020-05-01'), ('n', '7010', date '2020-10-01'),
+                ('s', '2020', date '2019-12-31'), ('s', '2020', date '2020-01-01'),
+                ('s', '2020', date '2020-06-01'), -- hors saison
+                ('champ', '2020', date '2020-02-01'), -- agricole
+                ('s', '2020', date '2020-11-01')
+            ) as t(episode_id, code_departement, date_acquisition)""",
+    )
+    p = ouvrir(pub)
+    try:
+        nord, sud = pages.saisons_zone(p, "nord"), pages.saisons_zone(p, "sud")
+    finally:
+        p.fermer()
+    assert nord is not None and sud is not None
+    assert (nord["noms"], nord["total"]) == (["2020"], [2])
+    assert (sud["noms"], sud["total"]) == (["2019-20", "2020-21"], [2, 1])
+    assert (sud["debut"][0], sud["fin"][0]) == (365, 366)  # 31 décembre, puis 1er janvier
+    assert graphiques.jour_lisible(366) == "1er janv."
+    assert graphiques.graduations_jours(330, 400)[1][-1] == "1er févr."
+
+
+def test_page_des_feux_declares(tmp_path, australie):
+    pub, _ = publication(tmp_path)
+    _publier(
+        pub,
+        fct_feux_declares_au="""
+            select 'NSW-' || i as feu_id, 'NSW' as code_region, 'Feu ' || i as nom,
+                date '2023-10-01' as date_depart, 2023 as annee, 20.0 + i as surface_ha,
+                1 as ordre_classe_surface, i < 20 as est_releve_terrain, 3 as nb_detections,
+                i % 2 = 0 as est_vu, 0 as delai_detection_jours, i = 0 as est_vu_hasard
+            from range(40) as t(i)""",
+    )
+    p = ouvrir(pub)
+    try:
+        contexte = pages.detection_australie(p)
+    finally:
+        p.fermer()
+    assert [contexte["total"][k] for k in ("nb", "taux", "taux_terrain", "taux_hasard")] == [
+        40, 50.0, 50.0, 2.5
+    ]  # fmt: skip
+    build.generer(pub, tmp_path / "site")
+    html = (tmp_path / "site" / "detection.html").read_text(encoding="utf-8")
+    assert "non comparable à celui de la France" in html and "Feu 39" in html
+
+
+def test_detections_publiees_sans_leur_detail_ancien(tmp_path, australie):
+    base = tmp_path / "au.duckdb"
+    con = storage.connect(base)
+    con.execute("create schema metier; create schema observabilite")
+    for schema, table in publish.tables_publiees():
+        if schema != "prediction" and table != "fct_detections":
+            con.execute(f"create table {schema}.{table} as select 1 as x")
+    con.execute("""create table metier.fct_detections as select d::date as date_acquisition,
+        'NOAA-20' as plateforme, 'VIIRS' as instrument, true as est_feu_probable,
+        null::varchar as motif_exclusion, 'm' as maille_id, d::timestamp as acquis_le_utc
+        from range(date '2026-01-01', date '2026-04-11', interval 1 day) as t(d)""")
+    con.close()
+    publish.export_tables(base, tmp_path / "pub", {})
+    assert duckdb.execute(
+        "select count(*), count(maille_id), count(acquis_le_utc), max(date_acquisition) "
+        f"from read_parquet('{(tmp_path / 'pub').as_posix()}/fct_detections.parquet')"
+    ).fetchall() == [(100, 45, 45, date(2026, 4, 10))]
+
+
 def test_publication_d_un_autre_pays_refusee(tmp_path, monkeypatch):
     pub, _ = publication(tmp_path)
     with pytest.raises(PublicationError, match="pays france"):
@@ -121,7 +226,8 @@ def test_menu_pays(monkeypatch):
 
     assert liens("carte.html") == ["carte.html", "australie/carte.html"]
     assert liens("regions.html") == ["regions.html", "australie/regions.html"]
-    assert liens("saison.html") == ["saison.html", "australie/index.html"]
+    assert liens("saison.html") == ["saison.html", "australie/saison.html"]
+    assert liens("prediction.html") == ["prediction.html", "australie/index.html"]
     monkeypatch.setenv("FEUX_PAYS", "australie")
     assert liens("carte.html") == ["../carte.html", "../australie/carte.html"]
 

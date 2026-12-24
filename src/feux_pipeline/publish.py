@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from feux_pipeline import himawari, non_regression, observabilite, storage, transform
 from feux_pipeline.bdiff import SOURCE_BDIFF
-from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.tableau.pays import AUSTRALIE
 
 if TYPE_CHECKING:
@@ -57,6 +57,8 @@ TABLES = (
     "fct_meteo_departement_jour",
     "agg_meteo_grands_feux",
 )
+# Propres à l'Australie, facultatives pour le site (une ancienne publication ne les a pas).
+TABLES_AUSTRALIE = ("fct_feux_declares_au",)
 # Tables d'observabilité (étape 7) : santé du pipeline, publiée avec les données.
 TABLES_OBSERVABILITE = (
     "obs_executions",
@@ -74,10 +76,25 @@ TABLES_HIMAWARI = (
 )
 
 
+# En Australie, les détections feraient 1 Go : on publie ce que le site compte, et le détail
+# (maille, heure) des derniers jours seulement, que lit la carte.
+DETECTIONS_AUSTRALIE = """
+select date_acquisition, plateforme, instrument, est_feu_probable, motif_exclusion,
+    case when recent then maille_id end as maille_id,
+    case when recent then acquis_le_utc end as acquis_le_utc
+from (
+    select *, date_acquisition > max(date_acquisition) over () - 45 as recent
+    from metier.fct_detections
+)
+order by date_acquisition, plateforme, est_feu_probable, motif_exclusion
+"""
+
+
 def tables_publiees() -> list[tuple[str, str]]:
     """(schéma, table) de toutes les tables exportées."""
+    propres = TABLES_AUSTRALIE if pays_courant() == "australie" else ()
     return (
-        [("metier", t) for t in TABLES]
+        [("metier", t) for t in (*TABLES, *propres)]
         + [("observabilite", t) for t in TABLES_OBSERVABILITE]
         + [("prediction", t) for t in TABLES_PREDICTION]
     )
@@ -124,7 +141,12 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
                 ):
                     continue
                 path = (tmp / f"{table}.parquet").as_posix()
-                con.execute(f"copy (select * from {schema}.{table}) to '{path}' (format parquet)")
+                requete = (
+                    DETECTIONS_AUSTRALIE
+                    if table == "fct_detections" and pays_courant() == "australie"
+                    else f"select * from {schema}.{table}"
+                )
+                con.execute(f"copy ({requete}) to '{path}' (format parquet)")
                 rows[table] = storage.scalaire(con, f"select count(*) from {schema}.{table}")
         finally:
             con.close()

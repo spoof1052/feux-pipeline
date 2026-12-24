@@ -86,6 +86,28 @@ create table if not exists raw.bdiff_incendies (
     primary key (annee, numero, code_departement)
 );
 
+-- Feux déclarés australiens (Geoscience Australia), vide pour la France.
+create table if not exists raw.feux_declares_au (
+    couche integer not null,
+    objectid bigint not null,
+    fire_id varchar,
+    nom varchar,
+    date_depart date,
+    date_fin date,
+    cause varchar,
+    methode_releve varchar,
+    surface_ha double,
+    etat varchar not null,
+    organisme varchar,
+    ouest double,
+    sud double,
+    est double,
+    nord double,
+    geometrie_geojson varchar,
+    loaded_at timestamp,
+    primary key (couche, objectid)
+);
+
 -- Référentiel : contours des communes citées par la BDIFF (les autres ne servent à rien).
 create table if not exists raw.ref_communes (
     code varchar primary key,

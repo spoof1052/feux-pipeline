@@ -167,6 +167,12 @@ def _serie_annuelle(pub: Publication) -> tuple[str, list[dict[str, Any]]]:
         group by all
         order by annee
         """
+        if courant().code == "france"
+        # Un seul satellite, et des détections publiées sans leur maille (trop lourdes).
+        else """
+        select year(date_acquisition) as annee, 'VIIRS' as instrument, count(*) as mailles
+        from fct_mailles_jours group by all order by annee
+        """
     )
     if not lignes:
         return "", []
@@ -308,8 +314,38 @@ def saison(pub: Publication) -> dict[str, Any]:
     Deux temps : d'abord la répartition des feux sur l'année (ils ont lieu en toute saison),
     puis le début de la saison estivale, seule période où « plus tôt » a un sens.
     """
-    # 1. Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages (agricoles et
-    # isolés).
+    lignes = pub.lignes(
+        """
+        select s.*, r.nom_region
+        from agg_saison_region_annee as s
+        join dim_regions as r using (code_region)
+        order by r.nom_region, s.annee
+        """
+    )
+    saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
+    completes = {(r["instrument"], r["annee"]) for r in lignes if r["est_saison_complete"]}
+    debut = None
+    bandes = saisons_france(pub, completes)
+    if bandes:
+        debut = {
+            "html": graphiques.html(graphiques.bandes_saison(bandes), "debut-saison", fixe=True),
+            "resume": resume_bandes(bandes),
+            "instrument": bandes["instrument"],
+        }
+    return {
+        "periode": periode(pub),
+        "secheresse": secheresse(pub),
+        **chaleur_par_mois(pub),
+        "saisons_completes": saisons_completes,
+        "min_annees": MIN_ANNEES_TENDANCE,
+        "debut": debut,
+    }
+
+
+def chaleur_par_mois(pub: Publication) -> dict[str, Any]:
+    """Carte de chaleur région x mois. Par défaut sans écobuages ni brûlages (agricoles et
+    isolés)."""
+    entier = courant().entier
     par_mois = pub.lignes(
         """
         select m.mois, r.nom_region, m.nb_mailles_jours, m.nb_jours_couverts, m.est_mois_complet,
@@ -335,7 +371,7 @@ def saison(pub: Publication) -> dict[str, Any]:
             where r.est_metropole
             group by all
         )
-        select a.mois, '{graphiques.FRANCE}' as nom_region, a.est_mois_complet,
+        select a.mois, '{entier}' as nom_region, a.est_mois_complet,
             coalesce(t.tous, 0) as nb_mailles_jours,
             coalesce(t.vegetation, 0) as nb_mailles_jours_vegetation
         from (select distinct mois, est_mois_complet from agg_feux_mois_region) as a
@@ -373,40 +409,86 @@ def saison(pub: Publication) -> dict[str, Any]:
         connus = [r["mois"] for r in par_mois] + list(collectes)
         mois = _mois_entre(min(connus), max(connus))
         jours_couverts = {m: max(collectes.get(m, 0), couverture_feux.get(m, 0)) for m in mois}
-        lignes_chaleur = [graphiques.FRANCE, *regions_metro]
+        lignes_chaleur = [entier, *regions_metro]
         vues = _vues_chaleur([*par_mois, *france], lignes_chaleur, jours_couverts)
         chaleur = graphiques.html(
             graphiques.carte_chaleur(list(MOIS_AXE), lignes_chaleur, vues), "chaleur"
         )
         annees_chaleur = [{"valeur": v["nom"], "libelle": v["titre"]} for v in vues]
+    return {"chaleur": chaleur, "annees_chaleur": annees_chaleur}
 
-    # 2. Début de la saison estivale, année par année.
-    lignes = pub.lignes(
-        """
-        select s.*, r.nom_region
-        from agg_saison_region_annee as s
-        join dim_regions as r using (code_region)
-        order by r.nom_region, s.annee
+
+# Saisons australiennes : (premier mois, nombre de mois). Celle du sud passe le 1er janvier.
+SAISONS_AUSTRALIE = {"nord": (4, 8), "sud": (10, 6)}
+
+
+def saison_australie(pub: Publication) -> dict[str, Any]:
+    """Quand chaque moitié du pays brûle-t-elle ? Une description, sans conclure à une tendance."""
+    zones = {}
+    for zone in SAISONS_AUSTRALIE:
+        if bandes := saisons_zone(pub, zone):
+            zones[zone] = {
+                "html": graphiques.html(
+                    graphiques.bandes_saison(bandes), f"saison-{zone}", fixe=True
+                ),
+                "debut": graphiques.jour_lisible(round(statistics.median(bandes["debut"]))),
+                "fin": graphiques.jour_lisible(round(statistics.median(bandes["fin"]))),
+                "record": max(zip(bandes["total"], bandes["noms"], strict=True))[1],
+                "nb": len(bandes["noms"]),
+            }
+    return {"periode": periode(pub), **chaleur_par_mois(pub), "zones": zones}
+
+
+def saisons_zone(pub: Publication, zone: str) -> dict[str, Any] | None:
+    """Même règle que `saisons_france` (10, 50 et 90 % des km² en feu, sans les feux agricoles),
+    pour les saisons entièrement collectées d'une zone. Jours comptés depuis le 1er janvier de
+    l'année où la saison commence : au-delà de 365, c'est l'année suivante."""
+    premier_mois, nb_mois = SAISONS_AUSTRALIE[zone]
+    codes = ", ".join(f"'{c}'" for c in sorted(courant().nord))
+    saisons = pub.lignes(
+        f"""
+        with mois_complets as (
+            select distinct mois, year(mois - interval {premier_mois - 1} month) as annee
+            from agg_feux_mois_region
+            where est_mois_complet
+                and month(mois - interval {premier_mois - 1} month) <= {nb_mois}
+        ),
+        completes as (
+            select annee from mois_complets group by annee having count(*) = {nb_mois}
+        ),
+        jour as (
+            select c.annee, m.date_acquisition - make_date(c.annee, 1, 1) + 1 as jour,
+                count(*) as nb
+            from fct_mailles_jours as m
+            join completes as c on m.date_acquisition >= make_date(c.annee, {premier_mois}, 1)
+                and m.date_acquisition
+                    < make_date(c.annee, {premier_mois}, 1) + interval {nb_mois} month
+            left join agg_episodes as e using (episode_id)
+            where (m.code_departement in ({codes})) = {zone == "nord"}
+                and coalesce(e.type_feu, '') not in ({BRULAGES})
+            group by all
+        ),
+        cumul as (
+            select *, sum(nb) over (partition by annee order by jour) as cumul,
+                sum(nb) over (partition by annee) as total
+            from jour
+        )
+        select annee, any_value(total) as total,
+            min(jour) filter (where cumul >= 0.1 * total) as debut,
+            min(jour) filter (where cumul >= 0.5 * total) as milieu,
+            min(jour) filter (where cumul >= 0.9 * total) as fin
+        from cumul group by annee order by annee
         """
     )
-    saisons_completes = sorted({r["annee"] for r in lignes if r["est_saison_complete"]})
-    completes = {(r["instrument"], r["annee"]) for r in lignes if r["est_saison_complete"]}
-    debut = None
-    bandes = saisons_france(pub, completes)
-    if bandes:
-        debut = {
-            "html": graphiques.html(graphiques.bandes_saison(bandes), "debut-saison", fixe=True),
-            "resume": resume_bandes(bandes),
-            "instrument": bandes["instrument"],
-        }
+    if not saisons:
+        return None
     return {
-        "periode": periode(pub),
-        "secheresse": secheresse(pub),
-        "chaleur": chaleur,
-        "annees_chaleur": annees_chaleur,
-        "saisons_completes": saisons_completes,
-        "min_annees": MIN_ANNEES_TENDANCE,
-        "debut": debut,
+        "annees": [s["annee"] for s in saisons],
+        "noms": [
+            str(s["annee"]) if zone == "nord" else f"{s['annee']}-{(s['annee'] + 1) % 100:02d}"
+            for s in saisons
+        ],
+        **{c: [int(s[c]) for s in saisons] for c in ("debut", "milieu", "fin", "total")},
     }
 
 
@@ -1034,6 +1116,69 @@ VUS_PAR_HASARD = {
 MIN_FEUX_PAR_CLASSE = 20
 
 
+CLASSES_AUSTRALIE = {
+    1: "10 à 50 ha",
+    2: "50 à 100 ha",
+    3: "100 à 500 ha",
+    4: "500 à 1 000 ha",
+    5: "1 000 ha et plus",
+}
+
+
+def detection_australie(pub: Publication) -> dict[str, Any]:
+    """Quelle part des feux déclarés d'au moins 10 ha NOAA-20 voit-il ? Avec deux contrôles :
+    les seuls relevés au sol ou aériens, et le hasard (mêmes lieux, un an d'écart)."""
+    base = {"periode": periode(pub), "min_feux": MIN_FEUX_PAR_CLASSE}
+    comptes = """
+        count(*) as nb, count(*) filter (where est_vu) as nb_vus,
+        count(*) filter (where est_releve_terrain) as nb_terrain,
+        count(*) filter (where est_releve_terrain and est_vu) as nb_terrain_vus,
+        count(est_vu_hasard) as nb_temoins, count(*) filter (where est_vu_hasard) as nb_hasard
+    """
+    if not pub.a_table("fct_feux_declares_au"):
+        return {**base, "total": {"nb": 0}}
+    total = pub.lignes(
+        f"select {comptes}, min(annee) as premiere_annee, max(annee) as derniere_annee "
+        "from fct_feux_declares_au"
+    )[0]
+    classes = pub.lignes(
+        f"select ordre_classe_surface as ordre, {comptes} from fct_feux_declares_au "
+        "group by ordre order by ordre"
+    )
+    etats = pub.lignes(
+        f"select r.nom_region, {comptes} from fct_feux_declares_au "
+        "join dim_regions as r using (code_region) group by r.nom_region order by nb desc"
+    )
+    for ligne in (total, *classes, *etats):
+        ligne["taux"] = _taux(ligne["nb_vus"], ligne["nb"])
+        ligne["taux_terrain"] = _taux(ligne["nb_terrain_vus"], ligne["nb_terrain"])
+        ligne["taux_hasard"] = _taux(ligne["nb_hasard"], ligne["nb_temoins"])
+    for c in classes:
+        c["classe"] = CLASSES_AUSTRALIE[c["ordre"]]
+    fiables = [c for c in classes if c["nb"] >= MIN_FEUX_PAR_CLASSE]
+    return {
+        **base,
+        "total": total,
+        "classes": classes,
+        "etats": etats,
+        "grands_feux": pub.lignes(
+            "select nom, code_region, date_depart, surface_ha, nb_detections, "
+            "delai_detection_jours from fct_feux_declares_au order by surface_ha desc limit 15"
+        ),
+        "barres": graphiques.html(
+            graphiques.barres_horizontales(
+                [c["classe"] for c in fiables],
+                [c["taux"] or 0 for c in fiables],
+                "Feux déclarés vus par NOAA-20 (%)",
+                ",.1f",
+            ),
+            "detection-classes",
+        )
+        if fiables
+        else None,
+    }
+
+
 def _taux(vus: int, total: int) -> float | None:
     return round(100 * vus / total, 1) if total else None
 
@@ -1195,7 +1340,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
         "rayon_defaut": 5 if france else 20,
         "parametres": {
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
-            "taille_tuile": exploration.TAILLE_TUILE,
+            "taille_tuile": courant().taille_tuile,
             "mois_ete": list(MOIS_ETE),
             "seuil": courant().seuil,
             "couleurs": {"recent": graphiques.COULEURS_CARTE[2], "ancien": graphiques.ANCIENS},
@@ -1264,6 +1409,20 @@ PAGES_AUSTRALIE: tuple[Page, ...] = (
         menu="Ma localité",
     ),
     *(p for p in PAGES if p.fichier == "regions.html"),
+    Page(
+        "saison.html",
+        "Quand chaque région brûle-t-elle ?",
+        "saison_australie.html.j2",
+        saison_australie,
+        menu="Saisons",
+    ),
+    Page(
+        "detection.html",
+        "Le satellite voit-il les feux déclarés ?",
+        "detection_australie.html.j2",
+        detection_australie,
+        menu="Feux déclarés",
+    ),
     Page(
         "methode.html",
         "Aspects techniques",

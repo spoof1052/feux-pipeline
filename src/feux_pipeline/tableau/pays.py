@@ -42,6 +42,7 @@ class Pays:
     seuil_nord: int = 0
     nord: frozenset[str] = frozenset()
     tuiles: str | None = None
+    taille_tuile: float = 1.0  # degrés, données de la recherche
     fuseaux: dict[str, str] = field(default_factory=dict)  # par code de région
 
     def grand(self) -> str:
@@ -142,6 +143,7 @@ AUSTRALIE = Pays(
     cadre_lat=(-43.8, -10),
     prefixe="australie/",
     maille_annees=0.05,
+    taille_tuile=0.5,  # huit fois plus de feux par degré qu'en France
     emprise=AUSTRALIE_BBOX,
     fuseaux={
         "ACT": "Australia/Sydney",
