@@ -79,6 +79,10 @@ vars:
     - {capteur: MODIS, depuis: '2000-01-01', min_mailles_jours: 5}
     - {capteur: Suomi NPP, depuis: '2012-01-01', min_mailles_jours: 7}
     - {capteur: NOAA-20, depuis: '2026-01-01', min_mailles_jours: 8}
+  # Australie : NOAA-20 est le seul satellite des statistiques, sur toute la période. Seuil
+  # repris de la France, à revoir avec les feux déclarés australiens.
+  grand_feu_capteurs_australie:
+    - {capteur: NOAA-20, depuis: '2018-01-01', min_mailles_jours: 8}
   # Feu de végétation naturelle : épisode dont les mailles sont en moyenne au moins pour
   # cette part en forêt ou en lande (Corine Land Cover). Feu agricole : idem pour les
   # cultures et prairies. Mesuré à l'étape 14 face à la BDIFF.
@@ -119,3 +123,5 @@ models:
 seeds:
   feux:
     +schema: referentiel
+    # Recréé à chaque fois : une base existante garderait sinon les anciennes colonnes.
+    +full_refresh: true

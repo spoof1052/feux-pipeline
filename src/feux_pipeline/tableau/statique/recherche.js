@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var P = JSON.parse(document.getElementById("parametres-recherche").textContent);
-  var BASE = "donnees/explorer/";
+  var MOT = P.mot || "commune", BASE = "donnees/explorer/";
   var ESPACE = " ";
   var JOUR_ZERO = Date.parse(P.jour_zero + "T00:00:00Z");
   var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -17,6 +17,8 @@
   var choixFeux = document.getElementById("choix-feux");
   var etat = document.getElementById("etat-recherche");
   var communes = null, chargement = null, indexTuiles = null, cache = {}, choisie = null, proposees = [], active = -1;
+
+  var AUCUN = { commune: [], date: [], ha: [], vu: [], n: [] }; // aucun feu déclaré
 
   function nombre(v, dec) {
     var t = Number(v).toFixed(dec || 0).split(".");
@@ -45,14 +47,14 @@
 
   function chargerCommunes() {
     if (!chargement) {
-      etat.textContent = "Chargement de l'index des communes…";
+      etat.textContent = "Chargement de l'index des " + MOT + "s…";
       chargement = json("communes.json").then(function (c) {
         c.cle = c.nom.map(normaliser);
         communes = c;
         etat.textContent = "";
         return c;
       }).catch(function (e) {
-        etat.textContent = "L'index des communes n'a pas pu être chargé (" + e.message + "). " +
+        etat.textContent = "L'index des " + MOT + "s n'a pas pu être chargé (" + e.message + "). " +
           "En local, servez le site avec « python -m http.server » au lieu d'ouvrir le fichier.";
         throw e;
       });
@@ -86,7 +88,7 @@
     });
     if (!proposees.length) {
       var vide = document.createElement("li");
-      vide.textContent = "Aucune commune de métropole ne correspond.";
+      vide.textContent = P.mot ? "Aucune localité ne correspond." : "Aucune commune de métropole ne correspond.";
       liste.appendChild(vide);
     }
     active = -1;
@@ -155,7 +157,7 @@
         var voulues = tuilesAutour(lat, lon, rayon).filter(function (t) { return existantes.indexOf(t) >= 0; });
         return Promise.all(voulues.map(function (t) { return json("mailles/" + t + ".json"); }));
       }),
-      json("bdiff/" + dep + ".json").catch(function () { return { commune: [], date: [], ha: [], vu: [], n: [] }; })
+      P.declares === false ? AUCUN : json("bdiff/" + dep + ".json").catch(function () { return AUCUN; })
     ]).then(function (res) {
       afficher(i, rayon, saison, feux, res[0], res[1], lien);
       etat.textContent = "";
@@ -169,17 +171,18 @@
     var points = [];
     tuiles.forEach(function (t) {
       for (var k = 0; k < t.j.length; k++) {
-        if (feux === "grands" && t.e[k] < P.seuil) continue;
+        var grand = t.g ? t.g[k] === 1 : t.e[k] >= P.seuil;
+        if (feux === "grands" && !grand) continue;
         var d = dateDuJour(t.j[k]);
         if (!dansLaSaison(d, saison)) continue;
         var km = distanceKm(lat, lon, t.lat[k], t.lon[k]);
-        if (km <= rayon) points.push({ lat: t.lat[k], lon: t.lon[k], j: t.j[k], d: d, n: t.n[k], frp: t.frp[k], e: t.e[k], km: km });
+        if (km <= rayon) points.push({ lat: t.lat[k], lon: t.lon[k], j: t.j[k], d: d, n: t.n[k], frp: t.frp[k], e: t.e[k], g: grand, km: km });
       }
     });
     var dernier = points.reduce(function (m, p) { return p.j > m ? p.j : m; }, -1);
     var parAnnee = {};
     points.forEach(function (p) { var a = p.d.getUTCFullYear(); parAnnee[a] = (parAnnee[a] || 0) + 1; });
-    var debut = Number(P.jour_zero.slice(0, 4)), fin = new Date().getUTCFullYear();
+    var debut = P.annee_debut || Number(P.jour_zero.slice(0, 4)), fin = new Date().getUTCFullYear();
     var tous = points.length ? points : [];
     if (tous.length) debut = Math.min(debut, tous[0].d.getUTCFullYear());
 
@@ -195,7 +198,7 @@
     for (var k = 0; k < bdiff.commune.length; k++) {
       if (bdiff.commune[k] === communes.code[i]) feux.push({ date: bdiff.date[k], ha: bdiff.ha[k], vu: bdiff.vu[k], n: bdiff.n[k] });
     }
-    document.getElementById("r-bdiff").textContent = nombre(feux.length);
+    if (P.declares !== false) document.getElementById("r-bdiff").textContent = nombre(feux.length);
     document.getElementById("resultat").classList.remove("cache");
 
     // Carte : cercle de recherche, centre de la commune, points récents et anciens.
@@ -208,7 +211,7 @@
         marker: { size: taille, color: couleur, opacity: 0.85 },
         text: pts.map(function (p) {
           return dateFr(p.d) + "<br>" + p.n + " détection(s)" + (p.frp !== null ? ", " + nombre(p.frp, 1) + " MW" : "") +
-            "<br>" + (p.e < P.seuil ? "Petit feu (moins de " + P.seuil + " km²)" : "Grand feu · " + nombre(p.e) + " km² en feu") + ", à " + nombre(p.km, 1) + " km du centre de la commune";
+            "<br>" + (!p.g ? "Petit feu" + (P.mot ? "" : " (moins de " + P.seuil + " km²)") : "Grand feu · " + nombre(p.e) + " km² en feu") + ", à " + nombre(p.km, 1) + " km du centre de la " + MOT;
         }),
         hovertemplate: "%{text}<extra></extra>"
       };
@@ -255,7 +258,7 @@
       return [dateFr(dateDuJour(j.j)), nombre(j.m), nombre(j.n), nombre(j.frp, 1), nombre(j.km, 1) + " km"];
     }), feux === "grands" ? "Aucun grand feu vu dans ce rayon. Essayez « Tous les feux probables » ou un rayon plus large."
       : "Aucun feu probable vu dans ce rayon.", 5);
-    remplir("#table-bdiff tbody", feux.map(function (f) {
+    if (P.declares !== false) remplir("#table-bdiff tbody", feux.map(function (f) {
       return [dateFr(new Date(f.date + "T00:00:00Z")), f.ha === null ? "–" : nombre(f.ha, f.ha < 10 ? 2 : 0),
         f.vu ? "oui (" + f.n + " détection" + (f.n > 1 ? "s" : "") + ")" : "non", nombre(f.n)];
     }), "Aucun feu de forêt déclaré dans la commune depuis 2006.", 4);

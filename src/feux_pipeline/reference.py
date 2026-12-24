@@ -31,6 +31,10 @@ log = logging.getLogger("feux_pipeline.reference")
 
 # 96 départements métropolitains + 5 d'outre-mer. En dessous, le fichier est suspect.
 MIN_DEPARTEMENTS = 96
+# Australie : les régions de gestion des ressources naturelles (NRM) servent de départements,
+# les États de régions. Hors du continent, sans feu suivi : île Lord Howe et île Macquarie.
+NB_REGIONS_NRM = 57
+NRM_ECARTEES = frozenset({1061, 6031})
 
 
 class ReferentielError(RuntimeError):
@@ -97,6 +101,24 @@ def parse_departements(text: str) -> list[tuple[str, str, str | None, str]]:
     return list(rows.values())
 
 
+def parse_regions_nrm(text: str) -> list[tuple[str, str, str | None, str]]:
+    """Même résultat que `parse_departements`, pour les régions NRM australiennes."""
+    try:
+        entites = json.loads(text)["features"]
+        rows = [
+            (str(p["NRM_ID"]), p["NRM_REGION"], p["STATE"], json.dumps(f["geometry"]))
+            for f in entites
+            if (p := f["properties"])["STATE"] != "External Territory"
+            and p["NRM_ID"] not in NRM_ECARTEES
+            and f["geometry"]["type"] in {"Polygon", "MultiPolygon"}
+        ]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ReferentielError(f"Régions NRM illisibles : {exc!r}") from exc
+    if len({code for code, *_ in rows}) != NB_REGIONS_NRM or len(rows) != NB_REGIONS_NRM:
+        raise ReferentielError(f"{len(rows)} régions NRM lues, {NB_REGIONS_NRM} attendues")
+    return rows
+
+
 def load_departements(
     con: duckdb.DuckDBPyConnection,
     rows: Sequence[tuple[Any, ...]],
@@ -132,7 +154,8 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
         path: Path = settings.landing_dir / "reference" / "departements.geojson"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-        rows = parse_departements(text)
+        australie = settings.pays == "australie"
+        rows = parse_regions_nrm(text) if australie else parse_departements(text)
         loaded = load_departements(
             con,
             rows,
@@ -165,7 +188,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(settings, force=args.force)
         industriels.run(settings, force=args.force)
-    except (ReferentielError, OSError) as exc:
+        if settings.pays == "australie":
+            from feux_pipeline import localites
+
+            localites.run(settings, force=args.force)
+    except (ConfigError, ReferentielError, OSError) as exc:
         log.error("Échec du chargement du référentiel : %s", exc)
         return 1
     return 0

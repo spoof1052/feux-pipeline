@@ -63,6 +63,11 @@ a:hover { text-decoration-thickness: 2px; }
 .surtitre { margin: 0 0 0 auto; color: var(--muted-foreground); font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
 .surtitre::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--succes); }
 /* Menu sur une seule ligne, qui défile à l'horizontale s'il manque de place. */
+details.menu-pays { position: relative; margin: 0; border: 0; background: none; font-size: 0.86rem; }
+.menu-pays summary { cursor: pointer; padding: 0.36rem 0.7rem; border: 1px solid var(--border); border-radius: 999px; font-weight: 500; white-space: nowrap; }
+details.menu-pays > ul { position: absolute; right: 0; z-index: 20; margin: 0.3rem 0 0; padding: 0.3rem; list-style: none; min-width: 100%; background: var(--background); border: 1px solid var(--border); border-radius: 0.6rem; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+.menu-pays a { display: block; padding: 0.4rem 0.6rem; border-radius: 0.4rem; color: var(--foreground); text-decoration: none; }
+.menu-pays a:hover, .menu-pays a[aria-current] { background: var(--accent); }
 nav ul { list-style: none; margin: 0 -0.6rem; padding: 0 0.6rem 0.55rem; display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 nav ul::-webkit-scrollbar { display: none; }
 nav li { flex: 0 0 auto; }
@@ -278,6 +283,7 @@ summary:hover { background: var(--accent); }
   .entete h1 { font-size: 1rem; }
   .logo { width: 1.65rem; height: 1.65rem; }
   .surtitre { display: none; }
+  details.menu-pays { margin-left: auto; }
   nav ul { margin: 0 -1rem; padding: 0 1rem 0.5rem; }
   nav a { font-size: 0.86rem; padding: 0.32rem 0.65rem; }
   h2 { font-size: 1.3rem; margin-top: 2.25rem; }

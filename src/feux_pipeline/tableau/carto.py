@@ -12,6 +12,8 @@ import itertools
 import json
 from typing import Any
 
+from feux_pipeline.tableau.pays import courant
+
 TOLERANCE_DEG = 0.004  # ~400 m en latitude, invisible à l'échelle de la France
 DECIMALES = 4
 
@@ -83,6 +85,10 @@ def simplifier_geometrie(geometrie: dict[str, Any], tolerance: float = TOLERANCE
         polygones = geometrie["coordinates"]
     else:
         raise ValueError(f"Géométrie non gérée : {geometrie['type']}")
+    if emprise := courant().emprise:
+        o, s, e, n = emprise
+        dedans = [p for p in polygones if o <= p[0][0][0] <= e and s <= p[0][0][1] <= n]
+        polygones = dedans or polygones
     gardes = [p for p in (_polygone(p, tolerance) for p in polygones) if p is not None]
     if not gardes:
         plus_grand = max(polygones, key=lambda p: len(p[0]))

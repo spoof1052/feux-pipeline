@@ -6,7 +6,7 @@ Aucun secret n'est écrit dans le code : la clé FIRMS vient de FIRMS_MAP_KEY.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -27,8 +27,15 @@ KNOWN_SOURCES = frozenset(
 
 # VIIRS_SNPP_NRT n'est plus produit depuis le 2026-11-02 (fin de Suomi NPP dans FIRMS).
 DEFAULT_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "MODIS_NRT")
+AUSTRALIE_SOURCES = ("VIIRS_NOAA20_NRT",)
 # France métropolitaine + Corse (ouest, sud, est, nord). Le filtrage fin se fera en aval.
 DEFAULT_BBOX = (-5.5, 41.2, 9.8, 51.2)
+AUSTRALIE_BBOX = (112.0, -44.0, 154.0, -9.0)
+AUSTRALIE_REF_URL = (
+    "https://services1.arcgis.com/gtRkYQyUQLMTM1uS/arcgis/rest/services/NRM_regions2023/"
+    "FeatureServer/0/query?where=1%3D1&outFields=NRM_ID,NRM_REGION,STATE&outSR=4326&"
+    "f=geojson&maxAllowableOffset=0.005&geometryPrecision=4"
+)
 # Limite de l'API area. La documentation dit 10 jours, mais l'API répond maintenant
 # « Invalid day range. Expects [1..5]. » (constaté le 2026-12-11, voir JOURNAL.md).
 MAX_DAY_RANGE = 5
@@ -70,6 +77,13 @@ class ConfigError(ValueError):
     """Configuration absente ou invalide."""
 
 
+def pays_courant() -> str:
+    pays = os.environ.get("FEUX_PAYS", "").strip().lower() or "france"
+    if pays not in {"france", "australie"}:
+        raise ConfigError(f"FEUX_PAYS invalide : {pays!r} (valeurs possibles : france, australie).")
+    return pays
+
+
 # Variables d'environnement secrètes : leur valeur ne doit jamais sortir du runner (journaux,
 # base sauvegardée dans la release publique, page Santé du site, issue d'alerte).
 SECRETS = ("FIRMS_MAP_KEY",)
@@ -91,7 +105,7 @@ def masquer_secrets(texte: str, secrets: tuple[str, ...] = ()) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    map_key: str
+    map_key: str = field(repr=False)  # jamais affichée, même dans une trace d'erreur
     sources: tuple[str, ...]
     bbox: tuple[float, float, float, float]
     backfill_days: int
@@ -108,6 +122,7 @@ class Settings:
     effis_url: str = DEFAULT_EFFIS_URL
     meteo_url: str = DEFAULT_METEO_URL
     clc_url: str = DEFAULT_CLC_URL
+    pays: str = "france"
 
     @property
     def bbox_str(self) -> str:
@@ -145,6 +160,8 @@ def _int_env(name: str, default: int, low: int, high: int) -> int:
 
 def load_settings(*, require_key: bool = True) -> Settings:
     load_dotenv(override=False)
+    pays = pays_courant()
+    australie = pays == "australie"
     map_key = os.environ.get("FIRMS_MAP_KEY", "").strip()
     if require_key and not map_key:
         raise ConfigError(
@@ -152,22 +169,44 @@ def load_settings(*, require_key: bool = True) -> Settings:
         )
     return Settings(
         map_key=map_key,
-        sources=parse_sources(os.environ.get("FIRMS_SOURCES", ",".join(DEFAULT_SOURCES))),
-        bbox=parse_bbox(os.environ.get("FIRMS_BBOX", ",".join(map(str, DEFAULT_BBOX)))),
+        sources=(
+            AUSTRALIE_SOURCES
+            if australie
+            else parse_sources(os.environ.get("FIRMS_SOURCES", ",".join(DEFAULT_SOURCES)))
+        ),
+        bbox=(
+            AUSTRALIE_BBOX
+            if australie
+            else parse_bbox(os.environ.get("FIRMS_BBOX", ",".join(map(str, DEFAULT_BBOX))))
+        ),
         backfill_days=_int_env("FIRMS_BACKFILL_DAYS", 10, 1, 366),
         chunk_days=_int_env("FIRMS_CHUNK_DAYS", 5, 1, MAX_DAY_RANGE),
         overlap_days=_int_env("FIRMS_OVERLAP_DAYS", 1, 0, 5),
-        duckdb_path=Path(os.environ.get("DUCKDB_PATH", "data/feux.duckdb")),
-        landing_dir=Path(os.environ.get("LANDING_DIR", "data/landing")),
+        duckdb_path=Path(
+            "data/australie/feux.duckdb"
+            if australie
+            else os.environ.get("DUCKDB_PATH", "data/feux.duckdb")
+        ),
+        landing_dir=Path(
+            "data/australie/landing" if australie else os.environ.get("LANDING_DIR", "data/landing")
+        ),
         log_dir=Path(os.environ.get("LOG_DIR", "logs")),
-        ref_departements_url=os.environ.get("REF_DEPARTEMENTS_URL", "").strip()
-        or DEFAULT_REF_DEPARTEMENTS_URL,
+        ref_departements_url=(
+            AUSTRALIE_REF_URL
+            if australie
+            else os.environ.get("REF_DEPARTEMENTS_URL", "").strip() or DEFAULT_REF_DEPARTEMENTS_URL
+        ),
         ref_industriels_url=os.environ.get("REF_INDUSTRIELS_URL", "").strip()
         or DEFAULT_REF_INDUSTRIELS_URL,
-        publication_dir=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
+        publication_dir=Path(
+            "data/australie/publication"
+            if australie
+            else os.environ.get("PUBLICATION_DIR", "data/publication")
+        ),
         ref_communes_url=os.environ.get("REF_COMMUNES_URL", "").strip() or DEFAULT_REF_COMMUNES_URL,
         bdiff_dir=Path(os.environ.get("BDIFF_DIR", "data/bdiff")),
         effis_url=os.environ.get("EFFIS_URL", "").strip() or DEFAULT_EFFIS_URL,
         meteo_url=os.environ.get("METEO_URL", "").strip() or DEFAULT_METEO_URL,
         clc_url=os.environ.get("CLC_URL", "").strip() or DEFAULT_CLC_URL,
+        pays=pays,
     )

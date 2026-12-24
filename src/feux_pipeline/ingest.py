@@ -253,7 +253,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erreur de configuration : {exc}", file=sys.stderr)
         return 2
     setup_logging(settings.log_dir, args.log_level)
-    report = run(settings)
+    try:
+        report = run(settings)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
     return 0 if report.status == "success" else 1
 
 

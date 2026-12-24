@@ -31,11 +31,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import duckdb
-
-from feux_pipeline import non_regression, observabilite, storage, transform
+from feux_pipeline import himawari, non_regression, observabilite, storage, transform
 from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.tableau.pays import AUSTRALIE
 
 if TYPE_CHECKING:
     from dbt.cli.main import dbtRunnerResult
@@ -66,6 +65,13 @@ TABLES_OBSERVABILITE = (
 )
 # Risque du jour (`risque_jour.py`), hors dbt : exporté s'il existe, facultatif pour le site.
 TABLES_PREDICTION = ("risque_jour",)
+# Himawari-9 (`himawari.py`), Australie seulement : exportées si elles existent. Hors du
+# contrôle de non-régression, car les signaux changent librement d'un jour à l'autre.
+TABLES_HIMAWARI = (
+    ("raw", "himawari_suivi"),
+    ("himawari", "himawari_signaux"),
+    ("himawari", "himawari_etat"),
+)
 
 
 def tables_publiees() -> list[tuple[str, str]]:
@@ -107,13 +113,15 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
     tmp.mkdir(parents=True)
     rows: dict[str, int] = {}
     try:
-        con = duckdb.connect(str(db_path))
+        con = storage.connect(db_path)
         try:
             existantes = set(
                 con.execute("select schema_name, table_name from duckdb_tables()").fetchall()
             )
-            for schema, table in tables_publiees():
-                if schema == "prediction" and (schema, table) not in existantes:
+            for schema, table in (*tables_publiees(), *TABLES_HIMAWARI):
+                if schema in {"prediction", "raw", "himawari"} and (
+                    (schema, table) not in existantes
+                ):
                     continue
                 path = (tmp / f"{table}.parquet").as_posix()
                 con.execute(f"copy (select * from {schema}.{table}) to '{path}' (format parquet)")
@@ -193,12 +201,19 @@ def publier(
             suivi.statut = observabilite.AVERTISSEMENT
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
+        "pays": settings.pays,
         "source_bdiff": SOURCE_BDIFF,
         "run_id": run_id,
         "controles": {s.name: dict(s.statuses) for s in steps},
         "alertes": sum(s.statuses.get("warn", 0) for s in steps) + len(verdict.alertes),
         "chiffres_cles": verdict.valeurs,
     }
+    if settings.pays == "australie":
+        try:
+            log.info("Himawari : %s", himawari.calculer(settings, grand=AUSTRALIE.grand()))
+        except Exception:
+            # Un complément, jamais une condition : la page « Feux en cours » dira qu'il manque.
+            log.exception("Suivi Himawari non calculé, publication sans lui")
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
@@ -270,7 +285,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
     )
-    return run(settings)
+    try:
+        return run(settings)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

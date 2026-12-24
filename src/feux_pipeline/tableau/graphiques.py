@@ -28,6 +28,8 @@ from typing import Any
 
 import plotly.graph_objects as go
 
+from feux_pipeline.tableau.pays import courant
+
 # Thème clair. Les mêmes valeurs sont reprises dans statique/style.css.
 SURFACE = "#ffffff"  # fond des graphiques (cartes blanches)
 TEXTE = "#1c1917"
@@ -177,16 +179,21 @@ def _geo_sombre(fig: go.Figure) -> go.Figure:
     """Apparence commune des cartes de départements : celle de la carte des feux.
 
     Fond sombre (sa grille de points vient du CSS, .carte-sombre), projection conique
-    conforme de Lambert, cadre fixe serré sur la métropole et la Corse (pas de fitbounds :
+    conforme de Lambert, cadre fixe serré sur le pays (pas de fitbounds :
     Plotly y ajoute une marge qui dézoome), légende en bandeau sous la carte.
     """
+    pays = courant()
     fig.update_geos(
         fitbounds=False,
         visible=False,
-        projection={"type": "conic conformal", "parallels": [44, 49], "rotation": {"lon": 3}},
-        lonaxis={"range": [-4.9, 9.6]},
-        lataxis={"range": [41.3, 51.15]},
-        center={"lon": 2.4, "lat": 46.3},
+        projection={
+            "type": "conic conformal",
+            "parallels": list(pays.parallelles),
+            "rotation": {"lon": pays.rotation},
+        },
+        lonaxis={"range": list(pays.cadre_lon)},
+        lataxis={"range": list(pays.cadre_lat)},
+        center={"lon": pays.centre[0], "lat": pays.centre[1]},
         bgcolor="rgba(0,0,0,0)",
         domain={"x": [0, 1], "y": [0.08, 1]},
     )
@@ -296,6 +303,7 @@ def carte_alertes(
     en_cours: list[dict[str, Any]],
     alertes: list[dict[str, Any]],
     jours_alertes: int,
+    signaux: list[dict[str, Any]] | tuple = (),
 ) -> go.Figure:
     """Départements en terre nue et un point par feu, sur le fond de la carte de l'accueil.
 
@@ -319,7 +327,7 @@ def carte_alertes(
                 "line": {"color": FOND_CARTE, "width": 1},
             },
             text=[
-                f"<b>{e.get('nom_departement') or 'Hors département'}</b><br>"
+                f"<b>{e.get('nom_departement') or 'Hors ' + courant().dep}</b><br>"
                 f"du {e['date_debut']:%d/%m} au {e['date_fin']:%d/%m}<br>"
                 f"{_fmt(e['nb_mailles_jours'])} km² en feu (cumulés)"
                 for e in episodes
@@ -348,6 +356,21 @@ def carte_alertes(
             points(en_cours, "En cours", COULEUR_EN_COURS),
         ]
     )
+    if signaux:  # Himawari-9 : carré vide, pour ne pas les confondre avec un feu vu par NOAA-20
+        fig.add_trace(
+            go.Scattergeo(
+                lat=[s["latitude"] for s in signaux],
+                lon=[s["longitude"] for s in signaux],
+                mode="markers",
+                name="Signal à confirmer",
+                marker={"symbol": "square-open", "size": 9, "color": "#ffffff"},
+                text=[
+                    f"<b>{s['nom_departement']}</b><br>Signal à confirmer, position approximative"
+                    for s in signaux
+                ],
+                hovertemplate="%{text}<extra></extra>",
+            )
+        )
     fig = _geo_sombre(fig)
     fig.update_layout(
         showlegend=True,
@@ -690,6 +713,15 @@ PEINTURE_PLAN = {
 }
 
 
+def style_plan() -> dict[str, Any]:
+    """Fond de la recherche : l'IGN, ou la carte topographique de Geoscience Australia
+    (CC BY 4.0, sans clé), avec la même peinture sombre."""
+    if not (tuiles := courant().tuiles):
+        return STYLE_PLAN
+    source = {**STYLE_PLAN["sources"]["ign"], "tiles": [tuiles], "maxzoom": 14}
+    return {**STYLE_PLAN, "sources": {"ign": source}}
+
+
 def style_ign(
     couche: str, format_image: str, peinture: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -754,6 +786,7 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     Fond IGN sombre, comme la carte des feux ; le cercle de recherche et les points sont
     tracés par recherche.js une fois la commune choisie.
     """
+    france, (lon, lat) = courant().code == "france", courant().centre
     fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))
     couches = []
     if contours:
@@ -768,9 +801,9 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
         )
     fig.update_layout(
         map={
-            "style": STYLE_PLAN,
-            "center": {"lat": 46.6, "lon": 2.4},
-            "zoom": 4.6,
+            "style": style_plan(),
+            "center": {"lat": 46.6, "lon": 2.4} if france else {"lat": lat, "lon": lon},
+            "zoom": 4.6 if france else 3,
             "layers": couches,
         }
     )

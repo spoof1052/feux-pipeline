@@ -115,6 +115,7 @@ models:
               arguments:
                 min_value: 41
                 max_value: 52
+                australie: [-44, -9]
       - name: longitude
         description: Longitude (WGS 84).
         data_tests:
@@ -122,6 +123,7 @@ models:
               arguments:
                 min_value: -6
                 max_value: 10
+                australie: [112, 154]
 
   - name: stg_ref__departements
     description: >

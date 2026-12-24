@@ -21,7 +21,8 @@
 -- référence, choisi selon la date de début de l'épisode, avec un seuil calibré pour donner
 -- autant de grands feux que MODIS sur les années où les deux tournent (`grand_feu_capteurs`).
 
-{%- set capteurs = var('grand_feu_capteurs') | sort(attribute='depuis', reverse=true) %}
+{%- set liste = 'grand_feu_capteurs_australie' if pays() == 'australie' else 'grand_feu_capteurs' %}
+{%- set capteurs = var(liste) | sort(attribute='depuis', reverse=true) %}
 
 with par_episode as (
 
@@ -112,6 +113,7 @@ nommes as (
         || ' ' || year(p.date_debut) as libelle,
         case
             when p.part_vegetation_naturelle is null then null
+            {%- if pays() != 'australie' %}{# pratiques et mois français #}
             when p.part_vegetation_naturelle >= {{ var('vegetation_naturelle_min_part') }}
                 and month(p.date_debut) in ({{ var('ecobuage_mois') | join(', ') }})
                 and p.part_lande >= {{ var('ecobuage_min_part_lande') }}
@@ -120,6 +122,7 @@ nommes as (
                 and month(p.date_debut) in ({{ var('brulage_isole_mois') | join(', ') }})
                 and p.part_agricole < {{ var('vegetation_naturelle_min_part') }}
                 then 'brûlage isolé'
+            {%- endif %}
             when p.part_vegetation_naturelle >= {{ var('vegetation_naturelle_min_part') }}
                 then 'végétation naturelle'
             when p.part_agricole >= {{ var('vegetation_naturelle_min_part') }} then 'agricole'

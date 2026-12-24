@@ -4,15 +4,23 @@ seeds:
   - name: regions
     description: >
       Les 18 régions françaises et leur code officiel (Code officiel géographique de l'Insee,
-      en vigueur depuis 2016). Petit référentiel stable : on le versionne dans le dépôt.
+      en vigueur depuis 2016), et les 8 États et territoires australiens. Petit référentiel stable : on le versionne dans le dépôt.
     config:
       column_types:
         code_region: varchar
         nom_region: varchar
+        pays: varchar
     columns:
       - name: code_region
-        description: Code Insee de la région, sur deux caractères (« 93 », « 01 »).
+        description: Code Insee de la région (« 93 », « 01 ») ou sigle de l'État (« NSW »).
         data_tests: [unique, not_null]
       - name: nom_region
         description: Nom officiel de la région.
         data_tests: [not_null]
+      - name: pays
+        description: Pays de la région.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [france, australie]

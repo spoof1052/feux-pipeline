@@ -3,20 +3,25 @@
 {% block contenu %}
 <h2>Des feux près de chez moi ?</h2>
 <p class="aide">
+  {% if pays.code == "australie" %}
+  Tapez le nom d'une localité australienne : les feux vus par satellite autour d'elle depuis {{ periode.debut.year }}.
+  {% call info("Sources") %}Feux vus par le satellite NOAA-20 autour du centre de la localité (par défaut, les grands feux seulement : au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical) touchés en cumulant les jours). Localités : © Geoscape Australia, CC BY 4.0.{% endcall %}
+  {% else %}
   Tapez le nom d'une commune de métropole : les feux vus par satellite autour d'elle depuis {{ periode.debut.year }}, et les feux de forêt déclarés aux pompiers.
   {% call info("Sources") %}Feux vus par satellite autour du centre de la commune (par défaut, les grands feux seulement : au moins {{ parametres.seuil }} km² touchés en cumulant les jours). Feux déclarés : base BDIFF, depuis 2006.{% endcall %}
+  {% endif %}
 </p>
 {% if nb_communes %}
-<form class="filtres" id="form-recherche" role="search" aria-label="Rechercher une commune">
+<form class="filtres" id="form-recherche" role="search" aria-label="Rechercher une {{ mot }}">
   <div class="recherche-commune">
-    <label for="champ-commune" class="visuellement-cache">Commune</label>
-    <input id="champ-commune" type="search" placeholder="Commune, par exemple Landiras" autocomplete="off"
+    <label for="champ-commune" class="visuellement-cache">{{ mot | capitalize }}</label>
+    <input id="champ-commune" type="search" placeholder="{{ "Commune, par exemple Landiras" if pays.code == "france" else "Localité, par exemple Mallacoota" }}" autocomplete="off"
       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="liste-communes">
     <ul id="liste-communes" class="suggestions cache" role="listbox"></ul>
   </div>
   <label>Feux
     <select id="choix-feux">
-      <option value="grands">Grands feux ({{ parametres.seuil }} km² en feu et plus)</option>
+      <option value="grands">Grands feux{% if pays.code == "france" %} ({{ parametres.seuil }} km² en feu et plus){% endif %}</option>
       <option value="tous">Tous les feux probables</option>
     </select>
   </label>
@@ -25,7 +30,7 @@
       {% for r in rayons %}<option value="{{ r }}"{% if r == rayon_defaut %} selected{% endif %}>{{ r }} km</option>{% endfor %}
     </select>
   </label>
-  <label>Saison
+  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
     <select id="choix-saison">
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>
@@ -33,7 +38,7 @@
     </select>
   </label>
 </form>
-<p class="aide" id="etat-recherche" aria-live="polite">{{ nb_communes | nombre }} communes dans l'index.</p>
+<p class="aide" id="etat-recherche" aria-live="polite">{{ nb_communes | nombre }} {{ mot }}s dans l'index.</p>
 
 <section id="resultat" class="cache" aria-labelledby="titre-commune">
   <h3 id="titre-commune"></h3>
@@ -41,12 +46,13 @@
     <div class="tuile"><span class="valeur" id="r-mailles"></span><span class="libelle" id="r-mailles-libelle"></span></div>
     <div class="tuile"><span class="valeur" id="r-annees"></span><span class="libelle">années avec au moins un feu probable</span></div>
     <div class="tuile"><span class="valeur" id="r-dernier"></span><span class="libelle">dernier feu probable vu</span></div>
-    <div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>
+    {% if pays.code == "france" %}<div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>{% endif %}
+
   </div>
   <h4>Où ?</h4>
   <p class="aide">Chaque point est un km² vu en feu un jour donné. En orange, les douze derniers mois ; en gris, avant.</p>
   <figure class="graphique carte-sombre carte-plan">{{ carte | safe }}</figure>
-  <p class="aide"><small>Fond de carte : © IGN, Géoplateforme.</small></p>
+  <p class="aide"><small>Fond de carte : {% if pays.code == "france" %}© IGN, Géoplateforme{% else %}© Commonwealth of Australia (Geoscience Australia), CC BY 4.0{% endif %}.</small></p>
   <h4>Année après année</h4>
   <figure class="graphique">{{ barres | safe }}</figure>
   <h4>Les jours où ça a le plus brûlé</h4>
@@ -54,23 +60,25 @@
     <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">km² en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Puissance (MW)</th><th scope="col" class="nombre">Plus proche</th></tr></thead>
     <tbody></tbody>
   </table>
+  {% if pays.code == "france" %}
   <h4>Les feux de forêt déclarés dans la commune</h4>
   <table id="table-bdiff">
     <thead><tr><th scope="col">Alerte</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col">Vu par satellite ?</th><th scope="col" class="nombre">Détections</th></tr></thead>
     <tbody></tbody>
   </table>
   <p class="aide"><small>{{ source_bdiff(transformee=true) }}</small></p>
+  {% endif %}
   <p class="aide"><small>Lien direct vers cette recherche : <a id="lien-recherche" href="#"></a></small></p>
 </section>
 
 <aside class="limite">
-  <strong>Le centre d'une commune n'est pas votre maison :</strong> pour une grande commune, choisissez un rayon plus large.
-  {% call info("Autres limites") %}Un satellite voit un feu à quelques centaines de mètres près, quelques fois par jour : un petit feu vite éteint lui échappe. Les points sont des feux de toute nature, y compris les écobuages et brûlages agricoles autorisés.{% endcall %}
+  <strong>Le centre d'une {{ mot }} n'est pas votre maison :</strong> pour une grande {{ mot }}, choisissez un rayon plus large.
+  {% call info("Autres limites") %}Un satellite voit un feu à quelques centaines de mètres près, quelques fois par jour : un petit feu vite éteint lui échappe. Les points sont des feux de toute nature, y compris les {{ "écobuages et brûlages agricoles autorisés" if pays.code == "france" else "brûlages préventifs et agricoles" }}.{% endcall %}
 </aside>
 <script type="application/json" id="parametres-recherche">{{ parametres | tojson }}</script>
 {% else %}
 <aside class="limite">
-  <strong>Pas encore disponible.</strong> L'index des communes n'a pas encore été chargé ; il
+  <strong>Pas encore disponible.</strong> L'index des {{ mot }}s n'a pas encore été chargé ; il
   le sera à la prochaine exécution du pipeline.
 </aside>
 {% endif %}

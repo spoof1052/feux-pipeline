@@ -12,4 +12,5 @@ select
     ST_AsGeoJSON(ST_Union_Agg(ST_MakeValid(d.geometrie))) as geometrie_geojson
 from {{ ref('regions') }} as r
 left join {{ ref('stg_ref__departements') }} as d using (code_region)
+where r.pays = '{{ pays() }}'
 group by r.code_region, r.nom_region

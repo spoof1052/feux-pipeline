@@ -9,7 +9,12 @@ from typing import Any
 
 import duckdb
 
-from feux_pipeline.publish import TABLES, TABLES_OBSERVABILITE, TABLES_PREDICTION
+from feux_pipeline.publish import (
+    TABLES,
+    TABLES_HIMAWARI,
+    TABLES_OBSERVABILITE,
+    TABLES_PREDICTION,
+)
 
 
 class PublicationError(RuntimeError):
@@ -51,7 +56,8 @@ def ouvrir(dossier: Path) -> Publication:
     if manquantes:
         raise PublicationError(f"Tables absentes de la publication : {', '.join(manquantes)}")
     con = duckdb.connect()
-    for table in (*toutes, *(t for t in TABLES_PREDICTION if (dossier / f"{t}.parquet").exists())):
+    facultatives = (*TABLES_PREDICTION, *(t for _, t in TABLES_HIMAWARI))
+    for table in (*toutes, *(t for t in facultatives if (dossier / f"{t}.parquet").exists())):
         chemin = (dossier / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"create view {table} as select * from read_parquet('{chemin}')")
     return Publication(dossier, manifeste, con)

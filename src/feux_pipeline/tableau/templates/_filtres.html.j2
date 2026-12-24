@@ -2,7 +2,7 @@
 {# Barre de filtres commune à l'accueil et aux régions : année et saison. Les données
    viennent du bloc JSON écrit juste en dessous ; filtres.js refait les graphiques. #}
 <form class="filtres" aria-label="Filtrer la période">
-  <label>Feux {% call info("Grand feu") %}Un feu qui a touché au moins {{ filtres.seuil }} km² en cumulant ses jours : {{ filtres.seuil }} km² en un jour, ou 1 km² pendant {{ filtres.seuil }} jours. Ce seuil écarte la plupart des brûlages d'une journée. <a href="methode.html#grand-feu">Définitions</a>{% endcall %}
+  <label>Feux {% call info("Grand feu") %}{% if pays.code == "australie" %}Un feu qui a touché au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical) en cumulant ses jours. <a href="methode.html#grand-feu">Définitions</a>{% else %}Un feu qui a touché au moins {{ filtres.seuil }} km² en cumulant ses jours : {{ filtres.seuil }} km² en un jour, ou 1 km² pendant {{ filtres.seuil }} jours. Ce seuil écarte la plupart des brûlages d'une journée. <a href="methode.html#grand-feu">Définitions</a>{% endif %}{% endcall %}
     <select id="filtre-feux">
       <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
@@ -14,7 +14,7 @@
       {% for a in filtres.annees | reverse %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
     </select>
   </label>
-  <label>Saison
+  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
     <select id="filtre-saison">
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>

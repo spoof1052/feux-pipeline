@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from feux_pipeline import industriels, reference
-from feux_pipeline.reference import ReferentielError, parse_departements
+from feux_pipeline.reference import ReferentielError, parse_departements, parse_regions_nrm
 
 from .geo import collection, fake_france, feature, rectangle
 
@@ -122,3 +122,21 @@ def test_main(monkeypatch, tmp_path):
     respx.get(URL).mock(return_value=httpx.Response(200, text=fake_france()))
     assert reference.main(["--force"]) == 0
     assert appels == [True]
+
+
+def test_regions_nrm():
+    def region(code, etat="NSW"):
+        return {
+            "type": "Feature",
+            "properties": {"NRM_ID": code, "NRM_REGION": f"R{code}", "STATE": etat},
+            "geometry": {"type": "Polygon", "coordinates": []},
+        }
+
+    gardees = [region(2000 + i) for i in range(57)]
+    ecartees = [region(1061), region(6031, "TAS"), region(9020, "External Territory")]
+    rows = parse_regions_nrm(json.dumps({"features": gardees + ecartees}))
+    assert len(rows) == 57
+    assert rows[0][:3] == ("2000", "R2000", "NSW")
+    for mauvais in ({"features": gardees[1:]}, {"error": {"code": 500}}):
+        with pytest.raises(ReferentielError):
+            parse_regions_nrm(json.dumps(mauvais))

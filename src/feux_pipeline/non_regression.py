@@ -25,6 +25,8 @@ from pathlib import Path
 
 import duckdb
 
+from feux_pipeline import storage
+
 log = logging.getLogger("feux_pipeline.non_regression")
 
 BAISSE_MAX = 0.01  # stock : baisse relative au-delà de laquelle la publication est bloquée
@@ -179,7 +181,7 @@ def comparer(
 
 def controler(db_path: Path, tables: list[tuple[str, str]]) -> tuple[Verdict, dict[str, str]]:
     """Mesure les chiffres du jour et les compare à ceux de la dernière publication."""
-    con = duckdb.connect(str(db_path))
+    con = storage.connect(db_path)
     try:
         mesure = mesurer(con, tables)
         avant = precedentes(con)
@@ -197,7 +199,7 @@ def controler(db_path: Path, tables: list[tuple[str, str]]) -> tuple[Verdict, di
 def enregistrer(db_path: Path, run_id: str, verdict: Verdict, sortes: dict[str, str]) -> None:
     """Enregistre les chiffres publiés : ils deviennent la base de la prochaine comparaison."""
     maintenant = datetime.now(UTC).replace(tzinfo=None)
-    con = duckdb.connect(str(db_path))
+    con = storage.connect(db_path)
     try:
         con.execute(DDL)
         con.executemany(

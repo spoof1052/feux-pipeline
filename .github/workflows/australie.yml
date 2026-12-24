@@ -1,0 +1,201 @@
+name: Pipeline Australie
+
+# Séparé du pipeline français : une panne ici ne touche pas la France. Il dépose sa
+# publication dans la release « donnees-australie », puis relance « Site à chaque fusion »,
+# qui assemble les deux pays (GitHub Pages remplace tout le site à chaque déploiement).
+on:
+  schedule:
+    # 09:17 UTC : les passages de l'après-midi de NOAA-20 sont en principe disponibles.
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      historique_depuis:
+        description: >-
+          Rattrapage de l'historique FIRMS avant le pipeline : première date (AAAA-MM-JJ),
+          ou « max » pour remonter au plus loin. Laisser vide pour une exécution normale.
+        required: false
+        default: ""
+      accepter_baisse:
+        description: >-
+          Accepter une baisse des chiffres clés (changement de règle voulu) : la publication
+          passe, et ces chiffres deviennent la nouvelle référence.
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+# Jamais deux exécutions en même temps : elles écraseraient la même sauvegarde.
+concurrency:
+  group: pipeline-australie
+  cancel-in-progress: false
+
+env:
+  FEUX_PAYS: australie
+  RELEASE_TAG: donnees-australie
+  UV_NO_SYNC: "1"
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.historique_depuis != '' && 330 || 30 }}
+    permissions:
+      contents: write # release « donnees-australie »
+      issues: write # alerte « alerte-australie »
+      actions: write # relancer la construction du site
+    steps:
+      # Actions épinglées par empreinte (SHA) ; Dependabot propose les mises à jour.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false # le jeton ne reste pas dans .git/config
+
+      # Pas de cache ici : un cache partagé avec la CI pourrait être empoisonné, et ce job
+      # a des droits d'écriture.
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+        with:
+          enable-cache: false
+
+      - name: Installer les dépendances (sans les outils de développement)
+        run: uv sync --locked --no-dev
+
+      # Le runner repart de zéro à chaque fois : on récupère les données brutes de la veille.
+      - name: Restaurer la base depuis la release
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: data/australie/feux.duckdb
+        run: |
+          mkdir -p data/australie
+          # Une coupure réseau ne doit jamais être prise pour « pas de release » :
+          # on repartirait d'une base vide, puis la sauvegarde écraserait l'historique.
+          # Seul un 404 explicite de l'API veut dire « premier lancement ».
+          release_existe=""
+          for essai in 1 2 3 4; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > /dev/null 2> erreur.txt; then
+              release_existe=oui; break
+            elif grep -q "HTTP 404" erreur.txt; then
+              release_existe=non; break
+            fi
+            echo "Essai $essai : impossible de joindre l'API ($(head -c 200 erreur.txt)), nouvel essai."
+            sleep $((15 * essai))
+          done
+          if [ -z "$release_existe" ]; then
+            echo "::error::API GitHub injoignable : arrêt plutôt que de repartir d'une base vide."
+            exit 1
+          fi
+          if [ "$release_existe" = non ]; then
+            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
+            exit 0
+          fi
+          bash .github/base.sh restaurer
+
+      # Lancement manuel avec une date seulement. La valeur passe par une variable
+      # d'environnement, jamais directement dans le script (pas d'injection de commande).
+      - name: Rattrapage de l'historique (feux-historique)
+        if: inputs.historique_depuis != ''
+        env:
+          FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+          DEPUIS: ${{ inputs.historique_depuis }}
+        run: |
+          if [ "$DEPUIS" = "max" ]; then
+            uv run feux-historique
+          else
+            uv run feux-historique --depuis "$DEPUIS"
+          fi
+          echo "Base après rattrapage : $(du -h data/australie/feux.duckdb | cut -f1)"
+
+      - name: Contours, sites industriels et détections FIRMS
+        env:
+          FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+        run: |
+          uv run feux-ref
+          uv run feux-ingest
+
+      # Une seule fois : ensuite, la table est dans la sauvegarde. Sans elle, les feux agricoles
+      # ne sont pas mis à part, mais tout le reste est publié.
+      - name: Occupation du sol (ABARES)
+        timeout-minutes: 15
+        continue-on-error: true
+        run: uv run feux-occupation-sol
+
+      # Un complément : s'il manque, la page « Feux en cours » le dit et le reste est publié.
+      - name: Suivi horaire Himawari-9 (DEA Hotspots)
+        timeout-minutes: 5
+        continue-on-error: true
+        run: uv run feux-himawari
+
+      - name: Transformation, contrôles et publication
+        env:
+          FEUX_ACCEPTER_BAISSE: ${{ inputs.accepter_baisse && '1' || '' }}
+        run: uv run feux-publish
+
+      # Même si un contrôle a bloqué la publication, mais jamais si la restauration a échoué.
+      # Données brutes et suivi seulement : dbt recalcule le reste (cahier des charges, § 9).
+      - name: Sauvegarder les données brutes dans la release
+        if: always() && steps.restore.outcome == 'success' && hashFiles('data/australie/feux.duckdb') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: data/australie/brut.duckdb
+        run: |
+          uv run feux-copie-brute "$BASE"
+          if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --latest=false \
+              --title "Données australiennes (mises à jour chaque jour)" \
+              --notes "Données brutes et tables publiées, remplacées à chaque exécution. Données : NASA FIRMS ; DEA Hotspots, © Commonwealth of Australia (Geoscience Australia), CC BY 4.0 ; National Pollutant Inventory, CC BY 4.0 ; régions NRM 2023, CC BY 3.0 AU ; ABARES, CC BY 4.0 ; localités © Geoscape Australia, CC BY 4.0."
+          fi
+          bash .github/base.sh sauvegarder
+
+      - name: Déposer la publication et relancer le site
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf publication.tar.gz -C data/australie publication
+          for essai in 1 2 3 4; do
+            if gh release upload "$RELEASE_TAG" publication.tar.gz --clobber; then
+              gh workflow run site.yml --ref main
+              exit 0
+            fi
+            sleep $((15 * essai))
+          done
+          echo "::error::Envoi de la publication impossible."
+          exit 1
+
+      # Observabilité (étape 7) : le rapport de l'exécution, lu dans la base (étapes, durées,
+      # contrôles en alerte ou en échec), s'affiche sur la page du run dans GitHub Actions.
+      - name: Rapport de l'exécution
+        if: always()
+        run: |
+          if ! uv run feux-rapport --sortie rapport.md; then
+            printf '## Pipeline Australie\n\nRapport indisponible : voir les journaux ci-dessus.\n' > rapport.md
+          fi
+          cat rapport.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Alerte : une issue « alerte-australie » est ouverte au premier échec (GitHub prévient
+      # par e-mail le propriétaire du dépôt), complétée à chaque nouvel échec, et fermée
+      # automatiquement dès qu'une exécution réussit. Aucun service tiers.
+      - name: Alerte (issue GitHub)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUT: ${{ job.status }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          LABEL=alerte-australie
+          gh label create "$LABEL" --color B60205 \
+            --description "Ouverte automatiquement quand le pipeline australien échoue" 2>/dev/null || true
+          OUVERTE=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ "$STATUT" = "success" ]; then
+            if [ -n "$OUVERTE" ]; then
+              gh issue close "$OUVERTE" --comment "Rétabli : l'exécution $LIEN a réussi et le site est à jour."
+            fi
+            exit 0
+          fi
+          # La mention déclenche une notification au propriétaire, même s'il ne suit pas les issues.
+          { echo "@$PROPRIETAIRE, l'exécution $LIEN a échoué. Les pages australiennes de la veille restent en ligne ; la France n'est pas touchée."; echo; cat rapport.md; } > alerte.md
+          if [ -n "$OUVERTE" ]; then
+            gh issue comment "$OUVERTE" --body-file alerte.md
+          else
+            gh issue create --label "$LABEL" --title "Pipeline Australie en échec" --body-file alerte.md
+          fi

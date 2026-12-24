@@ -3,37 +3,38 @@
 {% block contenu %}
 <h2>Carte des feux</h2>
 <p class="aide">
-  Les grands feux des {{ jours_carte }} derniers jours. Cliquez une région ou un feu pour zoomer,
-  puis un département et une commune ; choisissez une année pour revoir un été passé.
-  {% call info("Lecture de la carte") %}<span class="ligne">Chaque point résume les km² vus en feu autour de lui : du jaune (1 km²) au rouge sombre (50 et plus). Plus on zoome, plus la grille s'affine, jusqu'à un point par km² au niveau de la commune.</span><span class="ligne">Le fil en haut à gauche, ou un clic sur la mer, fait remonter d'un niveau.</span><span class="ligne">Par défaut, les brûlages agricoles et les écobuages sont masqués : cochez les cases pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% endcall %}
+  Les grands feux des {{ jours_carte }} derniers jours. Cliquez {{ "une région" if pays.code == "france" else "un État" }} ou un feu pour zoomer,
+  {% if pays.code == "australie" %}puis une région NRM (gestion des ressources naturelles) ; choisissez une année passée pour revoir ses grands feux.{% else %}puis un département et une commune ; choisissez une année pour revoir un été passé.{% endif %}
+
+  {% call info("Lecture de la carte") %}<span class="ligne">Chaque point résume les km² vus en feu autour de lui : du jaune (1 km²) au rouge sombre (50 et plus). Plus on zoome, plus la grille s'affine, jusqu'à un point par km²{% if pays.code == "france" %} au niveau de la commune{% else %} pour les 30 derniers jours. Les années passées sont regroupées en cases de 5 km{% endif %}.</span><span class="ligne">Le fil en haut à gauche, ou un clic sur la mer, fait remonter d'un niveau.</span>{% if pays.code == "france" %}<span class="ligne">Par défaut, les brûlages agricoles et les écobuages sont masqués : cochez les cases pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% else %}<span class="ligne">Par défaut, les feux sur des terres agricoles sont masqués : cochez la case pour les ajouter. <a href="methode.html#lexique">Définitions</a></span>{% endif %}{% endcall %}
 </p>
 {% if carte %}
-<form class="filtres" id="filtres-carte" aria-label="Choisir la période et le département">
-  <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : au moins {{ filtres_carte.seuil }} km² touchés en cumulant les jours.</span><span class="ligne"><strong>Tous les feux probables</strong> : aussi les petits feux, sans les détections écartées (site industriel, source persistante, faible confiance).</span>{% endcall %}
+<form class="filtres" id="filtres-carte" aria-label="Choisir la période et {{ "le" if pays.code == "france" else "la" }} {{ pays.dep }}">
+  <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : {% if pays.code == "australie" %}au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical){% else %}au moins {{ filtres_carte.seuil }} km²{% endif %} touchés en cumulant les jours.</span><span class="ligne"><strong>Tous les feux probables</strong> : aussi les petits feux, sans les détections écartées (site industriel, source persistante, faible confiance).</span>{% endcall %}
     <select id="carte-feux">
       <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
     </select>
   </label>
   <label class="case"><input type="checkbox" id="carte-agricoles"> Brûlages agricoles</label>
-  <label class="case"><input type="checkbox" id="carte-ecobuages"> Écobuages</label>
+  <label class="case{% if pays.code == "australie" %} cache{% endif %}"><input type="checkbox" id="carte-ecobuages"> Écobuages</label>
   <label>Période
     <select id="carte-periode">
       <option value="">{{ jours_carte }} derniers jours</option>
       {% for a in filtres_carte.annees %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
     </select>
   </label>
-  <label>Saison
+  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
     <select id="carte-saison" disabled>
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>
       <option value="hors_ete">Hors été (novembre à mai)</option>
     </select>
   </label>
-  <label>Département
+  <label>{{ pays.dep | capitalize }}
     <select id="carte-departement">
-      <option value="">France entière</option>
-      {% for code, nom in filtres_carte.departements | dictsort %}<option value="{{ code }}">{{ code }} {{ nom }}</option>{% endfor %}
+      <option value="">{{ pays.entier }}</option>
+      {% for code, nom in filtres_carte.departements | dictsort(by="key" if pays.code == "france" else "value") %}<option value="{{ code }}">{% if pays.code == "france" %}{{ code }} {% endif %}{{ nom }}</option>{% endfor %}
     </select>
   </label>
 </form>
@@ -48,7 +49,7 @@
     <div class="carte-echelle" id="carte-echelle" aria-hidden="true"></div>
   </div>
   <aside class="carte-panneau" aria-live="polite">
-    <div><p class="carte-niveau" id="carte-niveau">Pays</p><p class="carte-titre" id="carte-titre">France</p></div>
+    <div><p class="carte-niveau" id="carte-niveau">Pays</p><p class="carte-titre" id="carte-titre">{{ pays.nom }}</p></div>
     <div class="carte-chiffres">
       <p><b id="carte-km2">–</b> km² en feu (cumulés)</p>
       <p><b id="carte-jours">–</b> jours avec du feu</p>
@@ -79,8 +80,8 @@
 </table>
 </div>
 </section>
-<p class="aide"><small>Contours : régions, départements et communes, data.gouv.fr (ODbL), dessinés par le site lui-même, sans fond de carte externe.
-  {% call info("La carte") %}Moteur de carte du site : projection Lambert-93 (la projection officielle française), tracés avec d3-geo (licence ISC). Aucune tuile n'est téléchargée ailleurs.{% endcall %}</small></p>
+<p class="aide"><small>{% if pays.code == "france" %}Contours : régions, départements et communes, data.gouv.fr (ODbL), dessinés{% else %}Contours : États et régions NRM, gouvernement australien (CC BY 3.0 AU), dessinés{% endif %} par le site lui-même, sans fond de carte externe.
+  {% call info("La carte") %}Moteur de carte du site : projection {% if pays.code == "france" %}Lambert-93 (la projection officielle française){% else %}conique conforme de Lambert, centrée sur l'Australie{% endif %}, tracés avec d3-geo (licence ISC). Aucune tuile n'est téléchargée ailleurs.{% endcall %}</small></p>
 {% else %}
 <p>Aucune détection publiée pour l'instant.</p>
 {% endif %}

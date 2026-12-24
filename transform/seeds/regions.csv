@@ -1,19 +1,27 @@
-code_region,nom_region
-01,Guadeloupe
-02,Martinique
-03,Guyane
-04,La Réunion
-06,Mayotte
-11,Île-de-France
-24,Centre-Val de Loire
-27,Bourgogne-Franche-Comté
-28,Normandie
-32,Hauts-de-France
-44,Grand Est
-52,Pays de la Loire
-53,Bretagne
-75,Nouvelle-Aquitaine
-76,Occitanie
-84,Auvergne-Rhône-Alpes
-93,Provence-Alpes-Côte d'Azur
-94,Corse
+code_region,nom_region,pays
+01,Guadeloupe,france
+02,Martinique,france
+03,Guyane,france
+04,La Réunion,france
+06,Mayotte,france
+11,Île-de-France,france
+24,Centre-Val de Loire,france
+27,Bourgogne-Franche-Comté,france
+28,Normandie,france
+32,Hauts-de-France,france
+44,Grand Est,france
+52,Pays de la Loire,france
+53,Bretagne,france
+75,Nouvelle-Aquitaine,france
+76,Occitanie,france
+84,Auvergne-Rhône-Alpes,france
+93,Provence-Alpes-Côte d'Azur,france
+94,Corse,france
+ACT,Territoire de la capitale australienne,australie
+NSW,Nouvelle-Galles du Sud,australie
+NT,Territoire du Nord,australie
+QLD,Queensland,australie
+SA,Australie-Méridionale,australie
+TAS,Tasmanie,australie
+VIC,Victoria,australie
+WA,Australie-Occidentale,australie

@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 
+from feux_pipeline import storage
+from feux_pipeline.config import ConfigError, load_settings
+
 if TYPE_CHECKING:
     from dbt.cli.main import dbtRunnerResult
 
@@ -39,6 +42,10 @@ def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
 def invoke(argv: list[str]) -> dbtRunnerResult:
     """Lance une commande dbt dans ce processus et renvoie son résultat (dbtRunnerResult)."""
     load_dotenv(override=False)
+    settings = load_settings(require_key=False)
+    # La base du pays courant (profiles.yml lit DUCKDB_PATH), après contrôle de sa marque.
+    storage.connect(settings.duckdb_path).close()
+    os.environ["DUCKDB_PATH"] = str(settings.duckdb_path.resolve())
     # Pas de statistiques d'usage envoyées à dbt Labs.
     os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
     from dbt.cli.main import dbtRunner  # import tardif : dbt est lourd à charger
@@ -47,7 +54,11 @@ def invoke(argv: list[str]) -> dbtRunnerResult:
 
 
 def main(argv: list[str] | None = None) -> int:
-    result = invoke(sys.argv[1:] if argv is None else argv)
+    try:
+        result = invoke(sys.argv[1:] if argv is None else argv)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
     if result.exception is not None:
         print(f"Erreur dbt : {result.exception}", file=sys.stderr)
         return 2

@@ -240,7 +240,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
-        run(settings, force=args.force)
+        if settings.pays == "australie":
+            from feux_pipeline import occupation_sol_au  # import ici : il importe ce module
+
+            occupation_sol_au.run(settings, force=args.force)
+        else:
+            run(settings, force=args.force)
     except (OccupationSolError, OSError) as exc:
         log.error("Échec du calcul de l'occupation du sol : %s", exc)
         return 1

@@ -53,6 +53,7 @@ PLATEFORMES: dict[str, tuple[str | None, str]] = {
     "VIIRS_NOAA20": ("VIIRS_NOAA20_SP", "VIIRS_NOAA20_NRT"),
     "VIIRS_NOAA21": (None, "VIIRS_NOAA21_NRT"),
 }
+PLATEFORME_AUSTRALIE = "VIIRS_NOAA20"  # seul satellite des statistiques australiennes
 
 # Le quota est de 5000 transactions par 10 minutes, et « une requête de 7 jours peut compter
 # pour plusieurs » (page MAP_KEY de FIRMS), sans dire combien. On compte une unité par jour
@@ -329,8 +330,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jusqu-a", type=_date, help="dernière date ; par défaut, aujourd'hui")
     parser.add_argument(
         "--plateformes",
-        default=",".join(PLATEFORMES),
-        help=f"satellites, séparés par des virgules (défaut : {','.join(PLATEFORMES)})",
+        help=f"satellites, séparés par des virgules (défaut : {','.join(PLATEFORMES)} ; "
+        f"en Australie, {PLATEFORME_AUSTRALIE} seul)",
     )
     parser.add_argument(
         "--simulation",
@@ -339,7 +340,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args(argv)
-    plateformes = [p.strip().upper() for p in args.plateformes.split(",") if p.strip()]
+    choix = ",".join(PLATEFORMES) if args.plateformes is None else args.plateformes
+    plateformes = [p.strip().upper() for p in choix.split(",") if p.strip()]
     inconnues = sorted(set(plateformes) - set(PLATEFORMES))
     if inconnues or not plateformes:
         print(f"Plateformes inconnues : {inconnues or 'liste vide'}", file=sys.stderr)
@@ -349,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Erreur de configuration : {exc}", file=sys.stderr)
         return 2
+    if args.plateformes is None and settings.pays == "australie":
+        plateformes = [PLATEFORME_AUSTRALIE]
     setup_logging(settings.log_dir, args.log_level)
     jusqu_a = args.jusqu_a or datetime.now(UTC).date()
 
