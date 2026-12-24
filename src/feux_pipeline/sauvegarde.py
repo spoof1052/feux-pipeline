@@ -1,4 +1,5 @@
-"""Copie allégée de la base : données brutes et suivi seulement (schémas `raw` et `meta`).
+"""Copie allégée de la base : données brutes, suivi et risques annoncés
+(schémas `raw`, `meta` et `prediction`).
 
 Pour l'Australie, la base entière dépasserait la taille permise dans une release GitHub.
 Les tables dbt se recalculent à partir de cette copie, qui en est 20 fois plus petite.
@@ -30,7 +31,7 @@ def copier_brut(source: Path, cible: Path) -> int:
         con.execute(f"attach '{chemin}' as origine (read_only)")
         tables = con.execute(
             "select schema_name, table_name, sql from duckdb_tables() "
-            "where database_name = 'origine' and schema_name in ('raw', 'meta')"
+            "where database_name = 'origine' and schema_name in ('raw', 'meta', 'prediction')"
         ).fetchall()
         for schema, table, ddl in tables:
             con.execute(f"create schema if not exists {schema}")

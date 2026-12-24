@@ -876,7 +876,7 @@ def feux_en_cours(pub: Publication) -> dict[str, Any]:
 
 
 # Du plus bas au plus haut : l'indice sert de classe sur la carte.
-NIVEAUX_RISQUE = [libelle for _, libelle in reversed(risque_jour.NIVEAUX)]
+NIVEAUX_RISQUE = [libelle for _, libelle in reversed(risque_jour.NIVEAUX)]  # les mêmes partout
 
 
 # Ce que valent les niveaux : chaque année de 2016 à 2026 prédite par un modèle entraîné sur les
@@ -887,6 +887,14 @@ CALIBRATION = (
     ("Modéré", 6_219, 13.8, 19, "1 sur 330"),
     ("Élevé", 2_221, 21.3, 11, "1 sur 200"),
     ("Très élevé", 721, 36.7, 17, "1 sur 40"),
+)
+
+# Australie : même test, années 2020 à 2026, mesuré le 24/12/2026.
+CALIBRATION_AUSTRALIE = (
+    ("Faible", 113_628, 469.8, 469, "1 sur 240"),
+    ("Modéré", 23_436, 955.3, 957, "1 sur 24"),
+    ("Élevé", 5_974, 1022.6, 1_042, "1 sur 6"),
+    ("Très élevé", 2_255, 988.5, 1_088, "1 sur 2"),
 )
 
 
@@ -992,8 +1000,10 @@ def prevision(pub: Publication) -> dict[str, Any]:
         "meteo_prevue": any(ligne["meteo_prevue"] for ligne in lignes),
         "lignes": lignes,
         "comptes": comptes,
-        "calibration": CALIBRATION,
-        "seuils": {libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.NIVEAUX},
+        "calibration": CALIBRATION_AUSTRALIE if courant().nord else CALIBRATION,
+        "seuils": {
+            libelle: _une_chance_sur(seuil) for seuil, libelle in risque_jour.niveaux_courants()
+        },
         "carte": graphiques.html(carte_, "carte-risque", fixe=True),
         "donnees_risque": {
             "aujourdHui": aujourd_hui.isoformat(),
@@ -1422,6 +1432,13 @@ PAGES_AUSTRALIE: tuple[Page, ...] = (
         "detection_australie.html.j2",
         detection_australie,
         menu="Feux déclarés",
+    ),
+    Page(
+        "prediction.html",
+        "Risque de départ de feu, jour par jour",
+        "prediction_australie.html.j2",
+        prevision,
+        menu="Prédiction",
     ),
     Page(
         "methode.html",

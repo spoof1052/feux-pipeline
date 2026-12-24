@@ -43,12 +43,13 @@ import numpy as np
 from rasterio import features
 from rasterio.transform import from_origin
 from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 
 from feux_pipeline import storage
 from feux_pipeline.bdiff import est_metropole
 from feux_pipeline.config import ConfigError, Settings, load_settings
-from feux_pipeline.meteo import DEBUT
+from feux_pipeline.meteo import debut_meteo
+from feux_pipeline.tableau.pays import courant
 
 log = logging.getLogger("feux_pipeline.prediction")
 
@@ -188,6 +189,15 @@ def maille_par_departement(
 
 def occupation_departements(con: duckdb.DuckDBPyConnection) -> list[tuple[str, float, float]]:
     """(département, part de forêt et lande, part agricole), moyenne de ses mailles CLC."""
+    if courant().nord:
+        # Australie : colonnes neutres. Une constante par région n'apprend rien de plus que le
+        # taux des années passées, et la grille fait 7 millions de mailles.
+        return [
+            (code, 0.0, 0.0)
+            for (code,) in con.execute(
+                "select code from raw.ref_departements order by code"
+            ).fetchall()
+        ]
     raster, codes, i_haut, j_gauche = maille_par_departement(con)
     sommes: dict[str, list[float]] = {}
     for maille_id, vegetation, agricole in con.execute(
@@ -219,8 +229,8 @@ def charger_features(con: duckdb.DuckDBPyConnection) -> JeuDonnees:
     )
     con.executemany("insert into occupation values (?, ?, ?)", occupation)
     colonnes = ",\n    ".join(FEATURES)
-    # Première année entière de FIRMS : 2001 (MODIS commence le 1er novembre 2000).
-    sql = SQL_FEATURES.format(colonnes=colonnes, premiere_annee=DEBUT.year + 1)
+    # Première année entière de FIRMS : 2001 (MODIS), 2019 en Australie (NOAA-20).
+    sql = SQL_FEATURES.format(colonnes=colonnes, premiere_annee=debut_meteo().year + 1)
     lignes = con.execute(sql).fetchall()
     if not lignes:
         raise PredictionError("Aucune ligne de features (météo pas encore chargée ?)")
@@ -291,10 +301,36 @@ def scores(y: np.ndarray, score: np.ndarray) -> dict[str, float]:
     }
 
 
+def reference_par_zone(jeu: JeuDonnees, entr: np.ndarray, test: np.ndarray) -> np.ndarray:
+    """`reference_climatologique`, lissée vers le taux de la zone (une seule en France)."""
+    nord = np.isin(jeu.departements, sorted(courant().nord))
+    ref = np.zeros(int(test.sum()))
+    for zone in (nord, ~nord):
+        if (zone & test).any() and (zone & entr).any():
+            e, s = zone & entr, zone & test
+            ref[zone[test]] = reference_climatologique(
+                jeu.departements[e], jeu.mois[e], jeu.y[e], jeu.departements[s], jeu.mois[s]
+            )
+    return ref
+
+
+def zones_non_battues(y: np.ndarray, p: np.ndarray, r: np.ndarray, dep: np.ndarray) -> list[str]:
+    """Australie (cahier des charges, D10) : zones où le modèle ne fait pas mieux que la
+    référence, à la fois pour classer les jours et pour l'exactitude des probabilités."""
+    nord = np.isin(dep, sorted(courant().nord))
+    return [
+        nom
+        for nom, z in (("nord", nord), ("sud", ~nord))
+        if y[z].sum() == 0
+        or average_precision_score(y[z], p[z]) <= average_precision_score(y[z], r[z])
+        or brier_score_loss(y[z], p[z]) >= brier_score_loss(y[z], r[z])
+    ]
+
+
 def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> dict[str, Any]:
     """Validation temporelle : chaque année de test est prédite par les années d'avant."""
     annees_test = [int(a) for a in np.unique(jeu.annees) if a >= premiere_annee_test]
-    y_tous, p_modele, p_ref, saison = [], [], [], []
+    y_tous, p_modele, p_ref, saison, deps = [], [], [], [], []
     par_annee = {}
     for annee in annees_test:
         entr, test = jeu.annees < annee, jeu.annees == annee
@@ -302,13 +338,8 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
             continue
         modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
         p = modele.predict_proba(jeu.x[test])[:, 1]
-        r = reference_climatologique(
-            jeu.departements[entr],
-            jeu.mois[entr],
-            jeu.y[entr],
-            jeu.departements[test],
-            jeu.mois[test],
-        )
+        r = reference_par_zone(jeu, entr, test)
+        deps.append(jeu.departements[test])
         y_tous.append(jeu.y[test])
         p_modele.append(p)
         p_ref.append(r)
@@ -330,6 +361,11 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
         "modele_saison": scores(y[s], pm[s]),
         "reference_saison": scores(y[s], pr[s]),
         "par_annee": par_annee,
+        **(
+            {"zones_non_battues": zones_non_battues(y, pm, pr, np.concatenate(deps))}
+            if courant().nord
+            else {}
+        ),
     }
 
 
@@ -349,7 +385,7 @@ def departements_complets(con: duckdb.DuckDBPyConnection) -> int:
                 having count(*) >= 0.99 * (current_date - ?::date)
             )
             """,
-            [DEBUT],
+            [debut_meteo()],
         )
     )
 
@@ -390,7 +426,7 @@ def departs_avant(con: duckdb.DuckDBPyConnection, coupure: datetime) -> int:
             con,
             "select count(*) from metier.fct_meteo_departement_jour "
             "where est_depart_grand_feu and year(jour) >= ? and jour < ?",
-            [DEBUT.year + 1, coupure.date()],
+            [debut_meteo().year + 1, coupure.date()],
         )
     )
 
@@ -400,6 +436,11 @@ def entrainer(con: duckdb.DuckDBPyConnection, now: datetime, nb_complets: int) -
     if jeu.y.sum() < MIN_DEPARTS:
         raise PredictionError(f"Seulement {int(jeu.y.sum())} départs de grands feux : trop peu")
     evaluation = evaluer(jeu)
+    if evaluation.get("zones_non_battues"):
+        raise PredictionError(
+            "Le modèle ne bat pas la moyenne historique : "
+            + ", ".join(evaluation["zones_non_battues"])
+        )
     # Modèle final : tous les mois avant la coupure (1er janvier ou 1er novembre).
     coupure = coupure_entrainement(now)
     complet = jeu.annees * 100 + jeu.mois < coupure.year * 100 + coupure.month
@@ -431,6 +472,9 @@ def run(settings: Settings, *, force: bool = False, now: datetime | None = None)
     try:
         con.execute(DDL)
         nb = departements_complets(con)
+        total = storage.scalaire(con, "select count(*) from raw.ref_departements")
+        if courant().nord and nb < total:
+            raise PredictionError(f"Météo complète pour {nb} régions sur {total} : on attend")
         precedent = dernier_entrainement(con)
         if (
             not force

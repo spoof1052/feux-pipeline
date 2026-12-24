@@ -39,6 +39,10 @@
     par heure et à repérer des signaux à confirmer. Elles n'entrent dans aucun total, aucun
     classement ni aucune alerte.
   </p>
+  <p>
+    La page <a href="prediction.html">Prédiction</a> utilise en plus la météo quotidienne au centre
+    de chaque région, depuis mars 2018 (Open-Meteo, réanalyse ERA5, CC BY 4.0).
+  </p>
   <table>
     <thead><tr><th scope="col">Satellite</th><th scope="col">Instrument</th><th scope="col">Première détection</th><th scope="col" class="nombre">Détections en Australie</th></tr></thead>
     <tbody>{% for c in capteurs %}<tr><td>{{ c.plateforme }}</td><td>{{ c.instrument }}</td><td>{{ c.depuis | date_fr }}</td><td class="nombre">{{ c.nb | nombre }}</td></tr>{% endfor %}</tbody>

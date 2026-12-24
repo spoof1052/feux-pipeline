@@ -38,7 +38,7 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 from feux_pipeline import storage
-from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.meteo import (
     VARIABLES,
     ClientMeteo,
@@ -64,6 +64,10 @@ RETARD_MAX_JOURS = 60
 # Jours notés après aujourd'hui : les prévisions d'Open-Meteo couvrent 16 jours
 # (aujourd'hui compris).
 HORIZON_JOURS = 15
+# Australie : le modèle s'appuie sur les feux des 7 derniers jours, inconnus à l'avance. À
+# trois jours, il bat encore la moyenne historique dans les deux zones (cahier des charges, § 9
+# sexies) ; au-delà, ce n'est pas mesuré.
+HORIZON_AUSTRALIE = 3
 # Jours passés complétés quand ils manquent.
 JOURS_PASSES = 365
 # Historique météo lu pour les cumuls (jours sans pluie : la plus longue sécheresse connue
@@ -77,6 +81,14 @@ NIVEAUX = (
     (0.02, "Très élevé"),  # 1 chance sur 50
     (0.005, "Élevé"),  # 1 sur 200
     (0.001, "Modéré"),  # 1 sur 1 000
+    (0.0, "Faible"),
+)
+# Australie : les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes
+# du nord seraient « Très élevé » presque chaque jour.
+NIVEAUX_AUSTRALIE = (
+    (0.3, "Très élevé"),
+    (0.1, "Élevé"),
+    (0.02, "Modéré"),
     (0.0, "Faible"),
 )
 
@@ -168,8 +180,12 @@ order by c.jour, c.code_departement
 """
 
 
+def niveaux_courants() -> tuple[tuple[float, str], ...]:
+    return NIVEAUX_AUSTRALIE if pays_courant() == "australie" else NIVEAUX
+
+
 def niveau(probabilite: float) -> str:
-    return next(libelle for seuil, libelle in NIVEAUX if probabilite >= seuil)
+    return next(libelle for seuil, libelle in niveaux_courants() if probabilite >= seuil)
 
 
 def rangs_centiles(historique: np.ndarray, scores: np.ndarray) -> np.ndarray:
@@ -286,11 +302,13 @@ def run(
     aujourd_hui: date | None = None,
     http: httpx.Client | None = None,
     url: str = URL_PREVISION,
-    horizon: int = HORIZON_JOURS,
+    horizon: int | None = None,
     jours_passes: int = JOURS_PASSES,
 ) -> dict[str, Any]:
     """Scores d'aujourd'hui et des `horizon` jours suivants (remplacés à chaque exécution),
     et des `jours_passes` jours précédents qui manquent (jamais remplacés)."""
+    if horizon is None:
+        horizon = HORIZON_AUSTRALIE if pays_courant() == "australie" else HORIZON_JOURS
     aujourd_hui = aujourd_hui or datetime.now(UTC).date()
     debut = aujourd_hui - timedelta(jours_passes)
     fin = aujourd_hui + timedelta(horizon)

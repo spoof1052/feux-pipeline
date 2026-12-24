@@ -49,7 +49,7 @@ def test_site_australien(tmp_path, australie):
     ecrites = build.generer(pub, sortie)
     assert {p.name for p in ecrites} == {
         "index.html", "carte.html", "en-cours.html", "recherche.html", "regions.html",
-        "saison.html", "detection.html", "methode.html", "sante.html"
+        "saison.html", "detection.html", "prediction.html", "methode.html", "sante.html"
     }  # fmt: skip
     for page in ecrites:
         html = page.read_text(encoding="utf-8")
@@ -227,7 +227,7 @@ def test_menu_pays(monkeypatch):
     assert liens("carte.html") == ["carte.html", "australie/carte.html"]
     assert liens("regions.html") == ["regions.html", "australie/regions.html"]
     assert liens("saison.html") == ["saison.html", "australie/saison.html"]
-    assert liens("prediction.html") == ["prediction.html", "australie/index.html"]
+    assert liens("prediction.html") == ["prediction.html", "australie/prediction.html"]
     monkeypatch.setenv("FEUX_PAYS", "australie")
     assert liens("carte.html") == ["../carte.html", "../australie/carte.html"]
 

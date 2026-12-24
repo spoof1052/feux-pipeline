@@ -719,12 +719,45 @@ unit_tests:
         - {episode_id: octobre_lande, type_feu: écobuage}
         - {episode_id: avril_culture, type_feu: agricole}
 
+  - name: test_depart_de_grand_feu_australien
+    description: 20 km² au sud, 100 dans les savanes du nord, sans regarder `est_grand_feu`.
+    model: fct_meteo_departement_jour
+    overrides:
+      macros: {pays: australie}
+    given:
+      - input: ref('stg_meteo__jour')
+        rows:
+          - {code_departement: '1040', jour: '2026-07-01'}
+          - {code_departement: '1040', jour: '2026-07-02'}
+          - {code_departement: '7010', jour: '2026-07-01'}
+          - {code_departement: '7010', jour: '2026-07-02'}
+      - input: ref('dim_departements')
+        rows:
+          - {code_departement: '1040', code_region: NSW}
+          - {code_departement: '7010', code_region: NT}
+      - input: ref('fct_mailles_jours')
+        rows: []
+      - input: ref('agg_episodes')
+        rows:
+          - {code_departement: '1040', date_debut: '2026-07-01', nb_mailles_jours: 20, est_grand_feu: false, type_feu: végétation naturelle}
+          - {code_departement: '1040', date_debut: '2026-07-02', nb_mailles_jours: 19, est_grand_feu: true, type_feu: végétation naturelle}
+          - {code_departement: '7010', date_debut: '2026-07-01', nb_mailles_jours: 99, est_grand_feu: true, type_feu: végétation naturelle}
+          - {code_departement: '7010', date_debut: '2026-07-02', nb_mailles_jours: 100, est_grand_feu: true, type_feu: végétation naturelle}
+    expect:
+      rows:
+        - {code_departement: '1040', jour: '2026-07-01', est_depart_grand_feu: true}
+        - {code_departement: '1040', jour: '2026-07-02', est_depart_grand_feu: false}
+        - {code_departement: '7010', jour: '2026-07-01', est_depart_grand_feu: false}
+        - {code_departement: '7010', jour: '2026-07-02', est_depart_grand_feu: true}
+
   - name: test_cumuls_meteo_et_depart_de_grand_feu
     description: >
       Les cumuls glissants suivent le calendrier (un jour manquant ne décale rien), les jours
       sans pluie repartent de zéro à chaque pluie d'au moins 1 mm, et seul le premier jour
       d'un grand feu compte comme départ.
     model: fct_meteo_departement_jour
+    overrides:
+      macros: {pays: france}
     given:
       - input: ref('stg_meteo__jour')
         rows:

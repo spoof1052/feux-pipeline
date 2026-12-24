@@ -12,6 +12,7 @@
 -- c'est le premier jour, attribué au département principal de l'épisode). Les écobuages,
 -- brûlages agricoles, feux « mixte ou autre » et épisodes sans occupation du sol connue
 -- ne sont pas des départs : ce sont surtout des feux allumés volontairement.
+-- En Australie, un grand feu est celui du site : 20 km², ou 100 dans les savanes du nord.
 
 {{ config(materialized='table') }}
 
@@ -51,7 +52,16 @@ grands_feux as (
 
     select code_departement, date_debut as jour, count(*) as nb_departs_grands_feux
     from {{ ref('agg_episodes') }}
-    where est_grand_feu and type_feu = 'végétation naturelle'
+    where type_feu = 'végétation naturelle'
+        {%- if pays() == 'australie' %}
+        and nb_mailles_jours >= case
+            when code_departement in ('{{ var("depart_australie_nord") | join("', '") }}')
+                then {{ var('depart_australie_seuil_nord') }}
+            else {{ var('depart_australie_seuil') }}
+        end
+        {%- else %}
+        and est_grand_feu
+        {%- endif %}
     group by all
 
 )
