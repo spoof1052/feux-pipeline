@@ -38,7 +38,7 @@ env:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.historique_depuis != '' && 330 || 30 }}
+    timeout-minutes: ${{ inputs.historique_depuis != '' && 330 || 45 }}
     permissions:
       contents: write # release « donnees-australie »
       issues: write # alerte « alerte-australie »
@@ -142,6 +142,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: data/australie/brut.duckdb
+          NIVEAU_GZIP: "1" # 0,6 Go : loin de la limite de 2 Go
         run: |
           uv run feux-copie-brute "$BASE"
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then

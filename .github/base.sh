@@ -7,6 +7,7 @@
 #   base.sh sauvegarder
 #
 # BASE : fichier à restaurer ou à sauvegarder (data/feux.duckdb par défaut).
+# NIVEAU_GZIP : 9 par défaut ; 1 pour l'Australie, où 9 prendrait plusieurs minutes de plus.
 set -euo pipefail
 
 COPIES=(feux.duckdb.gz feux-2.duckdb.gz)
@@ -66,7 +67,7 @@ sauvegarder() {
   liste=$(insister lister) || { echo "::error::Release illisible."; exit 1; }
   cible=${COPIES[0]}
   if [ "$(head -n 1 <<< "$liste")" = "$cible" ]; then cible=${COPIES[1]}; fi
-  gzip -9 -c "$BASE" > "$cible"
+  gzip "-${NIVEAU_GZIP:-9}" -c "$BASE" > "$cible"
   insister envoyer "$cible" || { echo "::error::Envoi de la base impossible."; exit 1; }
   echo "Sauvegarde dans $cible : $(du -h "$cible" | cut -f1)"
 }
