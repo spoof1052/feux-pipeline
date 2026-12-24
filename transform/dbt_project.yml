@@ -66,6 +66,9 @@ vars:
   bdiff_distance_km: 2
   bdiff_jours_avant: 1
   bdiff_jours_apres: 3
+  # Australie : marge autour du contour d'un feu déclaré, en degrés (environ 500 m, un pixel
+  # VIIRS). À 1 km, le taux des grands feux ne gagne rien et le hasard augmente.
+  declares_au_marge_deg: 0.005
   # Grand feu (cible du modèle de risque) : un épisode d'au moins `min_mailles_jours`
   # mailles-jours vues par le satellite de référence, choisi selon la date de début.
   # MODIS : 5, le seuil de l'étape 11. Les seuils VIIRS donnent autant de grands feux que

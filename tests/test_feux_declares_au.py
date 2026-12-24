@@ -39,6 +39,8 @@ def client(couches, total=None):
         q = request.url.params
         if "returnCountOnly" in q:
             return httpx.Response(200, json={"count": total or len(entites)})
+        if "objectIds" in q:  # contour perdu, redemandé : toujours absent ici
+            return httpx.Response(200, json={"features": []})
         debut = int(q["resultOffset"])
         # Le service peut rendre moins que demandé quand les contours sont lourds.
         return httpx.Response(200, json={"features": entites[debut : debut + 2]})
@@ -53,6 +55,21 @@ def test_lit_les_deux_couches_page_par_page():
     assert feux[1]["date_depart"] == date(2021, 1, 2)
     assert feux[1]["fire_id"] is None
     assert [feux[1][c] for c in ("ouest", "sud", "est", "nord")] == [150, -34, 151, -33]
+
+
+def test_contour_perdu_par_la_simplification_est_redemande():
+    def repondre(request):
+        q = request.url.params
+        couche = int(request.url.path.split("/")[-2])
+        if "returnCountOnly" in q:
+            return httpx.Response(200, json={"count": 0 if couche == 0 else 2})
+        if "objectIds" in q:
+            assert q["objectIds"] == "2" and "maxAllowableOffset" not in q
+            return httpx.Response(200, json={"features": [entite(2)]})
+        return httpx.Response(200, json={"features": [entite(1), {**entite(2), "geometry": None}]})
+
+    feux = fd.telecharger(httpx.Client(transport=httpx.MockTransport(repondre)))
+    assert [f["ouest"] for f in feux] == [150, 150]
 
 
 def test_total_incoherent_refuse():

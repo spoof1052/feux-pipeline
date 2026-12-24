@@ -84,9 +84,9 @@ LIBELLES_AUSTRALIE = {
     "dim_regions": "États et territoires",
     "agg_feux_jour_departement": "feux par jour et région",
     "agg_feux_mois_region": "feux par mois et État",
-    "fct_mailles_jours": "mailles en feu par jour",
     "agg_episodes": "épisodes",
     "dim_communes": "localités",
+    "fct_feux_declares_au": "feux déclarés",
     "himawari_suivi": "suivi horaire Himawari-9",
 }
 
@@ -228,14 +228,13 @@ def url_site() -> str:
     return ""
 
 
-# Australie : la table brute des détections est trop lourde (110 Mo par an) et disponible chez
-# FIRMS ; les tables des pages à venir sont encore vides.
+# Australie : les détections et les mailles-jours sont trop lourdes pour le site (30 Mo par an
+# pour ces dernières) ; elles restent dans la release « donnees-australie » et chez FIRMS.
 TABLES_AUSTRALIE = (
     "dim_departements",
     "dim_regions",
     "agg_feux_jour_departement",
     "agg_feux_mois_region",
-    "fct_mailles_jours",
     "agg_episodes",
     "dim_communes",
 )
@@ -244,7 +243,10 @@ TABLES_AUSTRALIE = (
 def tables_a_telecharger(pub: Publication) -> list[str]:
     if courant().code == "france":
         return [*TABLES, *(t for t in TABLES_PREDICTION if pub.a_table(t))]
-    return [*TABLES_AUSTRALIE, *(t for t in ("himawari_suivi",) if pub.a_table(t))]
+    return [
+        *TABLES_AUSTRALIE,
+        *(t for t in ("fct_feux_declares_au", "himawari_suivi") if pub.a_table(t)),
+    ]
 
 
 def page_indisponible(sortie: Path) -> None:

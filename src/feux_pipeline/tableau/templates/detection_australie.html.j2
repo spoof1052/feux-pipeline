@@ -1,0 +1,64 @@
+{% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
+{% block contenu %}
+<h2>Le satellite voit-il les feux déclarés ?</h2>
+{% if not total.nb %}
+<p class="aide">Les feux déclarés ne sont pas encore chargés : la question reste ouverte.</p>
+{% else %}
+<p class="aide">
+  {{ total.nb | nombre }} feux de brousse déclarés d'au moins 10 ha, de {{ total.premiere_annee }} à {{ total.derniere_annee }}, comparés aux feux vus par NOAA-20.
+  {% call info("Quand un feu compte comme « vu »") %}<span class="ligne">Si au moins une détection tombe dans son contour, ou à moins de 500 m environ (un pixel du satellite), entre la veille du départ et trois jours après.</span><span class="ligne">Le Territoire du Nord et les contours relevés par satellite sont exclus quand la méthode est connue : comparer un satellite à un satellite ne prouverait rien.</span>{% endcall %}
+</p>
+
+<div class="tuiles">
+  <div class="tuile"><span class="valeur">{{ total.taux | nombre(1) }} %</span><span class="libelle">des feux déclarés vus par NOAA-20</span></div>
+  <div class="tuile"><span class="valeur">{% if total.nb_terrain >= min_feux %}{{ total.taux_terrain | nombre(1) }} %{% else %}–{% endif %}</span><span class="libelle">sur les {{ total.nb_terrain | nombre }} feux relevés au sol ou par avion (contrôle)</span></div>
+  <div class="tuile"><span class="valeur">{% if total.nb_temoins %}{{ total.taux_hasard | nombre(1) }} %{% else %}–{% endif %}</span><span class="libelle">seraient « vus » par hasard</span></div>
+</div>
+<p>
+  {% if total.nb_terrain >= min_feux and (total.taux - total.taux_terrain) | abs > 5 %}
+  <strong>Les deux premiers taux diffèrent.</strong> La méthode de relevé manque pour la plupart des feux : certains contours viennent sans doute de satellites, et la taille des feux n'est pas la même dans les deux groupes. Le vrai taux est incertain.
+  {% elif total.nb_terrain >= min_feux %}
+  Les deux premiers taux sont proches : les contours dont la méthode est inconnue ne faussent pas nettement le résultat.
+  {% endif %}
+</p>
+
+<aside class="limite">
+  <strong>Taux non comparable à celui de la France.</strong> Ici, on compare des contours précis de feux d'au moins 10 ha à un seul satellite. En France, on ne connaît que la commune du feu, toutes tailles confondues, et plusieurs satellites comptent.
+</aside>
+
+<section aria-labelledby="titre-classes">
+  <h3 id="titre-classes">Selon la taille du feu</h3>
+  {% if barres %}<figure class="graphique">{{ barres | safe }}</figure>{% endif %}
+  <table>
+    <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Taux, relevés au sol ou par avion</th><th scope="col" class="nombre">Dont par hasard</th></tr></thead>
+    <tbody>
+      {% for c in classes %}<tr><td>{{ c.classe }}</td><td class="nombre">{{ c.nb | nombre }}</td><td class="nombre">{{ c.nb_vus | nombre }}</td><td class="nombre">{% if c.nb >= min_feux %}{{ c.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.nb_terrain >= min_feux %}{{ c.taux_terrain | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td><td class="nombre">{% if c.nb_temoins %}{{ c.taux_hasard | nombre(1) }} %{% else %}pas mesuré{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="aide">« Dont par hasard » : le taux obtenu un an plus tôt ou plus tard au même endroit.</p>
+</section>
+
+<section aria-labelledby="titre-etats">
+  <h3 id="titre-etats">État par État</h3>
+  <table>
+    <thead><tr><th scope="col">État</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th></tr></thead>
+    <tbody>
+      {% for e in etats %}<tr><td>{{ e.nom_region }}</td><td class="nombre">{{ e.nb | nombre }}</td><td class="nombre">{{ e.nb_vus | nombre }}</td><td class="nombre">{% if e.nb >= min_feux %}{{ e.taux | nombre(1) }} %{% else %}trop peu de feux{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="titre-grands">
+  <h3 id="titre-grands">Les 15 plus grands feux déclarés</h3>
+  <table>
+    <thead><tr><th scope="col">Feu</th><th scope="col">Départ</th><th scope="col" class="nombre">Surface (ha)</th><th scope="col" class="nombre">Détections</th><th scope="col">Première détection</th></tr></thead>
+    <tbody>
+      {% for f in grands_feux %}<tr><td>{{ f.nom or "Sans nom" }} ({{ f.code_region }})</td><td>{{ f.date_depart | date_fr }}</td><td class="nombre">{{ f.surface_ha | nombre }}</td><td class="nombre">{{ f.nb_detections | nombre }}</td><td>{% if f.delai_detection_jours is none %}pas vu{% elif f.delai_detection_jours == 0 %}le jour même{% elif f.delai_detection_jours > 0 %}{{ f.delai_detection_jours }} j après{% else %}la veille{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<p class="aide"><small>Feux déclarés : Historical Bushfire Extents 2020-25, © Commonwealth of Australia (Geoscience Australia), CC BY 4.0. Contours simplifiés, doublons et dates au 1er janvier retirés. Chargés une fois, puis à chaque nouvelle édition.</small></p>
+{% endif %}
+{% endblock %}

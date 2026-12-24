@@ -35,28 +35,6 @@ MIN_FEUX = 5000
 PAGE = 500  # les contours sont lourds
 ETATS = frozenset({"NSW", "VIC", "QLD", "SA", "WA", "TAS", "ACT", "NT"})
 
-DDL = """
-create table if not exists raw.feux_declares_au (
-    couche integer not null,
-    objectid bigint not null,
-    fire_id varchar,
-    nom varchar,
-    date_depart date,
-    date_fin date,
-    cause varchar,
-    methode_releve varchar,
-    surface_ha double,
-    etat varchar not null,
-    organisme varchar,
-    ouest double,
-    sud double,
-    est double,
-    nord double,
-    geometrie_geojson varchar,
-    loaded_at timestamp,
-    primary key (couche, objectid)
-)
-"""
 COLONNES = {
     "couche": "INTEGER",
     "objectid": "BIGINT",
@@ -156,6 +134,36 @@ def _interroger(
     raise FeuxDeclaresError(f"Couche {couche} illisible après {essais} essais : {erreur}")
 
 
+def _completer(
+    client: httpx.Client,
+    couche: int,
+    page: list[dict[str, Any]],
+    sleep: Callable[[float], None],
+) -> list[dict[str, Any]]:
+    """La simplification fait perdre au service certains contours (298 feux, dont un de
+    175 000 ha) : on les redemande sans simplifier."""
+    perdus = [f["properties"]["objectid"] for f in page if not f.get("geometry")]
+    if not perdus:
+        return page
+    reponse = _interroger(
+        client,
+        couche,
+        {
+            "objectIds": ",".join(map(str, perdus)),
+            "outFields": "objectid",
+            "outSR": 4326,
+            "geometryPrecision": 5,
+            "f": "geojson",
+        },
+        sleep=sleep,
+    )
+    contours = {f["properties"]["objectid"]: f.get("geometry") for f in reponse["features"]}
+    return [
+        f if f.get("geometry") else {**f, "geometry": contours.get(f["properties"]["objectid"])}
+        for f in page
+    ]
+
+
 def telecharger(
     http: httpx.Client | None = None, *, sleep: Callable[[float], None] = time.sleep
 ) -> list[dict[str, Any]]:
@@ -186,7 +194,7 @@ def telecharger(
                 )["features"]
                 if not page:
                     break
-                feux += [lire_feu(couche, f) for f in page]
+                feux += [lire_feu(couche, f) for f in _completer(client, couche, page, sleep)]
                 lus += len(page)
             if lus != total:
                 raise FeuxDeclaresError(f"Couche {couche} : {lus} feux lus, {total} annoncés")
@@ -220,7 +228,6 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     """Charge les feux s'ils sont absents (ou si `force`). Renvoie le nombre de feux."""
     con = storage.connect(settings.duckdb_path)
     try:
-        con.execute(DDL)
         presents = storage.scalaire(con, "select count(*) from raw.feux_declares_au")
         if presents and not force:
             log.info("Feux déclarés déjà chargés (%d), rien à faire", presents)

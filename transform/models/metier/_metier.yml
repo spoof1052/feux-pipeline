@@ -499,6 +499,11 @@ models:
       - name: delai_detection_jours
         description: Jours entre l'alerte et la première détection appariée (peut être négatif).
 
+  - name: fct_feux_declares_au
+    description: >
+      Australie seulement : feux déclarés d'au moins 10 ha, nettoyés, et leur détection par
+      NOAA-20. Le hasard est mesuré un an plus tôt ou plus tard, au même endroit.
+
   - name: agg_bdiff_detection
     description: >
       Taux de détection des feux déclarés, par année et classe de surface, sur les feux de

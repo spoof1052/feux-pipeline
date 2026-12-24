@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,6 @@ from feux_pipeline.tableau.pays import FRANCE, courant
 MOIS_ETE = (6, 10)
 SAISONS = ("tout", "ete", "hors_ete")
 JOUR_ZERO = date(2000, 1, 1)  # les dates sont écrites en jours depuis cette date
-TAILLE_TUILE = 1.0  # degrés
 NB_EPISODES = 4  # toujours nommés, même sous le seuil d'un grand feu
 # Un « grand feu » : un épisode d'au moins 5 mailles-jours. Une maille fait environ 1 km²
 # (100 ha) : c'est l'ordre de grandeur des feux de 100 ha et plus de la BDIFF. En dessous,
@@ -64,8 +64,9 @@ TOLERANCE_DEPARTEMENT = 0.002
 
 
 def nom_tuile(lat: float, lon: float) -> str:
-    """Tuile de 1° contenant le point : « 44_-1 » pour 44,5° N et 0,9° O."""
-    return f"{math.floor(lat / TAILLE_TUILE)}_{math.floor(lon / TAILLE_TUILE)}"
+    """Tuile contenant le point : « 44_-1 » pour 44,5° N et 0,9° O avec des tuiles de 1°."""
+    taille = courant().taille_tuile
+    return f"{math.floor(lat / taille)}_{math.floor(lon / taille)}"
 
 
 def dans_la_maille(v: float) -> float:
@@ -154,8 +155,19 @@ def donnees_filtres(pub: Publication) -> dict[str, Any]:
     }
 
 
-def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
-    """Chaque maille-jour en feu, rangée dans sa tuile de 1°."""
+def tuiles_mailles(pub: Publication) -> Iterator[tuple[str, dict[str, list[Any]]]]:
+    """Chaque maille-jour en feu, rangée dans sa tuile : (nom, contenu).
+
+    Une bande de latitude à la fois : neuf ans d'Australie ne tiendraient pas en mémoire."""
+    bandes = pub.lignes(
+        f"select distinct floor(latitude / {courant().taille_tuile}) as b from fct_mailles_jours "
+        "order by b"
+    )
+    for bande in bandes:
+        yield from _tuiles_d_une_bande(pub, bande["b"]).items()
+
+
+def _tuiles_d_une_bande(pub: Publication, bande: float) -> dict[str, dict[str, list[Any]]]:
     lignes = pub.lignes(
         f"""
         select m.latitude, m.longitude,
@@ -164,6 +176,7 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
             e.rang, e.type_feu, coalesce({courant().grand()}, false) as grand
         from fct_mailles_jours as m
         left join agg_episodes as e using (episode_id)
+        where floor(m.latitude / {courant().taille_tuile}) = {bande}
         order by m.date_acquisition, m.latitude, m.longitude
         """
     )
@@ -183,6 +196,9 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         t["a"].append(TYPES_ECARTABLES.get(r["type_feu"], 0))  # 1 agricole, 2 écobuage
         if courant().nord:  # le seuil dépend de la région : le navigateur ne peut pas le savoir
             t.setdefault("g", []).append(int(r["grand"]))
+    if courant().maille_annees:  # colonnes lues par la carte seulement, qui a ses propres fichiers
+        for t in tuiles.values():
+            del t["ep"], t["a"]
     return dict(tuiles)
 
 
@@ -459,8 +475,9 @@ def fonds_de_carte(pub: Publication) -> dict[str, Any]:
 def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
     """Écrit les fichiers de l'exploration dans `dossier`. Renvoie leur taille en octets."""
     tailles: dict[str, int] = {}
-    tuiles = tuiles_mailles(pub)
-    for nom, contenu in tuiles.items():
+    tuiles = []
+    for nom, contenu in tuiles_mailles(pub):
+        tuiles.append(nom)
         tailles[f"mailles/{nom}.json"] = _ecrire(dossier / "mailles" / f"{nom}.json", contenu)
     tailles["mailles/index.json"] = _ecrire(dossier / "mailles" / "index.json", sorted(tuiles))
     tailles["communes.json"] = _ecrire(dossier / "communes.json", index_communes(pub))

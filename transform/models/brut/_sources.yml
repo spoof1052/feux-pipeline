@@ -225,6 +225,15 @@ sources:
           - name: loaded_at
             description: Horodatage (UTC) du chargement.
 
+  - name: feux_declares_au
+    description: >
+      Feux déclarés australiens, « Historical Bushfire Extents 2020-25 », Geoscience Australia
+      (CC BY 4.0), chargés par `feux-declares-au`. Table vide pour la France.
+    schema: raw
+    tables:
+      - name: feux_declares_au
+        description: "Un contour par ligne, tel que reçu. Clé : (couche, objectid)."
+
   - name: effis
     description: >
       Surfaces brûlées cartographiées par EFFIS (Copernicus, CC BY 4.0), chargées par

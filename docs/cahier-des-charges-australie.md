@@ -9,9 +9,9 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 | 0. Vérifications | Terminé le 24 décembre 2026 |
 | 1. Socle | Fait |
 | 2. Site | Fait, pas en ligne (voir § 9 bis) |
-| 3. Qualité des feux | Fait, pas en ligne (voir § 9 ter) |
-| 4. Historique et saisons | À faire |
-| 5. Feux déclarés | Chargement écrit ; restent le nettoyage dans dbt et la comparaison |
+| 3. Qualité des feux | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 ter) |
+| 4. Historique et saisons | Fait, pas en ligne (voir § 9 quater) |
+| 5. Feux déclarés | Fait, pas en ligne (voir § 9 quinquies) |
 | 6. Prédiction | À faire |
 
 Point de départ : 274 tests verts. Au 24 décembre 2026 : 328.
@@ -374,12 +374,42 @@ La règle coûte environ 500 détections de vrais feux sur 820 000. Limite : ell
 
 **Recherche :** 15 660 localités, fond de carte topographique de Geoscience Australia. Site australien : 79 Mo pour 13 mois de données.
 
+## 9 quater. Mesures du lot 4
+
+Toute la période NOAA-20, du 1er avril 2018 au 24 décembre 2026, chargée sur un PC. L'historique remonte donc à 2018 au lieu de 2020, et couvre l'été 2019-20.
+
+| Mesure | Résultat | Limite |
+|---|---|---|
+| Détections reçues | 10 695 998, en 28 min | – |
+| Transformation, contrôles et publication | 7 min (208 contrôles verts) | 20 min pour tout le run |
+| Sauvegarde compressée | 0,59 Go | 1,5 Go |
+| Publication | 245 Mo, dont 1,4 Mo pour les détections (au lieu d'environ 1 Go) | 2 Go par fichier |
+| Site australien | 194 Mo | 800 Mo pour les deux pays |
+
+**Ce qui a été allégé :** les détections sont publiées sans leur maille ni leur heure au-delà de 45 jours, car le site n'en fait que des comptes. La table des mailles-jours (217 Mo) reste dans la release, mais n'est plus en téléchargement sur le site. Les données de la recherche sont découpées en tuiles de 0,5° au lieu de 1°.
+
+**Seuils de grand feu gardés** (20 et 100 km²). Feux actifs par jour, en moyenne annuelle : 10 à 29 au nord, 1 à 13 au sud. Le maximum au sud est de 88, pendant l'été 2019-20. Ces chiffres sont hors feux agricoles.
+
+**Saisons :** d'habitude du 5 mai au 10 novembre au nord, et du 16 octobre au 5 mars au sud. Saisons les plus intenses : 2023 au nord, 2019-20 au sud.
+
+## 9 quinquies. Mesures du lot 5
+
+| Surface brûlée | Feux | Vus | Relevés au sol ou par avion | Hasard |
+|---|---|---|---|---|
+| 10 à 50 ha | 1 498 | 37,7 % | 57,3 % | 0,3 % |
+| 50 à 100 ha | 538 | 59,1 % | 71,4 % | 0,7 % |
+| 100 à 500 ha | 881 | 70,9 % | 78,8 % | 1,1 % |
+| 500 à 1 000 ha | 259 | 84,6 % | trop peu de feux | 2,7 % |
+| 1 000 ha et plus | 849 | 92,5 % | 96,5 % | 5,4 % |
+| **Tous** | **4 025** | **62,4 %** | **74,0 %** | **1,8 %** |
+
+- **Marge de 0,005° (environ 500 m, un pixel) autour du contour.** Sans marge, les petits feux sont pénalisés par l'imprécision du satellite. À 1 km, on ne gagne presque rien et le hasard augmente.
+- **Fenêtre de la France gardée** : de la veille à trois jours après. Attendre 30 jours fait gagner 1 à 3 points, mais multiplie le hasard.
+- **Les 298 contours manquants sont retrouvés.** Le service les perdait en simplifiant les tracés, dont un feu de 174 831 ha. Ils sont redemandés sans simplification.
+- **Le contrôle s'écarte de 12 points**, dans le sens inverse de celui attendu : les relevés au sol sont mieux vus. La page le dit.
+
 ## 10. Pas encore vérifié
 
-- **Workflows GitHub** : `australie.yml` n'a jamais tourné sur GitHub. Il ne peut être lancé qu'une fois dans `main`.
-- **Taille de la publication** : 122 Mo pour un an, à cause de la table des détections. À réduire au lot 4.
-- **Durée sur tout l'historique** : mesurée sur un an seulement.
-- **298 feux déclarés sans contour** sur 11 453 : cause à chercher au lot 5 (sans doute de très petits feux effacés par la simplification).
 - **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois, avec les seuls NOAA-20 de FIRMS (deux jours mesurés au lot 2).
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.
 - **Heure de disponibilité** des détections australiennes : à observer avant de fixer l'horaire du workflow.

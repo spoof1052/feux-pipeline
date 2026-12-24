@@ -118,6 +118,12 @@ jobs:
         continue-on-error: true
         run: uv run feux-occupation-sol
 
+      # Une seule fois aussi. Sans eux, la page « Feux déclarés » dit qu'ils manquent.
+      - name: Feux déclarés (Geoscience Australia)
+        timeout-minutes: 15
+        continue-on-error: true
+        run: uv run feux-declares-au
+
       # Un complément : s'il manque, la page « Feux en cours » le dit et le reste est publié.
       - name: Suivi horaire Himawari-9 (DEA Hotspots)
         timeout-minutes: 5

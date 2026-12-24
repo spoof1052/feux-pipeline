@@ -1,0 +1,70 @@
+{% extends "base.html.j2" %}
+{% from "_macros.html.j2" import info %}
+{% block contenu %}
+<h2>Quand chaque région brûle-t-elle ?</h2>
+<p class="aide">
+  L'Australie a deux saisons des feux opposées : les savanes du nord brûlent en <strong>saison sèche</strong> (avril à novembre), le sud en <strong>été austral</strong> (octobre à mars).
+</p>
+
+<section aria-labelledby="titre-chaleur">
+  <h3 id="titre-chaleur">Mois par mois, État par État</h3>
+  {% if chaleur %}
+  <p class="aide">Les km² en feu, pour l'Australie entière puis par État ou territoire.
+    {% call info("Lecture") %}La ligne « Australie entière » a sa propre échelle de couleurs. « Année type » : moyenne de chaque mois sur les années où il a été entièrement collecté. Pour une année, une case vide est un mois sans collecte, pas un mois sans feu ; le survol signale un mois collecté en partie.{% endcall %}</p>
+  <form class="filtres" aria-label="Choisir l'année et les feux de la carte de chaleur">
+    {% if annees_chaleur | length > 1 %}
+    <label>Année
+      <select id="chaleur-annee">
+        {% for a in annees_chaleur %}<option value="{{ a.valeur }}">{{ a.libelle }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="case"><input type="checkbox" id="chaleur-tous"> Brûlages agricoles</label>
+  </form>
+  <figure class="graphique">{{ chaleur | safe }}</figure>
+  {% else %}
+  <p>Aucun feu probable publié pour l'instant.</p>
+  {% endif %}
+</section>
+
+{% for code, titre, mois in [("nord", "Le nord, en saison sèche", "avril à novembre"), ("sud", "Le sud, en été austral", "octobre à mars")] %}
+<section aria-labelledby="titre-{{ code }}">
+  <h3 id="titre-{{ code }}">{{ titre }}</h3>
+  {% if code in zones %}
+  {% set z = zones[code] %}
+  <p class="aide">
+    Une bande par saison ({{ mois }}) : elle va du début à la fin, et le point marque le début. Plus elle est foncée, plus la saison a été intense (km² en feu, écrits au bout).
+    {% call info("Calcul") %}Début : le jour où la zone a atteint 10 % des feux de sa saison ; fin : 90 %. Sans les brûlages agricoles, mais avec les brûlages préventifs, que le satellite ne distingue pas. {% if code == "nord" %}Nord : {{ pays.nord | length }} régions dont le centre est au nord de 26° sud (Territoire du Nord, Queensland tropical, intérieur de l'Australie-Occidentale).{% else %}Sud : toutes les autres régions. « 2019-20 » va d'octobre 2019 à mars 2020.{% endif %} Seules les saisons entièrement collectées sont montrées.{% endcall %}
+  </p>
+  <p><strong>{% if z.nb > 1 %}D'habitude, du {{ z.debut }} au {{ z.fin }} environ. Saison la plus intense : {{ z.record }}.{% else %}Une seule saison complète pour l'instant.{% endif %}</strong></p>
+  <figure class="graphique">{{ z.html | safe }}</figure>
+  {% else %}
+  <p>Aucune saison entièrement collectée pour l'instant.</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+<aside class="limite">
+  <strong>Une description, pas une tendance.</strong> Le satellite NOAA-20 n'observe que depuis 2018 : c'est trop court pour dire si les saisons commencent plus tôt.
+</aside>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Chaque trace porte dans meta ce qu'elle montre : on n'affiche que la sélection.
+  function montrer(id, garder) {
+    var div = document.getElementById(id);
+    if (div && div.data) Plotly.restyle(div, { visible: div.data.map(garder) });
+  }
+  var annee = document.getElementById("chaleur-annee");
+  var tous = document.getElementById("chaleur-tous");
+  function majChaleur() {
+    var genre = tous && tous.checked ? "tous" : "defaut";
+    montrer("chaleur", function (t, i, traces) {
+      var vue = annee ? annee.value : traces[0].meta[0];
+      return t.meta[0] === vue && t.meta[1] === genre;
+    });
+  }
+  if (annee) annee.addEventListener("change", majChaleur);
+  if (tous) tous.addEventListener("change", majChaleur);
+</script>
+{% endblock %}
