@@ -329,7 +329,7 @@ Année de juillet 2023 à juin 2024, chargée sur un PC le 24 décembre 2026.
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.
 - **Heure de disponibilité** des détections australiennes : à observer avant de fixer l'horaire du workflow.
 
-## 10. Choix validés
+## 11. Choix validés
 
 1. NOAA-20 pour les mesures, Himawari-9 pour le suivi horaire et les signaux à confirmer (D3, D3 bis).
 2. L'historique à partir de juillet 2020 (D4), donc sans le « Black Summer » 2019-20 au départ.
