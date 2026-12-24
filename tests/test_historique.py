@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import duckdb
@@ -232,6 +233,15 @@ def test_simulation_ne_telecharge_rien(settings, monkeypatch, capsys):
     assert "VIIRS_NOAA20_SP" in sortie and "requêtes" in sortie
     assert client.calls == []
     assert not settings.duckdb_path.exists()
+
+
+def test_australie_noaa20_seul_par_defaut(settings, monkeypatch, capsys):
+    monkeypatch.setattr(historique, "load_settings", lambda: replace(settings, pays="australie"))
+    monkeypatch.setattr(historique, "FirmsClient", lambda key: FakeHistorique({}, DISPO))
+    assert historique.main(["--simulation"]) == 0
+    sortie = capsys.readouterr().out
+    assert "VIIRS_NOAA20_SP" in sortie
+    assert "MODIS" not in sortie and "SNPP" not in sortie
 
 
 def test_plateforme_inconnue():
