@@ -210,7 +210,7 @@ def publier(
     }
     if settings.pays == "australie":
         try:
-            log.info("Himawari : %s", himawari.calculer(settings, seuil=AUSTRALIE.seuil))
+            log.info("Himawari : %s", himawari.calculer(settings, grand=AUSTRALIE.grand()))
         except Exception:
             # Un complément, jamais une condition : la page « Feux en cours » dira qu'il manque.
             log.exception("Suivi Himawari non calculé, publication sans lui")

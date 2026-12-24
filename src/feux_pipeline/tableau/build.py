@@ -86,6 +86,7 @@ LIBELLES_AUSTRALIE = {
     "agg_feux_mois_region": "feux par mois et État",
     "fct_mailles_jours": "mailles en feu par jour",
     "agg_episodes": "épisodes",
+    "dim_communes": "localités",
     "himawari_suivi": "suivi horaire Himawari-9",
 }
 
@@ -135,9 +136,13 @@ def politique_csp(html: str, chat_url: str | None = None) -> str:
         # Plotly pose des styles calculés sur ses éléments (attributs style) : impossible
         # de les lister par empreinte. Un style ne peut pas exécuter de code.
         "style-src": ["'self'", "'unsafe-inline'"],
-        "img-src": ["'self'", "data:", "blob:", HOTE_TUILES],
+        "img-src": ["'self'", "data:", "blob:", origine(courant().tuiles or HOTE_TUILES)],
         # Le proxy du chat, s'il est configuré, est la seule autre adresse joignable.
-        "connect-src": ["'self'", HOTE_TUILES, *([origine(chat_url)] if chat_url else [])],
+        "connect-src": [
+            "'self'",
+            origine(courant().tuiles or HOTE_TUILES),
+            *([origine(chat_url)] if chat_url else []),
+        ],
         "font-src": ["'self'", "data:"],
         # MapLibre (la carte des feux) découpe son travail dans un « worker » créé en mémoire.
         "worker-src": ["blob:"],
@@ -232,6 +237,7 @@ TABLES_AUSTRALIE = (
     "agg_feux_mois_region",
     "fct_mailles_jours",
     "agg_episodes",
+    "dim_communes",
 )
 
 

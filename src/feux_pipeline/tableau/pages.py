@@ -1151,6 +1151,7 @@ def detection(pub: Publication) -> dict[str, Any]:
 
 
 RAYONS_KM = (2, 5, 10, 20)  # choix proposés pour la recherche autour d'une commune
+RAYONS_AUSTRALIE_KM = (5, 10, 20, 50)  # localités plus vastes et plus espacées
 
 
 def recherche(pub: Publication) -> dict[str, Any]:
@@ -1161,17 +1162,25 @@ def recherche(pub: Publication) -> dict[str, Any]:
             "where est_metropole"
         )
     )
+    france = courant().code == "france"
+    per = periode(pub)
     return {
-        "periode": periode(pub),
+        "periode": per,
+        "mot": "commune" if france else "localité",
         "nb_communes": pub.valeur("select count(*) from dim_communes"),
-        "rayons": RAYONS_KM,
-        "rayon_defaut": 5,
+        "rayons": RAYONS_KM if france else RAYONS_AUSTRALIE_KM,
+        "rayon_defaut": 5 if france else 20,
         "parametres": {
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
             "taille_tuile": exploration.TAILLE_TUILE,
             "mois_ete": list(MOIS_ETE),
             "seuil": courant().seuil,
             "couleurs": {"recent": graphiques.COULEURS_CARTE[2], "ancien": graphiques.ANCIENS},
+            **(
+                {}
+                if france
+                else {"mot": "localité", "declares": False, "annee_debut": per["debut"].year}
+            ),
         },
         "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
         "barres": graphiques.html(graphiques.barres_annees("km² en feu"), "recherche-annees"),
@@ -1224,6 +1233,14 @@ PAGES: tuple[Page, ...] = (
 # Australie : les autres pages arrivent avec leurs données (voir le cahier des charges).
 PAGES_AUSTRALIE: tuple[Page, ...] = (
     *(p for p in PAGES if p.fichier in {"index.html", "carte.html", "en-cours.html"}),
+    Page(
+        "recherche.html",
+        "Des feux près de chez moi ?",
+        "recherche.html.j2",
+        recherche,
+        menu="Ma localité",
+    ),
+    *(p for p in PAGES if p.fichier == "regions.html"),
     Page(
         "methode.html",
         "Aspects techniques",

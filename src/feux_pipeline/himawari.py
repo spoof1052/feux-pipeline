@@ -299,9 +299,10 @@ def run(
             client.close()
 
 
-def calculer(settings: Settings, *, seuil: int) -> dict[str, int]:
+def calculer(settings: Settings, *, grand: str) -> dict[str, int]:
     """Après dbt : suivi des grands feux récents et signaux à confirmer.
 
+    `grand` : condition SQL d'un grand feu sur l'épisode `e` (`tableau.pays.Pays.grand`).
     Écrit `raw.himawari_suivi` (cumulé) et le schéma `himawari` (refait à chaque fois). Rien de
     tout cela n'entre dans les statistiques."""
     con = storage.connect(settings.duckdb_path)
@@ -322,17 +323,17 @@ def calculer(settings: Settings, *, seuil: int) -> dict[str, int]:
                 "fin": fin + timedelta(1),
             }
             for ident, debut, fin, positions in con.execute(
-                """
+                f"""
                 select e.episode_id, any_value(e.date_debut), any_value(e.date_fin),
                     list(distinct (
                         round(m.latitude / 0.02) * 0.02, round(m.longitude / 0.02) * 0.02
                     ))
                 from metier.agg_episodes as e
                 join metier.fct_mailles_jours as m using (episode_id)
-                where e.nb_mailles_jours >= ? and e.date_fin >= current_date - ?
+                where {grand} and e.date_fin >= current_date - ?
                 group by e.episode_id
                 """,
-                [seuil, JOURS],
+                [JOURS],
             ).fetchall()
         ]
         suivi = suivi_horaire(detections, feux)

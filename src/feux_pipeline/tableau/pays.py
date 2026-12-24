@@ -38,7 +38,27 @@ class Pays:
     # Contours gardés (ouest, sud, est, nord) : sans cela, les îles éloignées rattachées à une
     # région (Lord Howe, Macquarie) rétréciraient la carte. Aucune détection n'y est demandée.
     emprise: tuple[float, float, float, float] | None = None
+    # Zone à seuil plus haut (codes de région), et fond de la carte de recherche.
+    seuil_nord: int = 0
+    nord: frozenset[str] = frozenset()
+    tuiles: str | None = None
     fuseaux: dict[str, str] = field(default_factory=dict)  # par code de région
+
+    def grand(self) -> str:
+        """Condition SQL « grand feu » sur l'épisode `e`."""
+        return f"e.nb_mailles_jours >= {self.seuil_sql()}"
+
+    def seuil_sql(self) -> str:
+        if not self.nord:
+            return str(self.seuil)
+        codes = ", ".join(f"'{c}'" for c in sorted(self.nord))
+        return (
+            f"case when e.code_departement in ({codes}) then {self.seuil_nord} "
+            f"else {self.seuil} end"
+        )
+
+    def seuil_de(self, code_departement: str | None) -> int:
+        return self.seuil_nord if code_departement in self.nord else self.seuil
 
     @property
     def deps(self) -> str:
@@ -47,6 +67,10 @@ class Pays:
     @property
     def regs(self) -> str:
         return self.reg + "s"
+
+    @property
+    def titre_reg(self) -> str:
+        return self.reg[0].upper() + self.reg[1:]
 
     @property
     def rotation(self) -> float:
@@ -89,8 +113,29 @@ AUSTRALIE = Pays(
     entier="Australie entière",
     dep="région",
     reg="État",
-    # Provisoire (lot 3) : à 5, on compterait 267 feux « en cours » un jour d'octobre 2023.
+    # Mesuré sur juillet 2023 - juin 2024 : à 20 partout, le nord aurait 77 feux actifs par
+    # jour en moyenne. Avec 100 au nord, il en a 34, et le sud 7.
     seuil=20,
+    seuil_nord=100,
+    # Régions dont le centre est au nord de 26° sud : savanes et prairies tropicales.
+    nord=frozenset(
+        {
+            "3010",
+            "3020",
+            "3040",
+            "3050",
+            "3060",
+            "3070",
+            "3080",
+            "3100",
+            "3130",
+            "3140",
+            "3150",
+            "5040",
+            "7010",
+        }
+    ),
+    tuiles="https://services.ga.gov.au/gis/rest/services/Topographic_Base_Map/MapServer/tile/{z}/{y}/{x}",
     parallelles=(-18, -36),
     centre=(133.5, -27),
     cadre_lon=(113, 154),

@@ -47,7 +47,8 @@ def test_site_australien(tmp_path, australie):
     sortie = tmp_path / "site"
     ecrites = build.generer(pub, sortie)
     assert {p.name for p in ecrites} == {
-        "index.html", "carte.html", "en-cours.html", "methode.html", "sante.html"
+        "index.html", "carte.html", "en-cours.html", "recherche.html", "regions.html",
+        "methode.html", "sante.html"
     }  # fmt: skip
     for page in ecrites:
         html = page.read_text(encoding="utf-8")
@@ -58,7 +59,12 @@ def test_site_australien(tmp_path, australie):
     assert "indisponible" not in en_cours
     # Ni table brute, ni résumé pour le chat.
     assert not (sortie / "donnees" / "fct_detections.parquet").exists()
-    assert not (sortie / "donnees" / "explorer" / "mailles").exists()
+    # Seuls les feux déclarés français manquent à la recherche ; ses tuiles sont là.
+    assert (sortie / "donnees" / "explorer" / "mailles" / "index.json").exists()
+    assert not (sortie / "donnees" / "explorer" / "bdiff").exists()
+    recherche = (sortie / "recherche.html").read_text(encoding="utf-8")
+    assert "https://services.ga.gov.au" in recherche and "geopf" not in recherche
+    assert "commune" not in recherche.split("</form>")[0].split("<h2>")[1].replace("-commune", "")
 
 
 @pytest.mark.parametrize("retard", [None, timedelta(days=3)])
@@ -114,7 +120,8 @@ def test_menu_pays(monkeypatch):
         return [lien["lien"] for lien in pages.liens_pays(fichier)]
 
     assert liens("carte.html") == ["carte.html", "australie/carte.html"]
-    assert liens("regions.html") == ["regions.html", "australie/index.html"]
+    assert liens("regions.html") == ["regions.html", "australie/regions.html"]
+    assert liens("saison.html") == ["saison.html", "australie/index.html"]
     monkeypatch.setenv("FEUX_PAYS", "australie")
     assert liens("carte.html") == ["../carte.html", "../australie/carte.html"]
 
@@ -163,8 +170,11 @@ def test_himawari_suit_les_grands_feux_et_signale_le_reste(base):
     observer(con, -10.0, 130.0, [2, 3, 4])  # hors de toute région
     con.execute("create table metier.temoin as select * from metier.agg_episodes")
     con.close()
-    assert himawari.calculer(settings, seuil=20) == {"feux_suivis": 1, "signaux": 1}
-    himawari.calculer(settings, seuil=20)  # relancer ne double rien
+    assert himawari.calculer(settings, grand="e.nb_mailles_jours >= 20") == {
+        "feux_suivis": 1,
+        "signaux": 1,
+    }
+    himawari.calculer(settings, grand="e.nb_mailles_jours >= 20")  # relancer ne double rien
     con = storage.connect(settings.duckdb_path)
     try:
         assert con.execute(

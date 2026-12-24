@@ -111,6 +111,13 @@ jobs:
           uv run feux-ref
           uv run feux-ingest
 
+      # Une seule fois : ensuite, la table est dans la sauvegarde. Sans elle, les feux agricoles
+      # ne sont pas mis à part, mais tout le reste est publié.
+      - name: Occupation du sol (ABARES)
+        timeout-minutes: 15
+        continue-on-error: true
+        run: uv run feux-occupation-sol
+
       # Un complément : s'il manque, la page « Feux en cours » le dit et le reste est publié.
       - name: Suivi horaire Himawari-9 (DEA Hotspots)
         timeout-minutes: 5
@@ -134,7 +141,7 @@ jobs:
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --latest=false \
               --title "Données australiennes (mises à jour chaque jour)" \
-              --notes "Données brutes et tables publiées, remplacées à chaque exécution. Données : NASA FIRMS ; DEA Hotspots, © Commonwealth of Australia (Geoscience Australia), CC BY 4.0 ; National Pollutant Inventory, CC BY 4.0 ; régions NRM 2023, CC BY 3.0 AU."
+              --notes "Données brutes et tables publiées, remplacées à chaque exécution. Données : NASA FIRMS ; DEA Hotspots, © Commonwealth of Australia (Geoscience Australia), CC BY 4.0 ; National Pollutant Inventory, CC BY 4.0 ; régions NRM 2023, CC BY 3.0 AU ; ABARES, CC BY 4.0 ; localités © Geoscape Australia, CC BY 4.0."
           fi
           bash .github/base.sh sauvegarder
 

@@ -188,6 +188,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(settings, force=args.force)
         industriels.run(settings, force=args.force)
+        if settings.pays == "australie":
+            from feux_pipeline import localites
+
+            localites.run(settings, force=args.force)
     except (ConfigError, ReferentielError, OSError) as exc:
         log.error("Échec du chargement du référentiel : %s", exc)
         return 1

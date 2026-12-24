@@ -106,12 +106,12 @@ def donnees_filtres(pub: Publication) -> dict[str, Any]:
             month(m.date_acquisition) between {MOIS_ETE[0]} and {MOIS_ETE[1]} as ete,
             m.code_departement,
             count(*) as mailles,
-            count(*) filter (where e.nb_mailles_jours >= {courant().seuil}) as grandes,
+            count(*) filter (where {courant().grand()}) as grandes,
             sum(m.nb_detections) as detections,
             coalesce(sum(m.nb_detections) filter (
-                where e.nb_mailles_jours >= {courant().seuil}), 0) as detections_grandes,
+                where {courant().grand()}), 0) as detections_grandes,
             max(m.frp_total_mw) as frp_max,
-            max(m.frp_total_mw) filter (where e.nb_mailles_jours >= {courant().seuil})
+            max(m.frp_total_mw) filter (where {courant().grand()})
                 as frp_max_grandes
         from fct_mailles_jours as m
         left join agg_episodes as e using (episode_id)
@@ -161,7 +161,7 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         select m.latitude, m.longitude,
             cast(m.date_acquisition - date '{JOUR_ZERO.isoformat()}' as integer) as jour,
             m.nb_detections, m.frp_total_mw, coalesce(e.nb_mailles_jours, 1) as taille_episode,
-            e.rang, e.type_feu
+            e.rang, e.type_feu, coalesce({courant().grand()}, false) as grand
         from fct_mailles_jours as m
         left join agg_episodes as e using (episode_id)
         order by m.date_acquisition, m.latitude, m.longitude
@@ -181,6 +181,8 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         t["e"].append(r["taille_episode"])  # taille de l'épisode : « grand feu » ou non
         t["ep"].append(r["rang"])  # rang de l'épisode : le relie à son nom sur la carte
         t["a"].append(TYPES_ECARTABLES.get(r["type_feu"], 0))  # 1 agricole, 2 écobuage
+        if courant().nord:  # le seuil dépend de la région : le navigateur ne peut pas le savoir
+            t.setdefault("g", []).append(int(r["grand"]))
     return dict(tuiles)
 
 
@@ -194,7 +196,8 @@ def carte_par_periode(pub: Publication, maille: float) -> dict[str, dict[str, An
 
     `d` donne la région de chaque case : la carte n'a pas à la chercher dans les contours."""
     colonnes = f"""cast(m.date_acquisition - date '{JOUR_ZERO.isoformat()}' as integer) as j,
-        m.code_departement as d, e.nb_mailles_jours as e, e.rang as ep, count(*) as p"""
+        m.code_departement as d, e.nb_mailles_jours as e, e.rang as ep, count(*) as p,
+        ({courant().grand()})::int as g, (e.type_feu = 'agricole')::int as a"""
     source = "from fct_mailles_jours as m join agg_episodes as e using (episode_id)"
 
     def fichier(filtre: str, pas: float) -> dict[str, Any]:
@@ -210,7 +213,7 @@ def carte_par_periode(pub: Publication, maille: float) -> dict[str, dict[str, An
             "pas": pas,
             **{
                 c: [round(float(r[c]), decimales[c]) if c in decimales else r[c] for r in lignes]
-                for c in ("lat", "lon", "j", "d", "e", "ep", "p")
+                for c in ("lat", "lon", "j", "d", "e", "ep", "p", "g", "a")
             },
         }
 
@@ -221,7 +224,7 @@ def carte_par_periode(pub: Publication, maille: float) -> dict[str, dict[str, An
     fichiers = {"recent": fichier(recents, 0.01)}
     for r in pub.lignes("select distinct year(date_acquisition) as a from fct_mailles_jours"):
         fichiers[str(r["a"])] = fichier(
-            f"year(m.date_acquisition) = {r['a']} and e.nb_mailles_jours >= {courant().seuil}",
+            f"year(m.date_acquisition) = {r['a']} and {courant().grand()}",
             maille,
         )
     return fichiers
@@ -234,14 +237,19 @@ MAX_ENSEMBLES = 200
 def index_communes(pub: Publication) -> dict[str, list[Any]]:
     lignes = pub.lignes(
         """
-        select code_commune, nom_commune, code_departement, latitude, longitude
-        from dim_communes order by nom_commune, code_commune
+        select code_commune, nom_commune, code_departement, latitude, longitude,
+            (select d.code_region from dim_departements as d
+                where d.code_departement = c.code_departement) as code_region
+        from dim_communes as c order by nom_commune, code_commune
         """
     )
     return {
         "code": [r["code_commune"] for r in lignes],
         "nom": [r["nom_commune"] for r in lignes],
-        "dep": [r["code_departement"] for r in lignes],
+        # Écrit entre parenthèses après le nom : « Richmond (VIC) » en Australie.
+        "dep": [
+            r["code_departement" if courant().code == "france" else "code_region"] for r in lignes
+        ],
         "lat": [round(float(r["latitude"]), 4) for r in lignes],
         "lon": [round(float(r["longitude"]), 4) for r in lignes],
     }
@@ -348,15 +356,15 @@ def _colorer(groupes: list[dict[str, Any]]) -> None:
 
 def a_nommer(e: dict[str, Any], rang_periode: int) -> bool:
     """Épisode nommé sur la carte : un grand feu, ou l'un des 4 plus grands de la période."""
-    return e["mj"] >= courant().seuil or rang_periode <= NB_EPISODES
+    return e["mj"] >= courant().seuil_de(e.get("dep")) or rang_periode <= NB_EPISODES
 
 
 def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     """Ensembles de grands feux de chaque année, par saison (« 2022-ete », « 2022-tout »)."""
     lignes = pub.lignes(
         """
-        select rang, nom_departement, date_debut, date_fin, nb_mailles_jours, nb_detections,
-            latitude, longitude
+        select rang, nom_departement, code_departement, date_debut, date_fin, nb_mailles_jours,
+            nb_detections, latitude, longitude
         from agg_episodes
         order by nb_mailles_jours desc, date_debut
         """
@@ -367,6 +375,7 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
         fiche = {
             "rang": e["rang"],
             "nom": e["nom_departement"],
+            "dep": e["code_departement"],
             "debut": e["date_debut"],
             "fin": e["date_fin"],
             "mj": e["nb_mailles_jours"],
@@ -450,6 +459,11 @@ def fonds_de_carte(pub: Publication) -> dict[str, Any]:
 def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
     """Écrit les fichiers de l'exploration dans `dossier`. Renvoie leur taille en octets."""
     tailles: dict[str, int] = {}
+    tuiles = tuiles_mailles(pub)
+    for nom, contenu in tuiles.items():
+        tailles[f"mailles/{nom}.json"] = _ecrire(dossier / "mailles" / f"{nom}.json", contenu)
+    tailles["mailles/index.json"] = _ecrire(dossier / "mailles" / "index.json", sorted(tuiles))
+    tailles["communes.json"] = _ecrire(dossier / "communes.json", index_communes(pub))
     if maille := courant().maille_annees:
         for nom, contenu in carte_par_periode(pub, maille).items():
             tailles[f"carte/{nom}.json"] = _ecrire(dossier / "carte" / f"{nom}.json", contenu)
@@ -462,11 +476,6 @@ def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
         for nom in ("regions", "departements"):
             tailles[f"fonds/{nom}.json"] = _ecrire(dossier / "fonds" / f"{nom}.json", fonds[nom])
         return tailles
-    tuiles = tuiles_mailles(pub)
-    for nom, contenu in tuiles.items():
-        tailles[f"mailles/{nom}.json"] = _ecrire(dossier / "mailles" / f"{nom}.json", contenu)
-    tailles["mailles/index.json"] = _ecrire(dossier / "mailles" / "index.json", sorted(tuiles))
-    tailles["communes.json"] = _ecrire(dossier / "communes.json", index_communes(pub))
     for dep, contenu in feux_declares_par_departement(pub).items():
         tailles[f"bdiff/{dep}.json"] = _ecrire(dossier / "bdiff" / f"{dep}.json", contenu)
     tailles["episodes.json"] = _ecrire(dossier / "episodes.json", grands_episodes(pub))

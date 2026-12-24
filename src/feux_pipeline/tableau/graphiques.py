@@ -720,6 +720,15 @@ PEINTURE_PLAN = {
 }
 
 
+def style_plan() -> dict[str, Any]:
+    """Fond de la recherche : l'IGN, ou la carte topographique de Geoscience Australia
+    (CC BY 4.0, sans clé), avec la même peinture sombre."""
+    if not (tuiles := courant().tuiles):
+        return STYLE_PLAN
+    source = {**STYLE_PLAN["sources"]["ign"], "tiles": [tuiles], "maxzoom": 14}
+    return {**STYLE_PLAN, "sources": {"ign": source}}
+
+
 def style_ign(
     couche: str, format_image: str, peinture: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -784,6 +793,7 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
     Fond IGN sombre, comme la carte des feux ; le cercle de recherche et les points sont
     tracés par recherche.js une fois la commune choisie.
     """
+    france, (lon, lat) = courant().code == "france", courant().centre
     fig = go.Figure(go.Scattermap(lat=[], lon=[], mode="markers", showlegend=False))
     couches = []
     if contours:
@@ -798,9 +808,9 @@ def carte_recherche(contours: dict[str, Any] | None = None) -> go.Figure:
         )
     fig.update_layout(
         map={
-            "style": STYLE_PLAN,
-            "center": {"lat": 46.6, "lon": 2.4},
-            "zoom": 4.6,
+            "style": style_plan(),
+            "center": {"lat": 46.6, "lon": 2.4} if france else {"lat": lat, "lon": lon},
+            "zoom": 4.6 if france else 3,
             "layers": couches,
         }
     )

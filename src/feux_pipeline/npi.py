@@ -32,11 +32,12 @@ def _requete(
     *,
     attempts: int,
     sleep: Callable[[float], None],
+    url: str = URL,
 ) -> dict[str, Any]:
     error: Exception = ReferentielError("Réponse ArcGIS invalide")
     for attempt in range(1, attempts + 1):
         try:
-            response = client.get(URL, params=params)
+            response = client.get(url, params=params)
             response.raise_for_status()
             data = response.json()
             if not isinstance(data, dict) or "error" in data:
@@ -54,9 +55,9 @@ def _requete(
         except ReferentielError as exc:
             error = exc
         if attempt < attempts:
-            log.warning("Requête NPI échouée (%s), nouvel essai", error)
+            log.warning("Requête ArcGIS échouée (%s), nouvel essai", error)
             sleep(float(attempt))
-    raise ReferentielError(f"Échec de la requête NPI après {attempts} essais : {error}")
+    raise ReferentielError(f"Échec de la requête ArcGIS après {attempts} essais : {error}")
 
 
 def telecharger(

@@ -9,12 +9,12 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 | 0. Vérifications | Terminé le 24 décembre 2026 |
 | 1. Socle | Fait |
 | 2. Site | Fait, pas en ligne (voir § 9 bis) |
-| 3. Qualité des feux | Chargement du registre NPI écrit, pas encore branché |
+| 3. Qualité des feux | Fait, pas en ligne (voir § 9 ter) |
 | 4. Historique et saisons | À faire |
 | 5. Feux déclarés | Chargement écrit ; restent le nettoyage dans dbt et la comparaison |
 | 6. Prédiction | À faire |
 
-Point de départ : 274 tests verts. Au 24 décembre 2026 : 314.
+Point de départ : 274 tests verts. Au 24 décembre 2026 : 328.
 
 Codex a atteint son quota ce jour-là (retour annoncé le 22 janvier 2027) : Claude a terminé les quatre premiers tickets.
 
@@ -334,9 +334,45 @@ Faites le 24 décembre 2026, avec un an de données plus les 40 derniers jours.
 | Signaux Himawari-9 une fois NOAA-20 pris en compte | 18 sur deux jours |
 | Carte des 30 derniers jours | 0,17 Mo compressé |
 
-**Seuil provisoire :** un « grand feu » australien compte 20 km² cumulés, contre 5 en France. À 5, une journée d'octobre 2023 aurait eu 267 feux « en cours » ; à 20, elle en a 126. Le lot 3 fixera un seuil par région.
-
 **Workflow sans Dagster :** `australie.yml` enchaîne les commandes. Le job Dagster chargerait aussi les sources françaises (BDIFF, EFFIS, Corine).
+
+## 9 ter. Mesures du lot 3
+
+Faites le 24 décembre 2026, sur juillet 2023 à juin 2024 et les 40 derniers jours.
+
+**Part écartée**, sur 1 862 639 détections :
+
+| Motif | Détections | Part |
+|---|---|---|
+| Confiance faible | 198 085 | 10,6 % |
+| Site industriel (NPI) | 17 600 | 0,9 % |
+| Source de chaleur persistante | 14 431 | 0,8 % |
+
+La France écarte plus de 60 % de ses détections avec ces filtres de sites. L'Australie en écarte moins de 2 %, car les feux de végétation y sont bien plus nombreux.
+
+**Règle des sources persistantes gardée.** Part des détections tombant dans un feu déclaré d'au moins 10 ha, hors Territoire du Nord :
+
+| Détections | Dans un feu déclaré |
+|---|---|
+| Feux probables (échantillon de 1 sur 8) | 18,5 % |
+| Source persistante | 4,5 % |
+| Site industriel | 2,9 % |
+| Hasard (dates décalées d'un an) | 0,1 % |
+
+La règle coûte environ 500 détections de vrais feux sur 820 000. Limite : elle n'est pas vérifiable dans le Territoire du Nord, où les contours viennent de satellites ; elle y écarte 0,4 % des détections.
+
+**Regroupement en épisodes gardé à 2 km.** À 1 km, le plus grand « feu » de savane passe de 46 786 à 15 865 mailles-jours, donc reste géant. En contrepartie, un feu déclaré d'au moins 1 000 ha se casse en 4,8 épisodes en moyenne, contre 2,8.
+
+**Seuil de grand feu par zone :** 20 km² cumulés au sud, 100 au nord (13 régions NRM dont le centre est au nord de 26° sud).
+
+| Seuil | Feux actifs par jour au nord (moyenne, maximum) | Au sud |
+|---|---|---|
+| 20 | 77, 266 | 7, 39 |
+| 100 | 34, 136 | 3, 12 |
+
+**Occupation du sol :** 6,9 millions de mailles, lues en 47 s dans l'Atlas numérique australien (data.gov.au était en panne). Les feux agricoles font 3,8 % des mailles-jours, mais 65 % au Victoria et 39 % en Nouvelle-Galles du Sud. Le pâturage de végétation naturelle est compté comme végétation naturelle. La règle française du brûlage isolé est désactivée, comme celle des écobuages.
+
+**Recherche :** 15 660 localités, fond de carte topographique de Geoscience Australia. Site australien : 79 Mo pour 13 mois de données.
 
 ## 10. Pas encore vérifié
 

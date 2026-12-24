@@ -97,7 +97,8 @@
     ts.forEach(function (t) { for (var k = 0; k < t.j.length; k++) if (t.j[k] > dernier) dernier = t.j[k]; });
     ts.forEach(function (t) {
       for (var k = 0; k < t.j.length; k++) {
-        if (feux === "grands" && t.e[k] < F.seuil) continue;
+        var grand = t.g ? t.g[k] === 1 : t.e[k] >= F.seuil;
+        if (feux === "grands" && !grand) continue;
         if (!agricoles && t.a && t.a[k] === 1) continue;
         if (!ecobuages && t.a && t.a[k] === 2) continue;
         var d = jourDate(t.j[k]);
@@ -106,14 +107,14 @@
         if (saison === "ete" && !ete) continue;
         if (saison === "hors_ete" && ete) continue;
         if (t.pas) { // cases déjà centrées : p km² chacune, dans la zone d
-          res.push({ lat: t.lat[k], lon: t.lon[k], j: t.j[k], e: t.e[k], ep: t.ep[k], p: t.p[k], d: t.d[k] });
+          res.push({ lat: t.lat[k], lon: t.lon[k], j: t.j[k], e: t.e[k], ep: t.ep[k], p: t.p[k], d: t.d[k], g: grand });
           continue;
         }
         // + 1e-6 : 43.52 * 100 vaut 4351.999… en virgule flottante.
         res.push({
           lat: (Math.floor(t.lat[k] * 100 + 1e-6) + 0.5) * MAILLE,
           lon: (Math.floor(t.lon[k] * 100 + 1e-6) + 0.5) * MAILLE,
-          j: t.j[k], e: t.e[k], ep: t.ep[k], p: 1
+          j: t.j[k], e: t.e[k], ep: t.ep[k], p: 1, g: grand
         });
       }
     });
@@ -477,17 +478,16 @@
     var ens = nomDeRang[top.ep];
     var periode = jours.length > 1 ? "du " + jourFr(jours[0]) + " au " + jourFr(jours[jours.length - 1]) : "le " + jourFr(jours[0]);
     montrerBulle(ev, "<b>" + nombre(g.km2) + " km² en feu</b> " + periode +
-      "<br>" + (ens ? "Feu : " + echapper(ens.nom) : top.e < F.seuil ? "Petit feu" : "Grand feu de " + nombre(top.e) + " km²") +
+      "<br>" + (ens ? "Feu : " + echapper(ens.nom) : !top.g ? "Petit feu" : "Grand feu de " + nombre(top.e) + " km²") +
       (pile[pile.length - 1].enfants.length ? "<br><span class='discret'>Cliquez pour zoomer</span>" : ""));
   });
   svg.addEventListener("mouseleave", cacherBulle);
 
   // --- Période, filtres et premier affichage -------------------------------------------------
   function ecartes() {
-    if (C.parPeriode) return ""; // pas encore de type de feu
     var e = [];
     if (!choixAgricoles.checked) e.push("brûlages agricoles");
-    if (!choixEcobuages.checked) e.push("écobuages");
+    if (!choixEcobuages.checked && !C.parPeriode) e.push("écobuages");
     return e.length ? " (hors " + e.join(" et ") + ")" : "";
   }
   function appliquer() {

@@ -52,7 +52,7 @@
   {% if himawari is not none %}
   <p class="aide">
     {% if en_cours | length > max_lignes %}Les {{ max_lignes }} plus récents sur {{ en_cours | length | nombre }} grands feux actifs ; la carte les montre tous.{% endif %}
-    {{ autres.petits | default(0) | nombre }} petit(s) feu(x) laissé(s) de côté sur la même période.
+    {{ autres.petits | default(0) | nombre }} petit(s) feu(x) et {{ autres.agricoles | default(0) | nombre }} feu(x) agricole(s) laissés de côté sur la même période.
     {% if himawari.derniere %}
     Suivi horaire : satellite Himawari-9 (DEA Hotspots, Geoscience Australia), dernière image prise en compte le {{ himawari.derniere | date_fr }} à {{ himawari.derniere.strftime("%H h %M") }} UTC. Les heures du tableau sont locales.
     {% call info("Suivi horaire") %}Himawari-9 prend une image toutes les 10 minutes, avec des pixels de 2 km : il situe mal les feux, mais montre quand un grand feu est actif. Il ne compte dans aucune statistique du site. Un tiret : il n'a rien vu à moins de 4 km de ce feu.{% endcall %}
@@ -131,7 +131,7 @@
 <aside class="limite">
   {% if pays.code == "australie" %}
   <strong>Ce n'est pas un outil d'urgence.</strong> En danger, appelez le 000. Pour les alertes officielles, suivez le service d'incendie de votre État.
-  {% call info("Ce qui déclenche une alerte") %}Un feu d'au moins {{ seuils.tous }} km² touchés en cumulant ses jours, vu par NOAA-20. Le satellite passe quelques fois par jour et la page est publiée une fois par jour.{% endcall %}
+  {% call info("Ce qui déclenche une alerte") %}Un feu d'au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical) touchés en cumulant ses jours, vu par NOAA-20, hors terres agricoles. Le satellite passe quelques fois par jour et la page est publiée une fois par jour.{% endcall %}
   {% else %}
   <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
   {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">Environ la moitié des alertes de l'année sont des écobuages, surtout en février et mars, souvent autorisés : le flux les annonce comme « Écobuage probable ». Les satellites passent quelques fois par jour et la page est publiée une fois par jour.</span>{% endcall %}

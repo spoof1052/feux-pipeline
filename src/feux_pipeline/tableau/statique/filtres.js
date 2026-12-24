@@ -139,9 +139,11 @@
       deps.forEach(function (c) {
         var dep = D.departements[c], v = parDep[c];
         var tr = document.createElement("tr");
-        cellules(tr, [dep.nom + " (" + c + ")", dep.region, [nombre(v.m)], [nombre(v.d)],
+        var ligne = [dep.nom + (D.unite ? "" : " (" + c + ")"), dep.region, [nombre(v.m)], [nombre(v.d)],
           [nombre((v.m * 10000) / dep.km2)], [nombre((100 * v.ete) / v.m) + " %"],
-          [v.frp === null ? "–" : nombre(v.frp, 1)]]);
+          [v.frp === null ? "–" : nombre(v.frp, 1)]];
+        if (D.unite) ligne.splice(5, 1); // Australie : pas de colonne « Part en été »
+        cellules(tr, ligne);
         tbodyDep.appendChild(tr);
       });
       if (!deps.length) {

@@ -35,15 +35,17 @@ GENRES = {VEGETATION: "Feu de végétation", "écobuage": "Écobuage probable"}
 def seuils() -> dict[str, int]:
     """Mailles-jours à partir desquelles un feu alerte, selon son type.
 
-    L'Australie n'a pas encore de type de feu : un seul seuil, celui de ses grands feux."""
+    En Australie, tout grand feu non agricole alerte : son seuil dépend de la région."""
     pays = courant()
     if pays.code == "france":
         return {"vegetation": SEUIL_VEGETATION, "tous": SEUIL_TOUS}
-    return {"vegetation": pays.seuil, "tous": pays.seuil}
+    return {"sud": pays.seuil, "nord": pays.seuil_nord}
 
 
 def seuil_sql() -> str:
     """Seuil de chaque épisode (NULL : jamais d'alerte, feu agricole)."""
+    if courant().nord:
+        return f"case when e.type_feu = '{AGRICOLE}' then null else {courant().seuil_sql()} end"
     s = seuils()
     return f"""case
     when e.type_feu = '{VEGETATION}' then {s["vegetation"]}

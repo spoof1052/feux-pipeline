@@ -55,7 +55,9 @@
         Sources : <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a> (VIIRS du satellite NOAA-20, archive et temps quasi réel)
         · suivi horaire : <a href="https://hotspots.dea.ga.gov.au/">DEA Hotspots</a>, satellite Himawari-9 (© Commonwealth of Australia, Geoscience Australia, CC BY 4.0)
         · sites industriels : <a href="https://www.dcceew.gov.au/environment/protection/npi">National Pollutant Inventory</a> (CC BY 4.0)
-        · contours : <a href="https://www.dcceew.gov.au/">régions NRM 2023</a>, gouvernement australien (CC BY 3.0 AU), simplifiés.
+        · contours : <a href="https://www.dcceew.gov.au/">régions NRM 2023</a>, gouvernement australien (CC BY 3.0 AU), simplifiés
+        · occupation du sol : <a href="https://www.agriculture.gov.au/abares/aclump">ABARES, décembre 2023</a> (CC BY 4.0)
+        · localités : © Geoscape Australia (CC BY 4.0).
         Une détection satellite n'est pas un incendie confirmé.
       </p>
       {% else %}
@@ -74,7 +76,7 @@
         {% if depot %} · <a href="{{ depot }}">Code source</a>{% endif %}
       </p>
       <p>Nous remercions le système FIRMS (Fire Information for Resource Management System) de la NASA, qui fait partie de l'ESDIS, pour l'usage de ses données.</p>
-      <p>Site statique : aucun cookie, aucun traceur. {% if pays.code == "france" %}Seul le fond de la carte « Ma commune » vient de l'IGN ; la carte{% else %}La carte{% endif %} des feux est dessinée par le site.</p>
+      <p>Site statique : aucun cookie, aucun traceur. {% if pays.code == "france" %}Seul le fond de la carte « Ma commune » vient de l'IGN ; la carte{% else %}Seul le fond de la carte « Ma localité » vient de Geoscience Australia ; la carte{% endif %} des feux est dessinée par le site.</p>
     </div>
   </footer>
   <script>
