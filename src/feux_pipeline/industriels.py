@@ -289,6 +289,10 @@ def charger(
 
 def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = None) -> int:
     """Charge le registre s'il est absent (ou si `force`). Renvoie le nombre de sites."""
+    if settings.pays == "australie":
+        from feux_pipeline import npi  # import ici : npi importe ce module
+
+        return npi.run(settings, force=force, http=http)
     con = storage.connect(settings.duckdb_path)
     try:
         current = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")

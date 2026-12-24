@@ -21,7 +21,8 @@
 -- référence, choisi selon la date de début de l'épisode, avec un seuil calibré pour donner
 -- autant de grands feux que MODIS sur les années où les deux tournent (`grand_feu_capteurs`).
 
-{%- set capteurs = var('grand_feu_capteurs') | sort(attribute='depuis', reverse=true) %}
+{%- set liste = 'grand_feu_capteurs_australie' if pays() == 'australie' else 'grand_feu_capteurs' %}
+{%- set capteurs = var(liste) | sort(attribute='depuis', reverse=true) %}
 
 with par_episode as (
 

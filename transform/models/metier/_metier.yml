@@ -49,6 +49,7 @@ models:
               arguments:
                 min_value: 41
                 max_value: 51.5
+                australie: [-44, -9]
       - name: longitude
         description: Longitude du centre de la commune.
         data_tests:
@@ -56,6 +57,7 @@ models:
               arguments:
                 min_value: -5.5
                 max_value: 10
+                australie: [112, 154]
       - name: contour_carte
         description: >
           Contour allégé (GeoJSON, environ 60 m près), dessiné par la carte des feux du site
@@ -639,9 +641,10 @@ unit_tests:
     model: agg_episodes
     overrides:
       vars:
-        grand_feu_capteurs:
+        grand_feu_capteurs: &capteurs
           - {capteur: MODIS, depuis: '2000-01-01', min_mailles_jours: 2}
           - {capteur: Suomi NPP, depuis: '2012-01-01', min_mailles_jours: 3}
+        grand_feu_capteurs_australie: *capteurs
     given:
       - input: ref('fct_mailles_jours')
         rows:
