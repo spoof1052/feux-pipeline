@@ -149,9 +149,27 @@ Pourquoi comparer aux autres capteurs ? Parce qu'un silence peut être normal : 
 | Niveau | Fenêtre | Activité exigée ailleurs | Pourquoi |
 |---|---|---|---|
 | Alerte | 7 jours | ≥ 50 détections | Signale tôt le cas S-NPP (0 contre ~170 par capteur en 10 jours). |
-| Bloquant | 15 jours | ≥ 500 détections | MODIS (pixels de 1 km) ne voit que 2 points en 10 jours sur la France en décembre : il peut rester muet deux semaines en hiver sans être en panne. On ne bloque que quand l'activité est forte. |
+| Bloquant, VIIRS seulement | 15 jours | aucune | De février 2024 à décembre 2026, NOAA-20 a toujours vu au moins 181 détections en 15 jours, et NOAA-21 au moins 98 : zéro veut dire panne ou arrêt. |
 
 Les quatre seuils sont des `vars` dans `dbt_project.yml`.
+
+**Pourquoi MODIS ne bloque pas.** MODIS volait sur deux satellites. Terra a cessé d'observer le **1er décembre 2026** ([annonce de la NASA](https://earthdata.nasa.gov/data/alerts-outages/new-terra-observations-cease-december-1-2026)) ; il ne reste qu'Aqua. Avec des pixels de 1 km et moitié moins de passages, MODIS peut ne rien voir en France pendant des jours en hiver : du 16 au 23 décembre 2026, le fichier mondial de FIRMS avait des milliers de points Aqua par jour, mais aucun dans notre rectangle. Son silence donne donc une alerte, jamais un blocage.
+
+**Pourquoi le blocage VIIRS n'exige rien des autres capteurs.** Le seuil était de 500 détections ailleurs. En hiver, un seul VIIRS n'y arrive pas (272 en 15 jours fin décembre 2026) ; et si les deux VIIRS s'arrêtaient ensemble, MODIS n'y arriverait presque jamais. Le blocage n'aurait pas joué.
+
+Le motif `VIIRS%` ne s'applique qu'aux capteurs de la dernière ingestion quotidienne : ni un ancien capteur (S-NPP), ni les archives (`VIIRS_..._SP`) chargées par `feux-historique` ne peuvent bloquer. Limite : le contrôle ne voit que les requêtes réussies. Si l'API répond par une erreur pour un capteur, c'est `assert_derniere_ingestion_reussie` qui alerte, sans bloquer.
+
+### Un VIIRS est muet et le site est bloqué : que faire ?
+
+Le site garde sa dernière version, et les données des autres capteurs continuent d'être sauvegardées.
+
+1. **Chercher la cause** : les [alertes Earthdata](https://www.earthdata.nasa.gov/data/alerts-outages) et la [FAQ de FIRMS](https://www.earthdata.nasa.gov/data/tools/firms/faq).
+2. **Panne passagère** : attendre. Le blocage se lève seul dès que le capteur renvoie une détection. Si la panne dure, retirer le capteur comme ci-dessous, puis le remettre à son retour : l'ingestion reprend à la dernière date chargée.
+3. **Arrêt définitif** : retirer le capteur de `DEFAULT_SOURCES` (`src/feux_pipeline/config.py`), de `.env.example` et du `.env` local. Son historique est conservé.
+4. **Si c'est NOAA-20** : c'est aussi le satellite de référence des grands feux. Lancer `uv run feux-calibrage`, puis ajouter son remplaçant dans `grand_feu_capteurs` (`dbt_project.yml`).
+5. **Débloquer** : après la fusion, lancer « Pipeline quotidien » à la main dans l'onglet Actions. La nouvelle ingestion n'interroge plus le capteur, donc le contrôle l'ignore et la publication repart. La fusion seule ne suffit pas : elle reconstruit le site avec les dernières données publiées.
+
+Si les deux VIIRS s'arrêtent, les retirer débloque aussi le site, mais il ne reste que MODIS, qui rate la plupart des petits feux : mieux vaut d'abord ajouter un autre capteur.
 
 ---
 

@@ -66,10 +66,9 @@
 {% if capteurs %}
 <h3>Les satellites envoient-ils toujours des données ?</h3>
 <p class="aide">
-  Détections reçues chaque jour dans le rectangle interrogé, par capteur. {% if pays.code == "australie" %}Un seul satellite, NOAA-20 : s'il se tait, rien ne le remplace.{% else %}Un capteur qui tombe à zéro
+  Détections reçues chaque jour dans le rectangle interrogé, par capteur. {% if pays.code == "australie" %}Un seul satellite, NOAA-20 : s'il se tait 15 jours, la publication est bloquée.{% else %}Un capteur qui tombe à zéro
   pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
-  au bout de 7 jours et bloque la publication au bout de 15.{% endif %}
-
+  au bout de 7 jours. Au bout de 15 jours, il bloque la publication s'il s'agit d'un capteur VIIRS.{% endif %}
 </p>
 <figure class="graphique">{{ capteurs | safe }}</figure>
 {% endif %}

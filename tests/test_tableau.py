@@ -12,7 +12,15 @@ from xml.etree import ElementTree
 import duckdb
 import pytest
 
-from feux_pipeline.tableau import alertes, build, carto, exploration, graphiques, pages
+from feux_pipeline.tableau import (
+    alertes,
+    build,
+    carto,
+    contexte_ia,
+    exploration,
+    graphiques,
+    pages,
+)
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
 
@@ -406,6 +414,36 @@ def test_carte_annonce_les_jours_reellement_montres(publication: Path):
     assert ctx["jours_carte"] == 4  # 4 jours de données, pas « 30 derniers jours »
 
 
+def test_totaux_nationaux_en_mailles_distinctes(publication: Path):
+    # Une maille à cheval sur le Var et le Finistère (deux régions) : elle compte dans chacun,
+    # mais une seule fois dans les totaux nationaux.
+    _remplacer(
+        publication,
+        "agg_feux_jour_departement",
+        "insert into t values (date '2026-12-03', '29', '53', 1, 0, 1, 1.0, 1.0)",
+    )
+    _remplacer(
+        publication,
+        "agg_feux_mois_region",
+        "insert into t values "
+        "('53-2026-12', '53', 2026, 12, date '2026-12-01', 1, 1, 1, 4, false, 0, 0, 0)",
+    )
+    pub = ouvrir(publication)
+    accueil = pages.vue_ensemble(pub)
+    regions = pages.regions(pub)
+    traces = _traces(pages.saison(pub)["chaleur"])
+    contexte = contexte_ia.resume(pub)
+    pub.fermer()
+    assert accueil["nb_mailles_jours"] == 2
+    assert "Total France métropolitaine : 2 mailles-jours" in contexte
+    # Sans brûlages (l'épisode du 1er décembre est agricole), puis tous les feux.
+    assert [t["z"][0][11] for t in traces if t["y"] == ["France entière"]] == [1, 2]
+    # Régions et départements : inchangés, leur somme fait 3.
+    assert [r["mailles"] for r in regions["regions"]] == [2, 1]
+    assert [d["mailles"] for d in regions["top_departements"]] == [1, 1, 1]
+    assert [ligne[11] for ligne in traces[3]["z"]] == [2, 1]
+
+
 def _traces(fragment: str) -> list[dict]:
     apres = fragment.split("Plotly.newPlot(", 1)[1]
     traces, _ = json.JSONDecoder().raw_decode(apres[apres.index("[") :])
@@ -421,13 +459,19 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
         "insert into t values "
         "('93-2026-09', '93', 2026, 9, date '2026-09-01', 1, 1, 1, 30, true, 0, 0, 0)",
     )
+    _remplacer(
+        publication,
+        "fct_mailles_jours",
+        "insert into t values ('2026-09-05_4340_620', '2026-09-05_4340_620', '4340_620', "
+        "date '2026-09-05', '83', '93', 43.4, 6.2, 1, 12.0)",
+    )
     pub = ouvrir(publication)
     ctx = pages.saison(pub)
     pub.fermer()
     traces = _traces(ctx["chaleur"])
     assert [t["meta"] for t in traces] == [["2026", "defaut"]] * 2 + [["2026", "tous"]] * 2
     assert traces[0]["y"] == ["France entière"]
-    assert traces[0]["z"][0][8] == 1  # France = somme des régions
+    assert traces[0]["z"][0][8] == 1
     ligne = traces[1]["z"][0]
     assert ligne[8] is not None and ligne[9] is None  # septembre collecté, octobre non
     assert ligne[:8] == [None] * 8
@@ -574,11 +618,6 @@ def test_resume_bandes_meme_date():
         "En France métropolitaine, la saison démarrait d'habitude vers le 10 juil. en "
         "2001-2002, vers le 10 juil. en 2003-2004."
     )
-
-
-def test_ligne_france_somme_des_regions():
-    z = [[1, None, 0], [2.5, None, None]]
-    assert graphiques._ligne_france(z) == [3.5, None, 0]
 
 
 def test_ecart_lisible():

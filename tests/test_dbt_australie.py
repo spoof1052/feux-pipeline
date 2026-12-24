@@ -44,7 +44,8 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
     # Un feu de 9 mailles en 2024 : grand feu, alors que la référence française est Suomi NPP.
     feu = [det(VIIRS20, -32.495 + i / 100, 150.505, "2024-11-12") for i in range(9)]
     usine = [det(VIIRS20, -19.5, 130.5, j) for j in ("2024-11-12", "2024-11-13")]
-    insert_detections(base, [*feu, *usine, det(VIIRS20, -9.5, 125, "2024-11-12")], maintenant)
+    # En mer, et récente : NOAA-20 muet depuis 15 jours bloquerait la publication.
+    insert_detections(base, [*feu, *usine, det(VIIRS20, -9.5, 125, "2026-07-14")], maintenant)
 
     assert transform.main(["build"]) == 0
 

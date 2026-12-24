@@ -16,19 +16,21 @@ Les deux sont générés par `feux-site` (module `tableau/alertes.py`) à partir
 Un épisode alerte :
 
 - s'il est en **végétation naturelle** (classement de l'étape 14) et compte au moins **3 mailles-jours** ;
-- ou s'il compte au moins **5 mailles-jours** (le seuil « grand feu » de l'étape 11) sans être agricole (mixte, ou hors de la couche Corine comme l'outre-mer).
+- ou s'il compte au moins **5 mailles-jours** (le seuil « grand feu » de l'étape 11) sans être agricole (écobuage, mixte, ou hors de la couche Corine comme l'outre-mer).
 
 Un **feu agricole n'alerte jamais**.
 
-Mesure sur la base de production, 2016-2025 (classement Corine recalculé sur la base du jour) :
+Mesure sur la publication du 24 décembre 2026, années 2016-2025 :
 
 | Seuil en végétation naturelle | Alertes par an | dont février-mars | dont juin-septembre |
 |---:|---:|---:|---:|
-| 2 mailles-jours | 367 | 193 | 68 |
-| **3 mailles-jours (retenu)** | **189** | **109** | **33** |
-| 4 mailles-jours | 116 | 69 | 21 |
+| 2 mailles-jours | 177 | 72 | 68 |
+| **3 mailles-jours (retenu)** | **110** | **55** | **33** |
+| 4 mailles-jours | 88 | 48 | 21 |
 
-À 2, le flux enverrait plus de trois alertes par jour en février-mars. À 3, c'est moins de deux, et une tous les quatre jours en été.
+À 2, le flux enverrait plus d'une alerte par jour en février-mars et une tous les deux jours en été. À 3, c'est un peu moins d'une par jour en février-mars, et une tous les quatre jours en été.
+
+Sur les 110 alertes, 57 sont des écobuages, nommés comme tels dans le flux. Le 12 décembre, la même règle en donnait 189 : les écobuages comptaient alors comme de la végétation naturelle et alertaient dès 3 mailles-jours. Classés à part depuis le 16 décembre, ils n'alertent plus qu'à partir de 5.
 
 ## La date d'une alerte
 
@@ -37,6 +39,6 @@ Un feu qui grandit sur trois jours n'alerte qu'au troisième. `date_alerte` est 
 ## Limites
 
 - **Pas un outil d'urgence** : les satellites passent quelques fois par jour et le site est publié vers 6 h (heure de Paris). La page le dit, avec le 18 et le 112.
-- **L'écobuage domine en hiver** : 58 % des alertes tombent en février-mars, surtout dans les Pyrénées. Brûlages souvent autorisés, rarement déclarés comme incendies (étape 14).
+- **L'écobuage domine en hiver** : la moitié des alertes tombent en février-mars, surtout dans les Pyrénées. Brûlages souvent autorisés, rarement déclarés comme incendies (étape 14).
 - **Identifiant instable dans un cas rare** : si deux épisodes fusionnent, celui qui commence le plus tard prend l'identifiant de l'autre, et son alerte disparaît du flux.
 - **Adresse du site** : déduite de `GITHUB_REPOSITORY` sur GitHub Actions (ou de `SITE_URL`). En local, sans l'une ni l'autre, les liens du flux restent relatifs.
