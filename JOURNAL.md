@@ -836,3 +836,9 @@ Le flux RSS nomme les écobuages (« Écobuage probable »), environ la moitié 
 
 - Centralisation de la source, fiche data.gouv.fr, licence annoncée et date d'export ; correction des mentions dans le site, le catalogue, les descriptions et la documentation.
 - Les tables croisées sont identifiées comme une version transformée par l'auteur du projet. Les CSV d'origine restent inchangés ; confirmation de licence demandée à l'IGN.
+
+## Capteur muet : MODIS alerte, VIIRS bloque (2026-12-24)
+
+MODIS n'a rien vu en France depuis le 15 décembre. Ce n'est pas une panne : Terra s'est arrêté le 1er décembre ([NASA](https://earthdata.nasa.gov/data/alerts-outages/new-terra-observations-cease-december-1-2026)), Aqua continue, et le fichier mondial de FIRMS n'a lui non plus aucun point MODIS dans notre rectangle. Pourtant, ce silence aurait pu bloquer la publication dès le 30 décembre, alors qu'un arrêt de VIIRS en plein hiver ne l'aurait pas bloquée.
+
+Le contrôle bloquant ne vise plus que VIIRS et n'exige plus d'activité ailleurs. Marche à suivre si un VIIRS s'arrête : [étape 4, § 8](docs/etape-4-qualite.md#8-le-capteur-muet).

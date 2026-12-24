@@ -22,8 +22,8 @@ sources:
           satellite).
         data_tests:
           # Capteur muet (le cas VIIRS S-NPP de l'étape 2) : alerte après 7 jours sans
-          # détection quand les autres en voient, blocage après 15 jours (seuils dans
-          # dbt_project.yml).
+          # détection quand les autres en voient ; blocage après 15 jours, pour VIIRS seulement
+          # (seuils dans dbt_project.yml, marche à suivre dans docs/etape-4-qualite.md, § 8).
           - capteur_muet:
               name: capteur_muet_alerte
               arguments:
@@ -36,6 +36,7 @@ sources:
               arguments:
                 jours: "{{ var('capteur_muet_bloquant_jours') }}"
                 min_autres: "{{ var('capteur_muet_bloquant_min_autres') }}"
+                capteurs: "VIIRS%"
         columns:
           - name: source
             description: Produit FIRMS interrogé (VIIRS_NOAA20_NRT, VIIRS_NOAA21_NRT, MODIS_NRT...).

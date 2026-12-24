@@ -7,9 +7,11 @@
   regarde donc que les `jours` derniers jours couverts par l'ingestion, et seulement si les
   autres capteurs ont vu au moins `min_autres` détections pendant ce temps.
 
+  `capteurs` (motif LIKE) limite le contrôle à certains capteurs, par exemple 'VIIRS%'.
+
   S'applique à la source des détections ; lit aussi l'historique des fenêtres d'ingestion.
 #}
-{% test capteur_muet(model, jours, min_autres) %}
+{% test capteur_muet(model, jours, min_autres, capteurs='%') %}
 
 with fenetres as (
     select source, window_end
@@ -56,6 +58,6 @@ bilan as (
 
 select *
 from bilan
-where nb_detections = 0 and nb_autres >= {{ min_autres }}
+where nb_detections = 0 and nb_autres >= {{ min_autres }} and source like '{{ capteurs }}'
 
 {% endtest %}
