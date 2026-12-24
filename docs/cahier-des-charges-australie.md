@@ -8,11 +8,11 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 |---|---|
 | 0. Vérifications | Terminé le 24 décembre 2026 |
 | 1. Socle | Fait |
-| 2. Site | Fait, pas en ligne (voir § 9 bis) |
+| 2. Site | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 bis) |
 | 3. Qualité des feux | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 ter) |
-| 4. Historique et saisons | Fait, pas en ligne (voir § 9 quater) |
-| 5. Feux déclarés | Fait, pas en ligne (voir § 9 quinquies) |
-| 6. Prédiction | À faire |
+| 4. Historique et saisons | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 quater) |
+| 5. Feux déclarés | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 quinquies) |
+| 6. Prédiction | Fait, pas en ligne (voir § 9 sexies) |
 
 Point de départ : 274 tests verts. Au 24 décembre 2026 : 328.
 
@@ -408,8 +408,29 @@ Toute la période NOAA-20, du 1er avril 2018 au 24 décembre 2026, chargée sur 
 - **Les 298 contours manquants sont retrouvés.** Le service les perdait en simplifiant les tracés, dont un feu de 174 831 ha. Ils sont redemandés sans simplification.
 - **Le contrôle s'écarte de 12 points**, dans le sens inverse de celui attendu : les relevés au sol sont mieux vus. La page le dit.
 
+## 9 sexies. Mesures du lot 6
+
+Règle fixée avant de voir les résultats : battre la moyenne historique par région et par mois, dans chaque zone, à la fois pour classer les jours (précision moyenne) et pour l'exactitude des probabilités (score de Brier). Chaque année de 2020 à 2026 est prédite par un modèle qui n'a appris que les années d'avant. Météo observée, 57 régions.
+
+| | Nord : précision moyenne | Nord : Brier | Sud : précision moyenne | Sud : Brier |
+|---|---|---|---|---|
+| Moyenne historique, région et mois | 0,346 | 0,0560 | 0,028 | 0,0115 |
+| **Modèle, le jour même** | **0,430** | **0,0472** | **0,108** | **0,0108** |
+| Modèle, à trois jours | 0,427 | 0,0483 | 0,099 | 0,0109 |
+
+(Précision moyenne : plus haut est mieux. Brier : plus bas est mieux.)
+
+**La règle est respectée : la page est publiée.** Le pipeline refait ce test à chaque réentraînement et refuse un modèle qui ne bat plus la référence.
+
+- **Le gain vient surtout des feux des 7 jours précédents.** Dans un essai voisin sans cette information, le modèle ne battait plus la référence (nord : 0,380 contre 0,381 en précision moyenne ; sud : Brier de 0,01141 contre 0,01133). La météo seule n'apporte presque rien.
+- **La page s'arrête donc à trois jours**, au lieu de quinze en France. À trois jours, les probabilités sont déjà environ 20 % trop faibles.
+- **Niveaux propres à l'Australie** (2, 10 et 30 %) : avec ceux de la France, le nord serait en « Très élevé » presque chaque jour.
+- **Limite au sud :** quatre départs sur cinq ont lieu un jour « Faible » ou « Modéré ».
+- **Météo :** environ 7 900 appels à Open-Meteo pour l'historique, donc deux exécutions quotidiennes. Aucun modèle n'est appris avant que les 57 régions soient complètes.
+
 ## 10. Pas encore vérifié
 
+- **Prédiction avec une météo prévue** : le test utilise la météo observée. À comparer aux risques annoncés après quelques mois.
 - **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois, avec les seuls NOAA-20 de FIRMS (deux jours mesurés au lot 2).
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.
 - **Heure de disponibilité** des détections australiennes : à observer avant de fixer l'horaire du workflow.

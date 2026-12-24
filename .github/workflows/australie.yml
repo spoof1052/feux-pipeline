@@ -130,6 +130,13 @@ jobs:
         continue-on-error: true
         run: uv run feux-himawari
 
+      # Quota gratuit d'Open-Meteo : l'historique se charge en deux exécutions, puis quelques
+      # appels par jour. Tant qu'il est incomplet, la page « Prédiction » le dit.
+      - name: Météo par région (Open-Meteo)
+        timeout-minutes: 20
+        continue-on-error: true
+        run: uv run feux-meteo
+
       - name: Transformation, contrôles et publication
         env:
           FEUX_ACCEPTER_BAISSE: ${{ inputs.accepter_baisse && '1' || '' }}

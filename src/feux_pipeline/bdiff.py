@@ -43,7 +43,7 @@ import duckdb
 import httpx
 
 from feux_pipeline import storage
-from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.reference import ReferentielError, download
 from feux_pipeline.tableau.carto import simplifier_geometrie
 
@@ -251,7 +251,10 @@ def centre_geometrie(geometrie: dict[str, Any]) -> tuple[float, float]:
 
 
 def est_metropole(code_departement: str | None) -> bool:
-    return code_departement is not None and len(code_departement) == 2
+    """Comme stg_ref__departements : en Australie, toutes les régions comptent."""
+    return code_departement is not None and (
+        pays_courant() == "australie" or len(code_departement) == 2
+    )
 
 
 def centres_communes(

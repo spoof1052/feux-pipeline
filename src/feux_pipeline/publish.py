@@ -31,7 +31,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from feux_pipeline import himawari, non_regression, observabilite, storage, transform
+from feux_pipeline import (
+    himawari,
+    non_regression,
+    observabilite,
+    prediction,
+    risque_jour,
+    storage,
+    transform,
+)
 from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.tableau.pays import AUSTRALIE
@@ -224,7 +232,7 @@ def publier(
     manifest = {
         "publie_le": started.isoformat(timespec="seconds"),
         "pays": settings.pays,
-        "source_bdiff": SOURCE_BDIFF,
+        **({"source_bdiff": SOURCE_BDIFF} if settings.pays == "france" else {}),
         "run_id": run_id,
         "controles": {s.name: dict(s.statuses) for s in steps},
         "alertes": sum(s.statuses.get("warn", 0) for s in steps) + len(verdict.alertes),
@@ -236,6 +244,15 @@ def publier(
         except Exception:
             # Un complément, jamais une condition : la page « Feux en cours » dira qu'il manque.
             log.exception("Suivi Himawari non calculé, publication sans lui")
+        # Même règle. Le modèle lit les tables que dbt vient de construire. S'il n'est pas
+        # réentraîné (météo incomplète, référence non battue), l'ancien continue de servir.
+        for calcul in (prediction.run, risque_jour.run):
+            try:
+                resultat = calcul(settings)
+                log.info("%s : %s", calcul.__module__, resultat)
+            except Exception as exc:
+                attendu = isinstance(exc, prediction.PredictionError)
+                log.warning("%s : %s", calcul.__module__, exc, exc_info=not attendu)
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}

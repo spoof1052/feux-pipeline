@@ -38,7 +38,7 @@ import httpx
 
 from feux_pipeline import storage
 from feux_pipeline.bdiff import centre_geometrie, est_metropole
-from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 
 log = logging.getLogger("feux_pipeline.meteo")
 
@@ -53,6 +53,8 @@ VARIABLES = {
 }
 # Premier jour des données FIRMS : la météo avant ne sert à rien.
 DEBUT = date(2000, 11, 1)
+# NOAA-20 commence le 1er avril 2018 ; un mois de plus pour les cumuls sur 30 jours.
+DEBUT_AUSTRALIE = date(2018, 3, 1)
 # La réanalyse est publiée avec quelques jours de retard, puis consolidée : on redemande
 # toujours les derniers jours.
 RECOUVREMENT_JOURS = 10
@@ -62,6 +64,10 @@ BUDGET = 4500.0
 # Limite de 600 appels par minute : Open-Meteo répond 429 « Minutely API request limit
 # exceeded » ; on attend la minute suivante au lieu d'arrêter le run.
 PAUSE_MINUTE_S = 61.0
+
+
+def debut_meteo() -> date:
+    return DEBUT_AUSTRALIE if pays_courant() == "australie" else DEBUT
 
 
 class MeteoError(RuntimeError):
@@ -128,7 +134,9 @@ def planifier(con: duckdb.DuckDBPyConnection, points: Iterable[Point], fin: date
     for p in points:
         dernier = derniers.get(p.code_departement)
         debut = (
-            DEBUT if dernier is None else max(DEBUT, dernier - timedelta(RECOUVREMENT_JOURS - 1))
+            debut_meteo()
+            if dernier is None
+            else max(debut_meteo(), dernier - timedelta(RECOUVREMENT_JOURS - 1))
         )
         liste = rattrapage if _a_rattraper(dernier, fin) else mises_a_jour
         while debut <= fin:
@@ -265,7 +273,7 @@ def run(
             con,
             "select count(*) from (select code_departement from raw.meteo_jour "
             "group by all having min(jour) <= ? and max(jour) >= ?)",
-            [DEBUT, fin - timedelta(RECOUVREMENT_JOURS)],
+            [debut_meteo(), fin - timedelta(RECOUVREMENT_JOURS)],
         )
         log.info(
             "%d requêtes, %.0f appels, %d jours-départements chargés ; %d départements sur %d "
