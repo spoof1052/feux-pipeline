@@ -87,3 +87,9 @@ def test_envoi_coupe_laisse_la_copie_la_plus_recente(lancer, tmp_path):
     copies = {"feux-2.duckdb.gz": gzip.compress(b"hier"), "feux.duckdb.gz": gzip.compress(b"vieux")}
     assert lancer("sauvegarder", copies, PANNE_ENVOI="1") == 1
     assert [f.name for f in (tmp_path / "release").iterdir()] == ["feux-2.duckdb.gz"]
+
+
+def test_base_dans_un_autre_dossier(lancer, tmp_path):
+    copies = {"feux.duckdb.gz": gzip.compress(b"brut")}
+    assert lancer("restaurer", copies, BASE="data/australie/feux.duckdb") == 0
+    assert (tmp_path / "data/australie/feux.duckdb").read_bytes() == b"brut"

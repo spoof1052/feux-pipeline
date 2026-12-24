@@ -31,6 +31,7 @@ from typing import Any
 
 from feux_pipeline.tableau import carto, graphiques
 from feux_pipeline.tableau.donnees import Publication
+from feux_pipeline.tableau.pays import FRANCE, courant
 
 # Saison estivale (juin à octobre), comme dans agg_saison_region_annee.
 MOIS_ETE = (6, 10)
@@ -42,7 +43,7 @@ NB_EPISODES = 4  # toujours nommés, même sous le seuil d'un grand feu
 # (100 ha) : c'est l'ordre de grandeur des feux de 100 ha et plus de la BDIFF. En dessous,
 # beaucoup d'écobuages et de brûlages agricoles d'un jour. C'est l'affichage par défaut ;
 # chaque page garde une option « tous les feux ».
-SEUIL_GRAND_FEU = 5
+SEUIL_GRAND_FEU = FRANCE.seuil
 # Types de feu que la carte écarte par défaut (case à cocher pour les ajouter), codés dans les
 # tuiles : 0 pour les autres feux.
 TYPES_ECARTABLES = {"agricole": 1, "écobuage": 2}
@@ -105,12 +106,12 @@ def donnees_filtres(pub: Publication) -> dict[str, Any]:
             month(m.date_acquisition) between {MOIS_ETE[0]} and {MOIS_ETE[1]} as ete,
             m.code_departement,
             count(*) as mailles,
-            count(*) filter (where e.nb_mailles_jours >= {SEUIL_GRAND_FEU}) as grandes,
+            count(*) filter (where e.nb_mailles_jours >= {courant().seuil}) as grandes,
             sum(m.nb_detections) as detections,
             coalesce(sum(m.nb_detections) filter (
-                where e.nb_mailles_jours >= {SEUIL_GRAND_FEU}), 0) as detections_grandes,
+                where e.nb_mailles_jours >= {courant().seuil}), 0) as detections_grandes,
             max(m.frp_total_mw) as frp_max,
-            max(m.frp_total_mw) filter (where e.nb_mailles_jours >= {SEUIL_GRAND_FEU})
+            max(m.frp_total_mw) filter (where e.nb_mailles_jours >= {courant().seuil})
                 as frp_max_grandes
         from fct_mailles_jours as m
         left join agg_episodes as e using (episode_id)
@@ -132,7 +133,8 @@ def donnees_filtres(pub: Publication) -> dict[str, Any]:
         "a": [r["annee"] for r in lignes],
         "ete": [int(r["ete"]) for r in lignes],
         "dep": [r["code_departement"] for r in lignes],
-        "seuil": SEUIL_GRAND_FEU,
+        "seuil": courant().seuil,
+        **({} if courant().code == "france" else {"unite": f" {courant().deps} touchées"}),
         "couleurs": list(graphiques.COULEURS_CARTE),  # mêmes classes que la carte
         "m": [r["mailles"] for r in lignes],
         "g": [r["grandes"] for r in lignes],
@@ -180,6 +182,53 @@ def tuiles_mailles(pub: Publication) -> dict[str, dict[str, list[Any]]]:
         t["ep"].append(r["rang"])  # rang de l'épisode : le relie à son nom sur la carte
         t["a"].append(TYPES_ECARTABLES.get(r["type_feu"], 0))  # 1 agricole, 2 écobuage
     return dict(tuiles)
+
+
+JOURS_RECENTS = 30  # la carte montre par défaut les 30 derniers jours publiés
+
+
+def carte_par_periode(pub: Publication, maille: float) -> dict[str, dict[str, Any]]:
+    """Les feux de la carte, un fichier par période (Australie : trop de mailles pour tout
+    charger). `recent` : tous les feux des 30 derniers jours, au km près. `<année>` : les
+    grands feux seulement, en cases de `maille` degrés ; `p` compte les km² de la case.
+
+    `d` donne la région de chaque case : la carte n'a pas à la chercher dans les contours."""
+    colonnes = f"""cast(m.date_acquisition - date '{JOUR_ZERO.isoformat()}' as integer) as j,
+        m.code_departement as d, e.nb_mailles_jours as e, e.rang as ep, count(*) as p"""
+    source = "from fct_mailles_jours as m join agg_episodes as e using (episode_id)"
+
+    def fichier(filtre: str, pas: float) -> dict[str, Any]:
+        lignes = pub.lignes(
+            f"""
+            select (floor(m.latitude / {pas} + 1e-6) + 0.5) * {pas} as lat,
+                (floor(m.longitude / {pas} + 1e-6) + 0.5) * {pas} as lon, {colonnes}
+            {source} where {filtre} group by all order by j, ep, lat, lon, d
+            """
+        )
+        decimales = {"lat": 3, "lon": 3}
+        return {
+            "pas": pas,
+            **{
+                c: [round(float(r[c]), decimales[c]) if c in decimales else r[c] for r in lignes]
+                for c in ("lat", "lon", "j", "d", "e", "ep", "p")
+            },
+        }
+
+    recents = (
+        "m.date_acquisition > "
+        f"(select max(date_acquisition) from fct_mailles_jours) - {JOURS_RECENTS}"
+    )
+    fichiers = {"recent": fichier(recents, 0.01)}
+    for r in pub.lignes("select distinct year(date_acquisition) as a from fct_mailles_jours"):
+        fichiers[str(r["a"])] = fichier(
+            f"year(m.date_acquisition) = {r['a']} and e.nb_mailles_jours >= {courant().seuil}",
+            maille,
+        )
+    return fichiers
+
+
+# Au-delà, les noms ne tiennent plus sur la carte.
+MAX_ENSEMBLES = 200
 
 
 def index_communes(pub: Publication) -> dict[str, list[Any]]:
@@ -266,7 +315,7 @@ def regrouper(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if len(deps) == 1
             else f"{deps[0]} et {deps[1]}"
             if len(deps) == 2
-            else f"{deps[0]} et {len(deps) - 1} autres départements"
+            else f"{deps[0]} et {len(deps) - 1} autres {courant().deps}"
         )
         groupes.append(
             {
@@ -299,7 +348,7 @@ def _colorer(groupes: list[dict[str, Any]]) -> None:
 
 def a_nommer(e: dict[str, Any], rang_periode: int) -> bool:
     """Épisode nommé sur la carte : un grand feu, ou l'un des 4 plus grands de la période."""
-    return e["mj"] >= SEUIL_GRAND_FEU or rang_periode <= NB_EPISODES
+    return e["mj"] >= courant().seuil or rang_periode <= NB_EPISODES
 
 
 def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
@@ -401,6 +450,18 @@ def fonds_de_carte(pub: Publication) -> dict[str, Any]:
 def ecrire(pub: Publication, dossier: Path) -> dict[str, int]:
     """Écrit les fichiers de l'exploration dans `dossier`. Renvoie leur taille en octets."""
     tailles: dict[str, int] = {}
+    if maille := courant().maille_annees:
+        for nom, contenu in carte_par_periode(pub, maille).items():
+            tailles[f"carte/{nom}.json"] = _ecrire(dossier / "carte" / f"{nom}.json", contenu)
+        for cle, ensembles in grands_episodes(pub).items():
+            if cle.endswith("-tout"):
+                tailles[f"episodes/{cle}.json"] = _ecrire(
+                    dossier / "episodes" / f"{cle}.json", {cle: ensembles[:MAX_ENSEMBLES]}
+                )
+        fonds = fonds_de_carte(pub)
+        for nom in ("regions", "departements"):
+            tailles[f"fonds/{nom}.json"] = _ecrire(dossier / "fonds" / f"{nom}.json", fonds[nom])
+        return tailles
     tuiles = tuiles_mailles(pub)
     for nom, contenu in tuiles.items():
         tailles[f"mailles/{nom}.json"] = _ecrire(dossier / "mailles" / f"{nom}.json", contenu)

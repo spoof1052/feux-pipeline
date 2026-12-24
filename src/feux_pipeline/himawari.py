@@ -34,6 +34,12 @@ create table if not exists raw.himawari_detections (
  confidence varchar, australian_state varchar, load_dt timestamp, jour date, loaded_at timestamp
 )"""
 
+# Résumé gardé pour toujours (quelques lignes par jour) : à quelles heures brûlent les grands feux.
+DDL_SUIVI = """create table if not exists raw.himawari_suivi (
+ episode_id varchar, jour date, premiere_heure timestamp, derniere_heure timestamp,
+ heures_actives integer, heure_pic timestamp, primary key (episode_id, jour)
+)"""
+
 INSERTION = """insert into raw.himawari_detections
 select r.id, r.latitude, r.longitude, r.datetime, r.power, r.confidence, r.australian_state,
     r.load_dt, r.jour, ?2
@@ -291,6 +297,90 @@ def run(
         con.close()
         if http is None:
             client.close()
+
+
+def calculer(settings: Settings, *, seuil: int) -> dict[str, int]:
+    """Après dbt : suivi des grands feux récents et signaux à confirmer.
+
+    Écrit `raw.himawari_suivi` (cumulé) et le schéma `himawari` (refait à chaque fois). Rien de
+    tout cela n'entre dans les statistiques."""
+    con = storage.connect(settings.duckdb_path)
+    try:
+        con.execute("load spatial")
+        con.execute(DDL)
+        con.execute(DDL_SUIVI)
+        curseur = con.execute("select * from raw.himawari_detections")
+        colonnes = [d[0] for d in curseur.description or []]
+        detections = [dict(zip(colonnes, r, strict=True)) for r in curseur.fetchall()]
+
+        feux = [
+            {
+                "id": ident,
+                "positions": positions,
+                "debut": debut,
+                # Le feu a pu continuer après le dernier passage de NOAA-20.
+                "fin": fin + timedelta(1),
+            }
+            for ident, debut, fin, positions in con.execute(
+                """
+                select e.episode_id, any_value(e.date_debut), any_value(e.date_fin),
+                    list(distinct (
+                        round(m.latitude / 0.02) * 0.02, round(m.longitude / 0.02) * 0.02
+                    ))
+                from metier.agg_episodes as e
+                join metier.fct_mailles_jours as m using (episode_id)
+                where e.nb_mailles_jours >= ? and e.date_fin >= current_date - ?
+                group by e.episode_id
+                """,
+                [seuil, JOURS],
+            ).fetchall()
+        ]
+        suivi = suivi_horaire(detections, feux)
+        if suivi:
+            con.executemany(
+                "insert or replace into raw.himawari_suivi values (?, ?, ?, ?, ?, ?)",
+                [tuple(s.values()) for s in suivi],
+            )
+
+        noaa20 = [
+            {"latitude": lat, "longitude": lon, "datetime": t}
+            for lat, lon, t in con.execute(
+                "select latitude, longitude, acquis_le_utc from nettoye.int_detections_retenues "
+                "where date_acquisition >= current_date - ?",
+                [JOURS + 2],
+            ).fetchall()
+        ]
+        sites = con.execute("select latitude, longitude from raw.ref_sites_industriels").fetchall()
+        # Les signaux des deux derniers jours seulement : plus anciens, ils n'aident plus.
+        dernier = max((d["jour"] for d in detections), default=None)
+        recentes = [d for d in detections if dernier and (dernier - d["jour"]).days < 2]
+        signaux = signaux_a_confirmer(recentes, noaa20, sites)
+        con.execute("create schema if not exists himawari")
+        con.execute(
+            "create or replace temp table s (jour date, latitude double, longitude double, "
+            "observations integer, premiere_vue timestamp, derniere_vue timestamp)"
+        )
+        if signaux:
+            con.executemany(
+                "insert into s values (?, ?, ?, ?, ?, ?)", [tuple(s.values()) for s in signaux]
+            )
+        # Sur terre seulement : le rectangle interrogé couvre aussi l'Indonésie.
+        con.execute(
+            """
+            create or replace table himawari.himawari_signaux as
+            select s.*, d.nom_departement, d.code_region
+            from s join nettoye.stg_ref__departements as d
+                on ST_Contains(d.geometrie, ST_Point(s.longitude, s.latitude))
+            """
+        )
+        con.execute(
+            "create or replace table himawari.himawari_etat as "
+            "select max(datetime) as derniere_observation from raw.himawari_detections"
+        )
+        nb = storage.scalaire(con, "select count(*) from himawari.himawari_signaux")
+        return {"feux_suivis": len({s["id"] for s in suivi}), "signaux": nb}
+    finally:
+        con.close()
 
 
 def main(argv: list[str] | None = None) -> int:

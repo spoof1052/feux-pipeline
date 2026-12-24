@@ -58,7 +58,7 @@
 <p class="aide"><small>
   Les contrôles de l'exécution en cours sont comptés après la construction de ce tableau : pour la
   dernière ligne, voir les tuiles ci-dessus. La durée est celle du pipeline quotidien, de la collecte
-  à la publication ; le chargement initial de l'archive (26 ans, une seule fois, hors du pipeline)
+  à la publication ; le chargement initial de l'archive ({% if pays.code == "france" %}26 ans, {% endif %}une seule fois, hors du pipeline)
   n'y figure pas.{% if premiere_execution %} L'historique des exécutions commence le
   {{ premiere_execution | date_fr }}, à la mise en place de ce suivi.{% endif %}
 </small></p>
@@ -66,9 +66,10 @@
 {% if capteurs %}
 <h3>Les satellites envoient-ils toujours des données ?</h3>
 <p class="aide">
-  Détections reçues chaque jour dans le rectangle interrogé, par capteur. Un capteur qui tombe à zéro
+  Détections reçues chaque jour dans le rectangle interrogé, par capteur. {% if pays.code == "australie" %}Un seul satellite, NOAA-20 : s'il se tait, rien ne le remplace.{% else %}Un capteur qui tombe à zéro
   pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
-  au bout de 7 jours et bloque la publication au bout de 15.
+  au bout de 7 jours et bloque la publication au bout de 15.{% endif %}
+
 </p>
 <figure class="graphique">{{ capteurs | safe }}</figure>
 {% endif %}

@@ -5,10 +5,13 @@
 #
 #   base.sh restaurer      -> data/feux.duckdb
 #   base.sh sauvegarder
+#
+# BASE : fichier à restaurer ou à sauvegarder (data/feux.duckdb par défaut).
 set -euo pipefail
 
 COPIES=(feux.duckdb.gz feux-2.duckdb.gz)
 ESSAIS=4
+BASE="${BASE:-data/feux.duckdb}"
 PAUSE="${PAUSE:-15}" # secondes, multipliées par le numéro de l'essai
 
 # Copies entièrement envoyées, de la plus récente à la plus ancienne.
@@ -39,7 +42,7 @@ envoyer() { gh release upload "$RELEASE_TAG" "$1" --clobber; }
 
 restaurer() {
   local liste copie
-  mkdir -p data
+  mkdir -p data "$(dirname "$BASE")"
   liste=$(insister lister) || { echo "::error::Release illisible."; exit 1; }
   if [ -z "$liste" ]; then
     echo "::error::La release n'a aucune copie de la base."
@@ -47,9 +50,9 @@ restaurer() {
   fi
   for copie in $liste; do
     if insister telecharger "$copie"; then
-      gunzip -c "data/$copie" > data/feux.duckdb
+      gunzip -c "data/$copie" > "$BASE"
       rm "data/$copie"
-      echo "Base restaurée depuis $copie : $(du -h data/feux.duckdb | cut -f1)"
+      echo "Base restaurée depuis $copie : $(du -h "$BASE" | cut -f1)"
       return 0
     fi
     echo "::warning::Copie $copie illisible, essai de la précédente."
@@ -63,7 +66,7 @@ sauvegarder() {
   liste=$(insister lister) || { echo "::error::Release illisible."; exit 1; }
   cible=${COPIES[0]}
   if [ "$(head -n 1 <<< "$liste")" = "$cible" ]; then cible=${COPIES[1]}; fi
-  gzip -9 -c data/feux.duckdb > "$cible"
+  gzip -9 -c "$BASE" > "$cible"
   insister envoyer "$cible" || { echo "::error::Envoi de la base impossible."; exit 1; }
   echo "Sauvegarde dans $cible : $(du -h "$cible" | cut -f1)"
 }

@@ -8,13 +8,13 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 |---|---|
 | 0. Vérifications | Terminé le 24 décembre 2026 |
 | 1. Socle | Fait |
-| 2. Site | Module Himawari-9 écrit, pas encore branché |
+| 2. Site | Fait, pas en ligne (voir § 9 bis) |
 | 3. Qualité des feux | Chargement du registre NPI écrit, pas encore branché |
 | 4. Historique et saisons | À faire |
 | 5. Feux déclarés | Chargement écrit ; restent le nettoyage dans dbt et la comparaison |
 | 6. Prédiction | À faire |
 
-Point de départ : 274 tests verts. Au 24 décembre 2026 : 299.
+Point de départ : 274 tests verts. Au 24 décembre 2026 : 314.
 
 Codex a atteint son quota ce jour-là (retour annoncé le 22 janvier 2027) : Claude a terminé les quatre premiers tickets.
 
@@ -321,11 +321,30 @@ Année de juillet 2023 à juin 2024, chargée sur un PC le 24 décembre 2026.
 
 **À régler au lot 3 :** un « feu » du Territoire du Nord compte 46 786 mailles-jours en 41 jours. Ce sont des feux de savane distincts qui se touchent de proche en proche : la règle française de regroupement et le seuil de grand feu ne conviennent pas au nord.
 
+## 9 bis. Mesures du lot 2
+
+Faites le 24 décembre 2026, avec un an de données plus les 40 derniers jours.
+
+| Vérification | Résultat |
+|---|---|
+| Site français | Identique, sauf le menu « Pays » |
+| Panne de DEA Hotspots simulée | Seule la page « Feux en cours » change, et elle le dit |
+| Publication australienne absente | `/australie/` affiche « données indisponibles », la France est inchangée |
+| Copie brute restaurée, puis chaîne complète | 206 contrôles verts, publication en 61 s |
+| Signaux Himawari-9 une fois NOAA-20 pris en compte | 18 sur deux jours |
+| Carte des 30 derniers jours | 0,17 Mo compressé |
+
+**Seuil provisoire :** un « grand feu » australien compte 20 km² cumulés, contre 5 en France. À 5, une journée d'octobre 2023 aurait eu 267 feux « en cours » ; à 20, elle en a 126. Le lot 3 fixera un seuil par région.
+
+**Workflow sans Dagster :** `australie.yml` enchaîne les commandes. Le job Dagster chargerait aussi les sources françaises (BDIFF, EFFIS, Corine).
+
 ## 10. Pas encore vérifié
 
+- **Workflows GitHub** : `australie.yml` n'a jamais tourné sur GitHub. Il ne peut être lancé qu'une fois dans `main`.
+- **Taille de la publication** : 122 Mo pour un an, à cause de la table des détections. À réduire au lot 4.
 - **Durée sur tout l'historique** : mesurée sur un an seulement.
 - **298 feux déclarés sans contour** sur 11 453 : cause à chercher au lot 5 (sans doute de très petits feux effacés par la simplification).
-- **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois au lot 2, avec les seuls NOAA-20 de FIRMS.
+- **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois, avec les seuls NOAA-20 de FIRMS (deux jours mesurés au lot 2).
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.
 - **Heure de disponibilité** des détections australiennes : à observer avant de fixer l'horaire du workflow.
 

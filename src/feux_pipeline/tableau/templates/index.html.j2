@@ -2,15 +2,19 @@
 {% from "_macros.html.j2" import info %}
 {% block contenu %}
 <div class="accroche">
-  <p class="accroche-titre">Où brûle la France, <em>vu de l'espace</em></p>
+  <p class="accroche-titre">Où brûle {{ "la France" if pays.code == "france" else "l'Australie" }}, <em>vu de l'espace</em></p>
+  {% if pays.code == "australie" %}
+  <p>Chaque jour, les points chauds vus par le satellite NOAA-20 sont nettoyés, contrôlés, débarrassés des sites industriels connus puis publiés ici.</p>
+  {% else %}
   <p>Chaque jour, les points chauds vus par les satellites de la NASA sont nettoyés, contrôlés, débarrassés des sites industriels puis publiés ici, avec les feux déclarés aux pompiers et la météo.</p>
+  {% endif %}
 </div>
 <section aria-labelledby="chiffres">
   <h2 id="chiffres" class="visuellement-cache">Chiffres clés</h2>
   <div class="tuiles">
     <div class="tuile"><span class="valeur">{{ periode.nb_feux_probables | nombre }}</span><span class="libelle">détections de feux probables</span></div>
     <div class="tuile"><span class="valeur">{{ nb_mailles_jours | nombre }}</span><span class="libelle">km² en feu, cumulés jour après jour {% call info("km² en feu") %}Un km² qui brûle 3 jours compte 3 fois : ce n'est pas la surface brûlée. C'est la mesure des cartes et graphiques du site.{% endcall %}</span></div>
-    <div class="tuile"><span class="valeur">{{ nb_departements_recents }}</span><span class="libelle">départements sur {{ nb_departements }} avec un feu probable ces {{ jours_recents }} derniers jours</span></div>
+    <div class="tuile"><span class="valeur">{{ nb_departements_recents }}</span><span class="libelle">{{ pays.deps }} sur {{ nb_departements }} avec un feu probable ces {{ jours_recents }} derniers jours</span></div>
     <div class="tuile"><span class="valeur">{{ periode.nb_jours | nombre }}</span><span class="libelle">jours observés</span></div>
   </div>
 </section>
@@ -18,8 +22,8 @@
 <section aria-labelledby="titre-carte">
   <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
   {% include "_filtres.html.j2" %}
-  <p class="aide">Du jaune au rouge, plus le département a brûlé sur la période choisie.
-    {% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}</p>
+  <p class="aide">Du jaune au rouge, plus {{ "le" if pays.code == "france" else "la" }} {{ pays.dep }} a brûlé sur la période choisie.
+    {% if pays.code == "australie" %}{% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de régions : une région très au-dessus des autres n'écrase pas la carte. Les plus grandes régions ressortent davantage, simplement parce qu'elles sont plus vastes.{% endcall %}{% else %}{% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}{% endif %}</p>
   <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
   <p class="aide">
@@ -32,8 +36,12 @@
 
 <section aria-labelledby="titre-serie">
   <h2 id="titre-serie">Année après année</h2>
+  {% if pays.code == "australie" %}
+  <p class="aide">Un seul satellite, NOAA-20, pour que les années restent comparables. La première et la dernière année ne sont pas complètes.</p>
+  {% else %}
   <p class="aide">Une courbe par satellite.
     {% call info("Pourquoi deux courbes") %}MODIS (pixels de 1 km) observe depuis 2000, VIIRS (375 m) depuis 2012 et voit des feux plus petits : les additionner ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes.{% endcall %}</p>
+  {% endif %}
   <figure class="graphique">{{ serie | safe }}</figure>
   <details>
     <summary>Voir les données</summary>
@@ -49,10 +57,15 @@
 <section aria-labelledby="titre-questions">
   <h2 id="titre-questions">Les questions posées</h2>
   <ul class="questions">
+    {% if pays.code == "australie" %}
+    <li><a href="carte.html">Où brûle-t-il en ce moment ?</a> Les feux des 30 derniers jours, du pays entier jusqu'à la région.</li>
+    <li><a href="en-cours.html">Quels grands feux sont actifs ?</a> Suivi heure par heure avec le satellite Himawari-9.</li>
+    {% else %}
     <li><a href="regions.html">Quelles régions brûlent le plus ?</a> Classement en volume et rapporté à la surface.</li>
     <li><a href="saison.html">La saison des feux commence-t-elle plus tôt ?</a> Début de la saison estivale, année après année, depuis 2001.</li>
     <li><a href="detection.html">Les satellites voient-ils les feux de forêt déclarés ?</a>{% if bdiff %} {{ bdiff.taux | nombre(1) }} % des feux déclarés aux pompiers depuis {{ bdiff.premiere_annee }}, mais {{ bdiff.part_surface | nombre(1) }} % de la surface brûlée : les petits feux leur échappent, pas les grands.{% else %} Croisement avec la base BDIFF des feux déclarés aux pompiers.{% endif %}</li>
     <li><a href="carte.html">Où brûle-t-il en ce moment ?</a> Les feux des 30 derniers jours, de la France entière jusqu'à la commune.</li>
+    {% endif %}
   </ul>
 </section>
 {% endblock %}

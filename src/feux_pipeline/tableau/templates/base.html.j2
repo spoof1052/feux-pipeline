@@ -6,8 +6,8 @@
   <!-- csp -->
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ page.titre }} · Feux détectés par satellite en France</title>
-  <meta name="description" content="Détections de feux NASA FIRMS en France, mises à jour chaque jour par un pipeline de données automatisé.">
+  <title>{{ page.titre }} · Feux détectés par satellite {{ pays.en }}</title>
+  <meta name="description" content="Détections de feux NASA FIRMS {{ pays.en }}, mises à jour chaque jour par un pipeline de données automatisé.">
   <meta name="theme-color" content="#fafaf9">
   <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ "style.css" | versionne }}">
@@ -18,8 +18,16 @@
   <header class="entete">
     <div class="conteneur">
       <div class="entete-haut">
-        <h1><a href="index.html"><span class="logo" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 2c.6 3.2 2.4 4.9 4 6.6 1.6 1.7 3 3.6 3 6.4A7 7 0 0 1 5 15c0-2.4 1-4.2 2.6-5.6.2 1.7.9 2.9 2.1 3.6C9.4 9.1 10.4 5.2 12 2Z"/></svg></span>Feux détectés par satellite en France</a></h1>
+        <h1><a href="index.html"><span class="logo" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 2c.6 3.2 2.4 4.9 4 6.6 1.6 1.7 3 3.6 3 6.4A7 7 0 0 1 5 15c0-2.4 1-4.2 2.6-5.6.2 1.7.9 2.9 2.1 3.6C9.4 9.1 10.4 5.2 12 2Z"/></svg></span>Feux détectés par satellite {{ pays.en }}</a></h1>
         <p class="surtitre">Mis à jour chaque jour</p>
+        <details class="menu-pays">
+          <summary>Pays : {{ pays.nom }}</summary>
+          <ul>
+            {% for l in liens_pays %}
+            <li><a href="{{ l.lien }}"{% if l.actuel %} aria-current="true"{% endif %}>{{ l.nom }}</a></li>
+            {% endfor %}
+          </ul>
+        </details>
       </div>
       <nav aria-label="Pages">
         <ul>
@@ -42,6 +50,15 @@
 
   <footer class="pied">
     <div class="conteneur">
+      {% if pays.code == "australie" %}
+      <p>
+        Sources : <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a> (VIIRS du satellite NOAA-20, archive et temps quasi réel)
+        · suivi horaire : <a href="https://hotspots.dea.ga.gov.au/">DEA Hotspots</a>, satellite Himawari-9 (© Commonwealth of Australia, Geoscience Australia, CC BY 4.0)
+        · sites industriels : <a href="https://www.dcceew.gov.au/environment/protection/npi">National Pollutant Inventory</a> (CC BY 4.0)
+        · contours : <a href="https://www.dcceew.gov.au/">régions NRM 2023</a>, gouvernement australien (CC BY 3.0 AU), simplifiés.
+        Une détection satellite n'est pas un incendie confirmé.
+      </p>
+      {% else %}
       <p>
         Sources : <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a> (VIIRS et MODIS, archive et temps quasi réel)
         · feux de forêt déclarés : {{ source_bdiff() }}
@@ -50,13 +67,14 @@
         · contours des départements et des communes : <a href="https://www.data.gouv.fr/">data.gouv.fr</a>, licence ODbL.
         Une détection satellite n'est pas un incendie confirmé.
       </p>
+      {% endif %}
       <p>
         <a href="methode.html">Aspects techniques</a> · <a href="sante.html">Santé du pipeline</a>
         · <a href="methode.html#telecharger">Télécharger les données</a>
         {% if depot %} · <a href="{{ depot }}">Code source</a>{% endif %}
       </p>
       <p>Nous remercions le système FIRMS (Fire Information for Resource Management System) de la NASA, qui fait partie de l'ESDIS, pour l'usage de ses données.</p>
-      <p>Site statique : aucun cookie, aucun traceur. Seul le fond de la carte « Ma commune » vient de l'IGN ; la carte des feux est dessinée par le site.</p>
+      <p>Site statique : aucun cookie, aucun traceur. {% if pays.code == "france" %}Seul le fond de la carte « Ma commune » vient de l'IGN ; la carte{% else %}La carte{% endif %} des feux est dessinée par le site.</p>
     </div>
   </footer>
   <script>
@@ -96,6 +114,10 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermer(); });
     // Une bulle fixe ne suit pas le défilement : on ferme celles ouvertes au toucher.
     window.addEventListener("scroll", function () { fermer(); }, { passive: true });
+    // Menu « Pays » : un clic ailleurs ou Échap le referme (il s'ouvre sans JavaScript).
+    var menuPays = document.querySelector(".menu-pays");
+    document.addEventListener("click", function (e) { if (!menuPays.contains(e.target)) menuPays.open = false; });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && menuPays.open) { menuPays.open = false; menuPays.firstElementChild.focus(); } });
     // Sur mobile, le menu défile à l'horizontale : on y amène la page courante.
     var courante = document.querySelector("nav [aria-current]");
     if (courante && courante.parentNode.parentNode.scrollWidth > courante.parentNode.parentNode.clientWidth) {

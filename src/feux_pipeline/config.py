@@ -6,7 +6,7 @@ Aucun secret n'est écrit dans le code : la clé FIRMS vient de FIRMS_MAP_KEY.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -105,7 +105,7 @@ def masquer_secrets(texte: str, secrets: tuple[str, ...] = ()) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    map_key: str
+    map_key: str = field(repr=False)  # jamais affichée, même dans une trace d'erreur
     sources: tuple[str, ...]
     bbox: tuple[float, float, float, float]
     backfill_days: int

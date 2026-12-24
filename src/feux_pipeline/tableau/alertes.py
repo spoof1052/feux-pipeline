@@ -19,6 +19,7 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from feux_pipeline.tableau.donnees import Publication
+from feux_pipeline.tableau.pays import courant
 
 SEUIL_VEGETATION = 3  # mailles-jours, pour un épisode en végétation naturelle
 SEUIL_TOUS = 5  # mailles-jours, pour un épisode mixte ou hors de la couche Corine
@@ -30,11 +31,24 @@ VEGETATION = "végétation naturelle"
 AGRICOLE = "agricole"
 GENRES = {VEGETATION: "Feu de végétation", "écobuage": "Écobuage probable"}
 
-# Seuil de mailles-jours de chaque épisode (NULL : jamais d'alerte, feu agricole).
-SEUIL_SQL = f"""case
-    when e.type_feu = '{VEGETATION}' then {SEUIL_VEGETATION}
+
+def seuils() -> dict[str, int]:
+    """Mailles-jours à partir desquelles un feu alerte, selon son type.
+
+    L'Australie n'a pas encore de type de feu : un seul seuil, celui de ses grands feux."""
+    pays = courant()
+    if pays.code == "france":
+        return {"vegetation": SEUIL_VEGETATION, "tous": SEUIL_TOUS}
+    return {"vegetation": pays.seuil, "tous": pays.seuil}
+
+
+def seuil_sql() -> str:
+    """Seuil de chaque épisode (NULL : jamais d'alerte, feu agricole)."""
+    s = seuils()
+    return f"""case
+    when e.type_feu = '{VEGETATION}' then {s["vegetation"]}
     when e.type_feu = '{AGRICOLE}' then null
-    else {SEUIL_TOUS}
+    else {s["tous"]}
 end"""
 
 
@@ -47,7 +61,7 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
     return pub.lignes(
         f"""
         with candidats as (
-            select e.*, {SEUIL_SQL} as seuil
+            select e.*, {seuil_sql()} as seuil
             from agg_episodes as e
             where e.date_fin >= ?
         ),
@@ -63,7 +77,7 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
             group by m.episode_id, m.date_acquisition
         )
         select
-            c.episode_id, c.libelle, c.code_departement, c.nom_departement,
+            c.episode_id, c.libelle, c.code_departement, c.nom_departement, c.code_region,
             c.date_debut, c.date_fin, c.nb_jours, c.nb_mailles, c.nb_mailles_jours,
             c.nb_detections, c.latitude, c.longitude, c.type_feu,
             c.part_vegetation_naturelle,
@@ -149,7 +163,7 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
         items.append(
             "    <item>\n"
             f"      <title>{genre}"
-            f" : {escape(e['nom_departement'] or 'hors département')}"
+            f" : {escape(e['nom_departement'] or 'hors ' + courant().dep)}"
             f" ({e['nb_mailles_jours']} km² en feu)</title>\n"
             f"      <link>{escape(base + lien_carte(e))}</link>\n"
             f"      <description>{escape(description(e))}</description>\n"
@@ -157,6 +171,12 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
             f"      <pubDate>{format_datetime(date_pub)}</pubDate>\n"
             "    </item>\n"
         )
+    resume = (
+        "Grands feux de végétation vus par les satellites de la NASA (FIRMS), "
+        "hors brûlages agricoles. Mis à jour chaque jour."
+        if courant().code == "france"
+        else "Grands feux vus par le satellite NOAA-20 (NASA FIRMS). Mis à jour chaque jour."
+    )
     autolien = (
         f'    <atom:link href="{escape(base + FICHIER_FLUX)}" rel="self" '
         'type="application/rss+xml"/>\n'
@@ -167,10 +187,9 @@ def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n'
         "  <channel>\n"
-        "    <title>Nouveaux grands feux détectés par satellite en France</title>\n"
+        f"    <title>Nouveaux grands feux détectés par satellite {courant().en}</title>\n"
         f"    <link>{escape(base + 'en-cours.html')}</link>\n"
-        "    <description>Grands feux de végétation vus par les satellites de la NASA (FIRMS), "
-        "hors brûlages agricoles. Mis à jour chaque jour.</description>\n"
+        f"    <description>{resume}</description>\n"
         "    <language>fr</language>\n"
         f"    <lastBuildDate>{format_datetime(maj)}</lastBuildDate>\n"
         "    <ttl>720</ttl>\n"

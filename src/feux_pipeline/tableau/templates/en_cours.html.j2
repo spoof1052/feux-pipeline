@@ -3,7 +3,7 @@
 {% block contenu %}
 <h2>Feux en cours</h2>
 <p class="aide">
-  Grands feux de végétation vus par satellite le {{ fin | date_fr }} ou la veille.
+  Grands feux{% if pays.code == "france" %} de végétation{% endif %} vus par satellite le {{ fin | date_fr }} ou la veille.
   Être prévenu : <a href="{{ flux }}">flux RSS des nouveaux grands feux</a>.
   {% call info("Flux RSS") %}Page recalculée chaque jour. Le flux RSS se colle dans un lecteur de flux (Feedly, Thunderbird…) pour recevoir chaque nouvelle alerte.{% endcall %}
 </p>
@@ -13,7 +13,7 @@
 {% else %}
 <section aria-labelledby="titre-carte-alertes">
   <h3 id="titre-carte-alertes" class="visuellement-cache">Carte des feux en cours et des alertes</h3>
-  <p class="aide">En rouge, les feux en cours ; en jaune, les autres alertes des {{ jours_flux }} derniers jours. Plus le point est gros, plus le feu a brûlé.</p>
+  <p class="aide">En rouge, les feux en cours ;{% if himawari is not none %} en carrés vides, les signaux à confirmer ;{% endif %} en jaune, les autres alertes des {{ jours_flux }} derniers jours. Plus le point est gros, plus le feu a brûlé.</p>
   <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
 </section>
 
@@ -24,30 +24,81 @@
     <thead><tr>
       <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu</th>
       <th scope="col" class="nombre">km² en feu (cumulés)</th><th scope="col" class="nombre">Surface touchée (km²)</th>
-      <th scope="col">Occupation du sol</th><th scope="col">Carte</th>
+      {% if himawari is none %}<th scope="col">Occupation du sol</th>{% else %}<th scope="col">Dernière heure vue</th><th scope="col" class="nombre">Heures actives (journée UTC)</th><th scope="col">Heure la plus intense</th>{% endif %}<th scope="col">Carte</th>
     </tr></thead>
     <tbody>
-    {% for e in en_cours %}
+    {% for e in en_cours[:max_lignes if himawari is not none else none] %}
       <tr>
-        <td>{{ e.nom_departement or "Hors département" }}</td>
+        <td>{{ e.nom_departement or "Hors " ~ pays.dep }}</td>
         <td>{{ e.date_debut | date_fr }}</td>
         <td>{{ e.date_fin | date_fr }}</td>
         <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
         <td class="nombre">{{ e.nb_mailles | nombre }}</td>
+        {% if himawari is not none %}
+        <td>{% if e.himawari %}{{ e.himawari.vu.strftime("%d/%m, %H h") }}{% else %}–{% endif %}</td>
+        <td class="nombre">{{ e.himawari.heures if e.himawari else "–" }}</td>
+        <td>{% if e.himawari %}{{ e.himawari.pic.strftime("%H h") }}{% else %}–{% endif %}</td>
+        {% else %}
         <td>{{ e.type_feu or "inconnue" }}{% if e.part_vegetation_naturelle is not none %} ({{ (100 * e.part_vegetation_naturelle) | round | int }} % forêt ou lande){% endif %}</td>
+        {% endif %}
         <td><a href="{{ lien_carte(e) }}">Voir</a></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <p>Aucun grand feu de végétation actif.</p>
+  <p>Aucun grand feu{% if pays.code == "france" %} de végétation{% endif %} actif.</p>
   {% endif %}
+  {% if himawari is not none %}
+  <p class="aide">
+    {% if en_cours | length > max_lignes %}Les {{ max_lignes }} plus récents sur {{ en_cours | length | nombre }} grands feux actifs ; la carte les montre tous.{% endif %}
+    {{ autres.petits | default(0) | nombre }} petit(s) feu(x) laissé(s) de côté sur la même période.
+    {% if himawari.derniere %}
+    Suivi horaire : satellite Himawari-9 (DEA Hotspots, Geoscience Australia), dernière image prise en compte le {{ himawari.derniere | date_fr }} à {{ himawari.derniere.strftime("%H h %M") }} UTC. Les heures du tableau sont locales.
+    {% call info("Suivi horaire") %}Himawari-9 prend une image toutes les 10 minutes, avec des pixels de 2 km : il situe mal les feux, mais montre quand un grand feu est actif. Il ne compte dans aucune statistique du site. Un tiret : il n'a rien vu à moins de 4 km de ce feu.{% endcall %}
+    {% else %}
+    <strong>Le suivi horaire Himawari-9 est indisponible aujourd'hui.</strong>
+    {% endif %}
+  </p>
+  {% else %}
   <p class="aide">
     Laissés de côté sur la même période : {{ autres.agricoles | default(0) | nombre }} feu(x) agricole(s)
     et {{ autres.petits | default(0) | nombre }} petit(s) feu(x).
   </p>
+  {% endif %}
 </section>
+
+{% if himawari is not none and himawari.derniere %}
+<section>
+  <h3>Signaux à confirmer</h3>
+  <p class="aide">
+    Zones de 2 km vues au moins 3 fois dans la journée par Himawari-9, mais pas par NOAA-20. Position approximative.
+    {% call info("Signaux à confirmer") %}Un signal peut être un feu trop bref ou trop récent pour NOAA-20, l'avancée d'un feu déjà connu, ou une autre source de chaleur. Sont écartés : les signaux isolés, ceux du lever et du coucher du soleil, et ceux à moins de 4 km d'un site industriel connu.{% endcall %}
+  </p>
+  {% if himawari.signaux %}
+  <table>
+    <thead><tr>
+      <th scope="col">Région</th><th scope="col">Carré de 2 km centré sur</th>
+      <th scope="col">De</th><th scope="col">À (heure locale)</th><th scope="col" class="nombre">Observations</th>
+    </tr></thead>
+    <tbody>
+    {% for s in himawari.signaux[:max_lignes] %}
+      <tr>
+        <td>{{ s.nom_departement }}</td>
+        <td>{{ "%.2f" | format(s.latitude) }}, {{ "%.2f" | format(s.longitude) }}</td>
+        <td>{{ s.debut.strftime("%d/%m, %H h %M") }}</td>
+        <td>{{ s.fin.strftime("%d/%m, %H h %M") }}</td>
+        <td class="nombre">{{ s.observations }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if himawari.signaux | length > max_lignes %}<p class="aide">Les {{ max_lignes }} signaux les plus répétés sur {{ himawari.signaux | length | nombre }}.</p>{% endif %}
+  {% else %}
+  <p>Aucun signal à confirmer.</p>
+  {% endif %}
+</section>
+{% endif %}
 
 <section>
   <h3>Alertes des {{ jours_flux }} derniers jours</h3>
@@ -55,17 +106,18 @@
   <table>
     <thead><tr>
       <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
-      <th scope="col" class="nombre">km² en feu</th><th scope="col">Occupation du sol</th>
+      <th scope="col" class="nombre">km² en feu</th>{% if himawari is none %}<th scope="col">Occupation du sol</th>{% endif %}
     </tr></thead>
     <tbody>
-    {% for e in recentes %}
+    {% for e in recentes[:max_lignes if himawari is not none else none] %}
       <tr>
         <td>{{ e.date_alerte | date_fr }}</td>
-        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors département" }}</a></td>
+        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors " ~ pays.dep }}</a></td>
         <td>{{ e.date_debut | date_fr }}</td>
         <td>{{ e.date_fin | date_fr }}</td>
         <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
-        <td>{{ e.type_feu or "inconnue" }}</td>
+        {% if himawari is none %}<td>{{ e.type_feu or "inconnue" }}</td>{% endif %}
+
       </tr>
     {% endfor %}
     </tbody>
@@ -77,7 +129,12 @@
 {% endif %}
 
 <aside class="limite">
+  {% if pays.code == "australie" %}
+  <strong>Ce n'est pas un outil d'urgence.</strong> En danger, appelez le 000. Pour les alertes officielles, suivez le service d'incendie de votre État.
+  {% call info("Ce qui déclenche une alerte") %}Un feu d'au moins {{ seuils.tous }} km² touchés en cumulant ses jours, vu par NOAA-20. Le satellite passe quelques fois par jour et la page est publiée une fois par jour.{% endcall %}
+  {% else %}
   <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
   {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">Environ la moitié des alertes de l'année sont des écobuages, surtout en février et mars, souvent autorisés : le flux les annonce comme « Écobuage probable ». Les satellites passent quelques fois par jour et la page est publiée une fois par jour.</span>{% endcall %}
+  {% endif %}
 </aside>
 {% endblock %}

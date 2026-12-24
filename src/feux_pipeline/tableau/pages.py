@@ -10,14 +10,16 @@ from __future__ import annotations
 import statistics
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from feux_pipeline import risque_jour
 from feux_pipeline.tableau import alertes, carto, exploration, graphiques
 from feux_pipeline.tableau.donnees import Publication
 from feux_pipeline.tableau.exploration import MOIS_ETE
 from feux_pipeline.tableau.graphiques import MOIS_AXE
+from feux_pipeline.tableau.pays import PAYS, courant
 
 # Nombre minimal d'années complètes pour tracer le début de saison d'une région.
 MIN_ANNEES_TENDANCE = 2
@@ -91,7 +93,8 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         # dans le référentiel, ne doivent pas grossir le dénominateur.
         "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
         "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
-        "premier_departement": premier_departement(pub),
+        # L'explication (écobuages d'hiver) ne vaut que pour la France.
+        "premier_departement": premier_departement(pub) if courant().code == "france" else None,
         "filtres": exploration.donnees_filtres(pub),
         "bdiff": resume_bdiff(pub),
         "carte": graphiques.html(carte, "carte-departements", fixe=True),
@@ -612,6 +615,7 @@ def carte(pub: Publication) -> dict[str, Any]:
     episodes = exploration.regrouper(
         [f for i, f in enumerate(fiches, start=1) if exploration.a_nommer(f, i)]
     )
+    episodes = episodes[: exploration.MAX_ENSEMBLES]
     for g in episodes:
         g["nom_court"] = nom_court_episode(
             {"nom_departement": g["nom"], "date_debut": g["debut"], "date_fin": g["fin"]}
@@ -650,8 +654,9 @@ def carte(pub: Publication) -> dict[str, Any]:
             ),
             "departements": {d["code_departement"]: d["nom_departement"] for d in departements},
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
-            "seuil": exploration.SEUIL_GRAND_FEU,
+            "seuil": courant().seuil,
             "jours_carte": JOURS_CARTE,
+            "carte": courant().carte,
         },
         # Au début de la collecte, la fenêtre de 30 jours n'est pas remplie : on annonce les
         # jours réellement montrés.
@@ -677,8 +682,65 @@ def carte(pub: Publication) -> dict[str, Any]:
     }
 
 
+# Lignes montrées dans les tableaux de « Feux en cours » : au-delà, on dit combien il en reste.
+MAX_LIGNES = 50
+
+
+PEREMPTION_HIMAWARI = timedelta(hours=36)
+
+
+def suivi_himawari(pub: Publication, en_cours: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Ce que Himawari-9 ajoute à « Feux en cours » (Australie) ; None pour la France.
+
+    Complète chaque feu de `en_cours` avec son dernier jour suivi, en heure locale."""
+    fuseaux = courant().fuseaux
+    if not fuseaux:
+        return None
+    for e in en_cours:
+        e["himawari"] = None
+    derniere = None
+    if pub.a_table("himawari_etat"):
+        derniere = pub.valeur("select derniere_observation from himawari_etat")
+    publie = datetime.fromisoformat(pub.manifeste["publie_le"]).replace(tzinfo=None)
+    # DEA en panne : mieux vaut dire que le suivi manque que montrer celui d'avant-hier.
+    if derniere is None or publie - derniere > PEREMPTION_HIMAWARI:
+        return {"derniere": None, "signaux": []}
+
+    def locale(t: datetime, code_region: str | None) -> datetime:
+        fuseau = ZoneInfo(fuseaux.get(code_region or "", "Australia/Sydney"))
+        return t.replace(tzinfo=UTC).astimezone(fuseau)
+
+    suivi = {}
+    if pub.a_table("himawari_suivi"):
+        suivi = {
+            r["episode_id"]: r
+            for r in pub.lignes(
+                "select * from himawari_suivi qualify row_number() over "
+                "(partition by episode_id order by jour desc) = 1"
+            )
+        }
+    for e in en_cours:
+        if s := suivi.get(e["episode_id"]):
+            e["himawari"] = {
+                "vu": locale(s["derniere_heure"], e["code_region"]),
+                "pic": locale(s["heure_pic"], e["code_region"]),
+                "heures": s["heures_actives"],
+            }
+    signaux = pub.lignes(
+        "select * from himawari_signaux order by observations desc, derniere_vue desc"
+    )
+    for s in signaux:
+        s["debut"] = locale(s["premiere_vue"], s["code_region"])
+        s["fin"] = locale(s["derniere_vue"], s["code_region"])
+    return {
+        "derniere": derniere,
+        "signaux": signaux,
+    }
+
+
 def feux_en_cours(pub: Publication) -> dict[str, Any]:
     contexte = alertes.en_cours(pub)
+    himawari = suivi_himawari(pub, contexte["en_cours"])
     carte_ = None
     if contexte["fin"] is not None:
         contours = carto.collection_departements(
@@ -688,14 +750,20 @@ def feux_en_cours(pub: Publication) -> dict[str, Any]:
             )
         )
         fig = graphiques.carte_alertes(
-            contours, contexte["en_cours"], contexte["recentes"], alertes.JOURS_FLUX
+            contours,
+            contexte["en_cours"],
+            contexte["recentes"],
+            alertes.JOURS_FLUX,
+            himawari["signaux"] if himawari else [],
         )
         carte_ = graphiques.html(fig, "carte-alertes", fixe=True)
     return {
         "periode": periode(pub),
         **contexte,
         "carte": carte_,
-        "seuils": {"vegetation": alertes.SEUIL_VEGETATION, "tous": alertes.SEUIL_TOUS},
+        "seuils": alertes.seuils(),
+        "himawari": himawari,
+        "max_lignes": MAX_LIGNES,
         "jours_flux": alertes.JOURS_FLUX,
         "flux": alertes.FICHIER_FLUX,
         "lien_carte": alertes.lien_carte,
@@ -848,7 +916,7 @@ def methode(pub: Publication) -> dict[str, Any]:
         "periode": periode(pub),
         "exclusions": exclusions,
         "capteurs": capteurs,
-        "seuil_grand_feu": exploration.SEUIL_GRAND_FEU,
+        "seuil_grand_feu": courant().seuil,
     }
 
 
@@ -1102,7 +1170,7 @@ def recherche(pub: Publication) -> dict[str, Any]:
             "jour_zero": exploration.JOUR_ZERO.isoformat(),
             "taille_tuile": exploration.TAILLE_TUILE,
             "mois_ete": list(MOIS_ETE),
-            "seuil": exploration.SEUIL_GRAND_FEU,
+            "seuil": courant().seuil,
             "couleurs": {"recent": graphiques.COULEURS_CARTE[2], "ancien": graphiques.ANCIENS},
         },
         "carte": graphiques.html(graphiques.carte_recherche(contours), "carte-recherche"),
@@ -1152,3 +1220,37 @@ PAGES: tuple[Page, ...] = (
     Page("methode.html", "Aspects techniques", "methode.html.j2", methode, menu="Technique"),
     Page("sante.html", "Santé du pipeline", "sante.html.j2", sante, dans_menu=False),
 )
+
+# Australie : les autres pages arrivent avec leurs données (voir le cahier des charges).
+PAGES_AUSTRALIE: tuple[Page, ...] = (
+    *(p for p in PAGES if p.fichier in {"index.html", "carte.html", "en-cours.html"}),
+    Page(
+        "methode.html",
+        "Aspects techniques",
+        "methode_australie.html.j2",
+        methode,
+        menu="Technique",
+    ),
+    *(p for p in PAGES if p.fichier == "sante.html"),
+)
+PAGES_PAR_PAYS = {"france": PAGES, "australie": PAGES_AUSTRALIE}
+
+
+def liens_pays(fichier: str) -> list[dict[str, Any]]:
+    """Menu « Pays » : la même page dans l'autre pays, ou son accueil si elle n'existe pas."""
+    ici = courant()
+    racine = "../" if ici.prefixe else ""
+    return [
+        {
+            "nom": p.nom,
+            "actuel": p is ici,
+            "lien": racine
+            + p.prefixe
+            + (
+                fichier
+                if any(q.fichier == fichier for q in PAGES_PAR_PAYS[p.code])
+                else "index.html"
+            ),
+        }
+        for p in PAYS.values()
+    ]

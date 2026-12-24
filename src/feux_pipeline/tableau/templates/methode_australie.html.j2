@@ -1,0 +1,80 @@
+{% extends "base.html.j2" %}
+{% block contenu %}
+<h2>Aspects techniques</h2>
+<p class="aide">
+  Les définitions, méthodes et limites derrière les chiffres du site. L'état de la collecte et des
+  contrôles du jour est sur la page <a href="sante.html">Santé du pipeline</a>.
+</p>
+
+<section id="lexique">
+  <h3>Les mots du site</h3>
+  <dl class="lexique">
+    <dt id="detection">Détection</dt>
+    <dd>Un point anormalement chaud vu par un satellite, pas un incendie confirmé. Un pixel couvre environ 14 ha : le feu est quelque part à l'intérieur.</dd>
+    <dt id="feu-probable">Feu probable</dt>
+    <dd>Une détection gardée après tri : ni de faible confiance, ni près d'un site industriel connu, ni sur une source de chaleur qui revient souvent au même endroit.</dd>
+    <dt id="feu">Feu</dt>
+    <dd>Les feux probables sont découpés en carrés d'environ 1 km² (0,01°). Un feu regroupe les carrés vus en feu voisins (à 2 km près), le même jour ou le jour suivant, de proche en proche. Dans les savanes du nord, des feux distincts qui se touchent sont donc comptés comme un seul.</dd>
+    <dt id="grand-feu">Grand feu</dt>
+    <dd>Un feu d'au moins {{ seuil_grand_feu }} km² en feu. Le seuil est plus haut que pour la France, car les feux y sont bien plus étendus : les deux pays ne se comparent pas.</dd>
+    <dt id="km2-en-feu">km² en feu</dt>
+    <dd>La surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Ce n'est pas la surface brûlée.</dd>
+    <dt id="region">Région</dt>
+    <dd>Une des 57 régions de gestion des ressources naturelles (NRM) du gouvernement australien. Le Territoire du Nord n'en forme qu'une. Les régions côtières incluent les eaux proches.</dd>
+  </dl>
+</section>
+
+<section>
+  <h3>D'où viennent les données</h3>
+  <p>
+    Les statistiques viennent d'un seul satellite, NOAA-20 (instrument VIIRS, pixels de 375 m), par
+    NASA FIRMS. Un seul satellite sur toute la période : les années restent comparables.
+  </p>
+  <p id="himawari">
+    La page <a href="en-cours.html">Feux en cours</a> ajoute les observations de Himawari-9, un
+    satellite géostationnaire qui prend une image toutes les 10 minutes (pixels de 2 km), diffusées
+    par DEA Hotspots (Geoscience Australia, CC BY 4.0). Elles servent à suivre les grands feux heure
+    par heure et à repérer des signaux à confirmer. Elles n'entrent dans aucun total, aucun
+    classement ni aucune alerte.
+  </p>
+  <table>
+    <thead><tr><th scope="col">Satellite</th><th scope="col">Instrument</th><th scope="col">Première détection</th><th scope="col" class="nombre">Détections en Australie</th></tr></thead>
+    <tbody>{% for c in capteurs %}<tr><td>{{ c.plateforme }}</td><td>{{ c.instrument }}</td><td>{{ c.depuis | date_fr }}</td><td class="nombre">{{ c.nb | nombre }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<section>
+  <h3>Ce qui est compté comme feu</h3>
+  <p>
+    Sont écartées les détections de faible confiance, celles proches d'un établissement du National
+    Pollutant Inventory (moins de 2 km, chaud au moins 2 jours dans l'année) et celles d'une maille
+    chaude au moins 4 jours étalés sur 30 jours ou plus. Ces règles sont celles de la France.
+  </p>
+  <table>
+    <caption>Toutes les détections reçues, avant tri : seuls les « feux probables » entrent dans les autres pages.</caption>
+    <thead><tr><th scope="col">Statut</th><th scope="col" class="nombre">Détections</th></tr></thead>
+    <tbody>{% for e in exclusions %}<tr><td>{{ e.motif }}</td><td class="nombre">{{ e.nb | nombre }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<section id="telecharger">
+  <h3>Télécharger les données</h3>
+  <p>
+    Tables publiées au format Parquet (détail dans le <a href="donnees/manifest.json">manifeste</a>) :
+    {% for t in tables %}{% if not loop.first %} · {% endif %}<a href="donnees/{{ t }}.parquet" title="{{ t }}">{{ libelles_tables.get(t, t) }}</a>{% endfor %}.
+    Les détections brutes, trop lourdes pour ce site, se téléchargent chez
+    <a href="https://firms.modaps.eosdis.nasa.gov/download/">NASA FIRMS</a>.
+  </p>
+</section>
+
+<section>
+  <h3>Limites connues</h3>
+  <ul>
+    <li>NOAA-20 passe quelques fois par jour : un feu bref entre deux passages, ou sous les nuages, n'est pas vu.</li>
+    <li>Une détection ne donne pas la surface brûlée.</li>
+    <li>Le satellite voit tous les feux, quelle qu'en soit la cause : incendie, brûlage préventif ou agricole. Le site ne les distingue pas encore.</li>
+    <li>Les données des derniers mois sont provisoires, jusqu'à l'archive consolidée de la NASA.</li>
+    <li>Les îles éloignées (Lord Howe, Macquarie, Christmas, Cocos…) ne sont pas couvertes.</li>
+  </ul>
+</section>
+{% endblock %}

@@ -147,3 +147,9 @@ def test_masquer_secrets_lit_l_environnement(monkeypatch):
 def test_masquer_secrets_valeur_explicite_et_valeurs_trop_courtes(monkeypatch):
     monkeypatch.setenv("FIRMS_MAP_KEY", "ab")  # trop court : le masquer abîmerait le texte
     assert masquer_secrets("clé CLEF-SECRETE, table ab", ("CLEF-SECRETE",)) == "clé ***, table ab"
+
+
+def test_la_cle_n_apparait_jamais_dans_une_trace(monkeypatch):
+    monkeypatch.setenv("FIRMS_MAP_KEY", "cle-secrete")
+    settings = load_settings()
+    assert settings.map_key == "cle-secrete" and "cle-secrete" not in repr(settings)

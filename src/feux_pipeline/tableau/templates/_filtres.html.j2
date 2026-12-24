@@ -14,7 +14,7 @@
       {% for a in filtres.annees | reverse %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
     </select>
   </label>
-  <label>Saison
+  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
     <select id="filtre-saison">
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>

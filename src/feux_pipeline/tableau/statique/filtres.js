@@ -160,7 +160,7 @@
     Object.keys(parDep).forEach(function (c) { if (D.departements[c]) { total += parDep[c].m; if (parDep[c].m > 0) touches++; } });
     if (resume) {
       resume.textContent = nombre(total) + " km² en feu" + (feux === "grands" ? " dans de grands feux" : "") +
-        ", " + touches + " départements touchés" +
+        ", " + touches + (D.unite || " départements touchés") +
         (annee ? " en " + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
     }
     majCarte(parDep);

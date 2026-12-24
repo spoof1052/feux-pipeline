@@ -1,6 +1,7 @@
 /* Carte des feux : moteur de carte maison, sans tuiles ni fond externe.
 
-   Une carte fixe (ni glisser ni molette) en Lambert-93, la projection officielle française.
+   Une carte fixe (ni glisser ni molette), en projection conique conforme (Lambert-93 pour la
+   France). Le cadrage, les mots et la forme des données viennent de F.carte (pays.py).
    On descend d'un niveau en cliquant une zone ou un point de feu : France > région >
    département > commune ; le fil en haut à gauche (ou un clic sur la mer) fait remonter.
    Les feux forment une grille régulière de points sur fond anthracite : chaque point résume
@@ -21,10 +22,11 @@
   var RAMPE = ["#f7d35c", "#f4a53b", "#ec7030", "#d6452b", "#a3302c"];
   var BORNES = [2, 5, 15, 50];
   var ESPACE = 8; // écart entre deux points de la grille, en pixels à l'écran
+  var C = F.carte;
   var MAILLE = 0.01; // maille de la grille des données : 0,01° (environ 1 km)
   var DUREE = 420; // animation d'un changement de niveau, en ms
-  var NOM_NIVEAU = { pays: "Pays", region: "Région", departement: "Département", commune: "Commune" };
-  var NOM_ENFANTS = { region: "Régions les plus touchées", departement: "Départements les plus touchés", commune: "Communes les plus touchées" };
+  var NOM_NIVEAU = { pays: "Pays", region: C.niveaux.region[0], departement: C.niveaux.departement[0], commune: "Commune" };
+  var NOM_ENFANTS = { region: C.niveaux.region[1], departement: C.niveaux.departement[1], commune: "Communes les plus touchées" };
 
   var $ = function (id) { return document.getElementById(id); };
   var svg = $("carte-svg"), monde = $("carte-monde"), calqueContexte = $("carte-contexte"), calqueZones = $("carte-zones");
@@ -58,43 +60,60 @@
     promesse.catch(oublier);
     return promesse;
   }
-  function chargerTuiles() {
+  // C.parPeriode (Australie) : un seul fichier par période, au lieu de toutes les tuiles.
+  var periodes = {};
+  function chargerPeriode(chemin) {
+    periodes[chemin] = periodes[chemin] || oublierSiEchec(json(BASE + chemin), function () { delete periodes[chemin]; });
+    return periodes[chemin];
+  }
+  function chargerTuiles(annee) {
+    if (C.parPeriode) return chargerPeriode("carte/" + (annee || "recent") + ".json").then(function (t) { return [t]; });
     tuiles = tuiles || oublierSiEchec(json(BASE + "mailles/index.json").then(function (noms) {
       return Promise.all(noms.map(function (n) { return json(BASE + "mailles/" + n + ".json"); }));
     }), function () { tuiles = null; });
     return tuiles;
   }
-  function chargerEpisodes() {
+  function chargerEpisodes(annee) {
+    if (C.parPeriode) return chargerPeriode("episodes/" + annee + "-tout.json");
     episodesAnnees = episodesAnnees || oublierSiEchec(json(BASE + "episodes.json"), function () { episodesAnnees = null; });
     return episodesAnnees;
   }
   function chargerCommunes(dep) {
+    if (C.parPeriode) return Promise.resolve({ type: "FeatureCollection", features: [] });
     communesDe[dep] = communesDe[dep] || json(BASE + "fonds/communes/" + dep + ".json").catch(function () {
       return { type: "FeatureCollection", features: [] }; // contours absents : on reste au département
     });
     return communesDe[dep];
   }
 
+  var maille = MAILLE; // côté des cases affichées, en degrés
+  function km2(mailles) { return mailles.reduce(function (s, m) { return s + m.p; }, 0); }
+
   // Mailles-jours retenues par les filtres : position (centre de la maille), jour, taille du
   // feu (km² en feu de son épisode) et rang de l'épisode.
   function filtrer(ts, annee, saison, feux, agricoles, ecobuages) {
     var dernier = 0, res = [];
+    maille = (ts[0] && ts[0].pas) || MAILLE;
     ts.forEach(function (t) { for (var k = 0; k < t.j.length; k++) if (t.j[k] > dernier) dernier = t.j[k]; });
     ts.forEach(function (t) {
       for (var k = 0; k < t.j.length; k++) {
         if (feux === "grands" && t.e[k] < F.seuil) continue;
-        if (!agricoles && t.a[k] === 1) continue;
-        if (!ecobuages && t.a[k] === 2) continue;
+        if (!agricoles && t.a && t.a[k] === 1) continue;
+        if (!ecobuages && t.a && t.a[k] === 2) continue;
         var d = jourDate(t.j[k]);
         if (annee === null ? t.j[k] <= dernier - F.jours_carte : d.getUTCFullYear() !== annee) continue;
         var m = d.getUTCMonth() + 1, ete = m >= 6 && m <= 10;
         if (saison === "ete" && !ete) continue;
         if (saison === "hors_ete" && ete) continue;
+        if (t.pas) { // cases déjà centrées : p km² chacune, dans la zone d
+          res.push({ lat: t.lat[k], lon: t.lon[k], j: t.j[k], e: t.e[k], ep: t.ep[k], p: t.p[k], d: t.d[k] });
+          continue;
+        }
         // + 1e-6 : 43.52 * 100 vaut 4351.999… en virgule flottante.
         res.push({
           lat: (Math.floor(t.lat[k] * 100 + 1e-6) + 0.5) * MAILLE,
           lon: (Math.floor(t.lon[k] * 100 + 1e-6) + 0.5) * MAILLE,
-          j: t.j[k], e: t.e[k], ep: t.ep[k], n: t.n[k]
+          j: t.j[k], e: t.e[k], ep: t.ep[k], p: 1
         });
       }
     });
@@ -108,7 +127,7 @@
     W = scene.clientWidth; H = scene.clientHeight; dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     var haut = W < 600 ? 56 : 64;
-    proj = d3.geoConicConformal().parallels([44, 49]).rotate([-3, 0])
+    proj = d3.geoConicConformal().parallels(C.paralleles).rotate([-C.rotation, 0])
       .fitExtent([[16, haut], [W - 16, H - 40]], france);
     chemin = d3.geoPath(proj);
   }
@@ -141,6 +160,16 @@
 
   // Rattache chaque maille à l'une des zones : emprise d'abord, puis point dans le polygone.
   function repartir(zones, mailles) {
+    if (C.parPeriode) { // la zone de chaque case est connue : pas de calcul géométrique
+      var parCode = {}, regionDe = {};
+      departements.features.forEach(function (f) { regionDe[f.id] = f.properties.region; });
+      zones.forEach(function (z) { z.mailles = []; parCode[z.code] = z; });
+      mailles.forEach(function (m) {
+        var z = parCode[m.d] || parCode[regionDe[m.d]];
+        if (z) z.mailles.push(m);
+      });
+      return;
+    }
     var boites = zones.map(function (z) { return d3.geoBounds(z.feature); });
     zones.forEach(function (z) { z.mailles = []; });
     mailles.forEach(function (m) {
@@ -161,14 +190,14 @@
   // fines que la maille de 1 km (au niveau commune, un point par maille).
   var grille = [], pas = 1, pasEcran = ESPACE, motif = null, tracesZone = null;
   function construireGrille(n) {
-    var pasMaille = Math.abs(proj([3 + MAILLE, 46.5])[0] - proj([3, 46.5])[0]);
+    var pasMaille = Math.abs(proj([C.centre[0] + maille, C.centre[1]])[0] - proj(C.centre)[0]);
     pas = Math.max(ESPACE / vue.k, pasMaille);
     pasEcran = pas * vue.k;
     var cellules = {};
     n.mailles.forEach(function (m) {
       var p = proj([m.lon, m.lat]), i = Math.floor(p[0] / pas), j = Math.floor(p[1] / pas), cle = i + "_" + j;
       var c = cellules[cle] || (cellules[cle] = { px: (i + 0.5) * pas, py: (j + 0.5) * pas, km2: 0, jours: {}, mailles: [] });
-      c.km2++; c.jours[m.j] = 1; c.mailles.push(m);
+      c.km2 += m.p; c.jours[m.j] = 1; c.mailles.push(m);
     });
     grille = Object.keys(cellules).map(function (k) { return cellules[k]; });
     // Points éteints du fond : un motif répété, découpé à la forme de la zone.
@@ -280,7 +309,7 @@
       p.setAttribute("d", chemin(z.feature)); p.setAttribute("class", "zone" + (z === n ? " active" : ""));
       p.addEventListener("mousemove", function (ev) {
         if (pointSousSouris(ev)) return;
-        montrerBulle(ev, "<b>" + echapper(z.nom) + "</b><br>" + nombre(z.mailles.length) + " km² en feu" +
+        montrerBulle(ev, "<b>" + echapper(z.nom) + "</b><br>" + nombre(km2(z.mailles)) + " km² en feu" +
           (z !== n ? "<br><span class='discret'>Cliquez pour zoomer</span>" : ""));
       });
       p.addEventListener("mouseleave", cacherBulle);
@@ -306,7 +335,7 @@
   function majPanneau(n) {
     $("carte-niveau").textContent = NOM_NIVEAU[n.type];
     $("carte-titre").textContent = n.nom;
-    $("carte-km2").textContent = nombre(n.mailles.length);
+    $("carte-km2").textContent = nombre(km2(n.mailles));
     var jours = {}; n.mailles.forEach(function (m) { jours[m.j] = 1; });
     $("carte-jours").textContent = nombre(Object.keys(jours).length);
     var liste = $("carte-liste"); liste.textContent = "";
@@ -314,19 +343,19 @@
     if (!n.mailles.length) { titre.textContent = "Aucun feu sur cette période"; return; }
     if (!n.enfants.length) {
       titre.textContent = "Jours de feu";
-      var parJour = {}; n.mailles.forEach(function (m) { parJour[m.j] = (parJour[m.j] || 0) + 1; });
+      var parJour = {}; n.mailles.forEach(function (m) { parJour[m.j] = (parJour[m.j] || 0) + m.p; });
       Object.keys(parJour).map(Number).sort(function (a, b) { return b - a; }).slice(0, 12).forEach(function (j) {
         liste.appendChild(bouton("<span>" + jourFr(j) + "</span><em>" + nombre(parJour[j]) + " km²</em>", null));
       });
       return;
     }
     titre.textContent = NOM_ENFANTS[n.enfants[0].type];
-    var tries = n.enfants.filter(function (e) { return e.mailles.length; })
-      .sort(function (a, b) { return b.mailles.length - a.mailles.length; }).slice(0, 10);
-    var max = tries.length ? tries[0].mailles.length : 1;
+    var tries = n.enfants.map(function (e) { return { z: e, km2: km2(e.mailles) }; })
+      .filter(function (e) { return e.km2; }).sort(function (a, b) { return b.km2 - a.km2; }).slice(0, 10);
+    var max = tries.length ? tries[0].km2 : 1;
     tries.forEach(function (e) {
-      liste.appendChild(bouton("<span>" + echapper(e.nom) + "</span><em>" + nombre(e.mailles.length) + " km²</em>" +
-        "<i class='barre' style='width:" + Math.max(4, 80 * e.mailles.length / max) + "%'></i>", function () { descendre(e); }));
+      liste.appendChild(bouton("<span>" + echapper(e.z.nom) + "</span><em>" + nombre(e.km2) + " km²</em>" +
+        "<i class='barre' style='width:" + Math.max(4, 80 * e.km2 / max) + "%'></i>", function () { descendre(e.z); }));
     });
   }
   function majFil() {
@@ -455,6 +484,7 @@
 
   // --- Période, filtres et premier affichage -------------------------------------------------
   function ecartes() {
+    if (C.parPeriode) return ""; // pas encore de type de feu
     var e = [];
     if (!choixAgricoles.checked) e.push("brûlages agricoles");
     if (!choixEcobuages.checked) e.push("écobuages");
@@ -464,13 +494,17 @@
     var annee = choixPeriode.value ? Number(choixPeriode.value) : null;
     var saison = annee ? choixSaison.value : "tout";
     choixSaison.disabled = !annee;
+    if (C.parPeriode) { // les années passées n'ont que les grands feux
+      choixFeux.disabled = !!annee;
+      if (annee) choixFeux.value = "grands";
+    }
     var feux = choixFeux.value;
     resume.textContent = "Chargement des feux…";
-    return Promise.all([chargerTuiles(), annee ? chargerEpisodes() : null]).then(function (res) {
+    return Promise.all([chargerTuiles(annee), annee ? chargerEpisodes(annee) : null]).then(function (res) {
       var mailles = filtrer(res[0], annee, saison, feux, choixAgricoles.checked, choixEcobuages.checked);
       var repli = "";
       // Aucun grand feu sur la période (un mois d'hiver) : on montre tous les feux probables.
-      if (feux === "grands" && !mailles.length) {
+      if (feux === "grands" && !mailles.length && !(C.parPeriode && annee)) {
         mailles = filtrer(res[0], annee, saison, "tous", choixAgricoles.checked, choixEcobuages.checked);
         choixFeux.value = feux = "tous";
         repli = "Aucun grand feu sur cette période : la carte montre tous les feux probables. ";
@@ -482,11 +516,11 @@
       nomDeRang = {}; nommes.forEach(function (e) { e.rangs.forEach(function (r) { nomDeRang[r] = e; }); });
       // On garde la zone affichée : on redescend le même chemin avec les nouveaux feux.
       var chemin = pile.slice(1).map(function (n) { return n.code; });
-      pile = [{ type: "pays", code: "FR", nom: "France", feature: null, mailles: mailles, enfants: [] }];
+      pile = [{ type: "pays", code: "pays", nom: C.nom, feature: null, mailles: mailles, enfants: [] }];
       return afficher(pile[0], false).then(function () {
         pile[0].mailles = []; pile[0].enfants.forEach(function (z) { pile[0].mailles = pile[0].mailles.concat(z.mailles); });
         majPanneau(pile[0]); construireGrille(pile[0]); dessiner(1);
-        resume.textContent = repli + nombre(pile[0].mailles.length) + " km² en feu" +
+        resume.textContent = repli + nombre(km2(pile[0].mailles)) + " km² en feu" +
           (feux === "grands" ? " dans de grands feux" : "") + ecartes() +
           (annee ? " en " + annee : " ces " + F.jours_carte + " derniers jours") +
           (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + ".";

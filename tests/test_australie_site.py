@@ -1,0 +1,206 @@
+"""Site australien (lot 2) : pages, suivi Himawari, page de secours, copie de la base."""
+
+import json
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from feux_pipeline import himawari, publish, sauvegarde, storage
+from feux_pipeline.config import load_settings
+from feux_pipeline.tableau import build, exploration, pages
+from feux_pipeline.tableau.donnees import PublicationError, ouvrir
+from tests.test_tableau import ecrire_publication
+
+
+@pytest.fixture
+def australie(monkeypatch):
+    monkeypatch.setenv("FEUX_PAYS", "australie")
+
+
+def publication(tmp_path, *, himawari_le: datetime | None = None):
+    """La publication française des tests, marquée australienne : seule la forme compte ici."""
+    pub = ecrire_publication(tmp_path / "pub")
+    manifeste = json.loads((pub / "manifest.json").read_text(encoding="utf-8"))
+    manifeste["pays"] = "australie"
+    (pub / "manifest.json").write_text(json.dumps(manifeste), encoding="utf-8")
+    if himawari_le:
+        con = duckdb.connect()
+        t = f"timestamp '{himawari_le:%Y-%m-%d %H:%M:%S}'"
+        for nom, sql in {
+            "himawari_etat": f"select {t} as derniere_observation",
+            "himawari_signaux": f"""select {t}::date as jour, -20.0 as latitude, 140.0 as longitude,
+                4 as observations, {t} as premiere_vue, {t} as derniere_vue,
+                'Desert Channels' as nom_departement, 'QLD' as code_region""",
+        }.items():
+            con.execute(f"copy ({sql}) to '{(pub / nom).as_posix()}.parquet' (format parquet)")
+    return pub, datetime.fromisoformat(manifeste["publie_le"]).replace(tzinfo=None)
+
+
+def test_site_australien(tmp_path, australie):
+    pub, publie = publication(tmp_path)
+    publication_fraiche = tmp_path / "b"
+    publication_fraiche.mkdir()
+    pub, _ = publication(publication_fraiche, himawari_le=publie)
+    sortie = tmp_path / "site"
+    ecrites = build.generer(pub, sortie)
+    assert {p.name for p in ecrites} == {
+        "index.html", "carte.html", "en-cours.html", "methode.html", "sante.html"
+    }  # fmt: skip
+    for page in ecrites:
+        html = page.read_text(encoding="utf-8")
+        assert "CC BY 4.0" in html and "CC BY 3.0 AU" in html
+        assert "en France" not in html and "département" not in html.lower(), page.name
+    en_cours = (sortie / "en-cours.html").read_text(encoding="utf-8")
+    assert "Desert Channels" in en_cours and "le 000" in en_cours
+    assert "indisponible" not in en_cours
+    # Ni table brute, ni résumé pour le chat.
+    assert not (sortie / "donnees" / "fct_detections.parquet").exists()
+    assert not (sortie / "donnees" / "explorer" / "mailles").exists()
+
+
+@pytest.mark.parametrize("retard", [None, timedelta(days=3)])
+def test_himawari_absent_ou_perime_est_dit(tmp_path, australie, retard):
+    pub, publie = publication(tmp_path)
+    if retard:
+        (tmp_path / "b").mkdir()
+        pub, _ = publication(tmp_path / "b", himawari_le=publie - retard)
+    p = ouvrir(pub)
+    try:
+        feu = {"episode_id": "x", "code_region": "QLD"}
+        assert pages.suivi_himawari(p, [feu]) == {"derniere": None, "signaux": []}
+        assert feu["himawari"] is None  # lu par le gabarit, qui refuse une clé absente
+    finally:
+        p.fermer()
+    build.generer(pub, tmp_path / "site")
+    html = (tmp_path / "site" / "en-cours.html").read_text(encoding="utf-8")
+    assert "Himawari-9 est indisponible" in html and "Desert Channels" not in html
+
+
+def test_carte_par_periode_garde_tous_les_km2(tmp_path, australie):
+    p = ouvrir(publication(tmp_path)[0])
+    try:
+        fichiers = exploration.carte_par_periode(p, 0.05)
+        for r in p.lignes(
+            "select year(m.date_acquisition) as a, count(*) as n from fct_mailles_jours as m "
+            "join agg_episodes as e using (episode_id) where e.nb_mailles_jours >= 20 group by all"
+        ):
+            assert sum(fichiers[str(r["a"])]["p"]) == r["n"]
+    finally:
+        p.fermer()
+    assert sum(fichiers["recent"]["p"]) > 0
+
+
+def test_publication_d_un_autre_pays_refusee(tmp_path, monkeypatch):
+    pub, _ = publication(tmp_path)
+    with pytest.raises(PublicationError, match="pays france"):
+        build.generer(pub, tmp_path / "site")
+    assert not (tmp_path / "site").exists()
+
+
+def test_page_de_secours(tmp_path, australie):
+    sortie = tmp_path / "site" / "australie"
+    args = ["--publication", str(tmp_path / "absente"), "--sortie", str(sortie)]
+    assert build.main(args) == 2
+    assert build.main([*args, "--secours"]) == 0
+    html = (sortie / "index.html").read_text(encoding="utf-8")
+    assert "indisponibles" in html and "../index.html" in html
+
+
+def test_menu_pays(monkeypatch):
+    def liens(fichier):
+        return [lien["lien"] for lien in pages.liens_pays(fichier)]
+
+    assert liens("carte.html") == ["carte.html", "australie/carte.html"]
+    assert liens("regions.html") == ["regions.html", "australie/index.html"]
+    monkeypatch.setenv("FEUX_PAYS", "australie")
+    assert liens("carte.html") == ["../carte.html", "../australie/carte.html"]
+
+
+@pytest.fixture
+def base(tmp_path, australie):
+    """Un grand feu vu par NOAA-20, et une région NRM carrée autour."""
+    settings = replace(load_settings(require_key=False), duckdb_path=tmp_path / "au.duckdb")
+    con = storage.connect(settings.duckdb_path)
+    try:
+        con.execute("install spatial; load spatial")
+    except duckdb.Error:
+        pytest.skip("extension spatiale absente")
+    con.execute(himawari.DDL)
+    con.execute("""
+        create schema metier; create schema nettoye;
+        create table metier.agg_episodes as select 'grand' as episode_id,
+            current_date - 1 as date_debut, current_date - 1 as date_fin, 25 as nb_mailles_jours;
+        create table metier.fct_mailles_jours as
+            select 'grand' as episode_id, -20.0 as latitude, 140.0 as longitude;
+        create table nettoye.int_detections_retenues as select -20.0 as latitude,
+            140.0 as longitude, (current_date - 1)::timestamp + interval 4 hour as acquis_le_utc,
+            current_date - 1 as date_acquisition;
+        create table nettoye.stg_ref__departements as select 'Desert Channels' as nom_departement,
+            'QLD' as code_region, ST_MakeEnvelope(138, -24, 142, -18) as geometrie;
+    """)
+    yield settings, con
+    con.close()
+
+
+def observer(con, lat, lon, heures):
+    hier = date.today() - timedelta(days=1)
+    for h in heures:
+        t = datetime(hier.year, hier.month, hier.day, h)
+        con.execute(
+            "insert into raw.himawari_detections values (?, ?, ?, ?, 50, '80', 'QLD', ?, ?, ?)",
+            [f"{lat}{h}", lat, lon, t, t, hier, t],
+        )
+
+
+def test_himawari_suit_les_grands_feux_et_signale_le_reste(base):
+    settings, con = base
+    observer(con, -20.0, 140.0, [2, 3, 4])  # le grand feu
+    observer(con, -22.0, 141.0, [2, 3, 4])  # inconnu de NOAA-20 : à confirmer
+    observer(con, -23.0, 139.0, [3])  # observation isolée : jamais montrée
+    observer(con, -10.0, 130.0, [2, 3, 4])  # hors de toute région
+    con.execute("create table metier.temoin as select * from metier.agg_episodes")
+    con.close()
+    assert himawari.calculer(settings, seuil=20) == {"feux_suivis": 1, "signaux": 1}
+    himawari.calculer(settings, seuil=20)  # relancer ne double rien
+    con = storage.connect(settings.duckdb_path)
+    try:
+        assert con.execute(
+            "select round(latitude, 2), nom_departement from himawari.himawari_signaux"
+        ).fetchall() == [(-21.99, "Desert Channels")]  # centre de la cellule
+        assert con.execute(
+            "select episode_id, heures_actives from raw.himawari_suivi"
+        ).fetchall() == [("grand", 3)]
+        # Aucune table de statistiques n'est touchée.
+        assert not con.execute("from metier.temoin except from metier.agg_episodes").fetchall()
+    finally:
+        con.close()
+
+
+def test_himawari_absent_de_toutes_les_statistiques():
+    """Retirer Himawari ne peut rien changer : aucun modèle dbt ne le lit, et ses tables ne
+    sont pas dans la liste contrôlée et comparée d'un jour à l'autre."""
+    racine = Path(publish.transform.DEFAULT_PROJECT_DIR)
+    for dossier in ("models", "seeds", "macros", "tests"):
+        for f in (racine / dossier).rglob("*.*"):
+            assert "himawari" not in f.read_text(encoding="utf-8").lower(), f
+    assert not set(publish.TABLES_HIMAWARI) & set(publish.tables_publiees())
+
+
+def test_copie_brute(tmp_path, australie):
+    source, cible = tmp_path / "feux.duckdb", tmp_path / "brut.duckdb"
+    con = storage.connect(source)
+    con.execute("insert into raw.ref_communes_demandees values ('1')")
+    con.execute("create schema metier; create table metier.gros as select 1 as a")
+    con.close()
+    assert sauvegarde.copier_brut(source, cible) > 10
+    con = storage.connect(cible)  # reconnue comme la base australienne
+    try:
+        assert storage.scalaire(con, "select count(*) from raw.ref_communes_demandees") == 1
+        with pytest.raises(duckdb.ConstraintException):  # clés primaires conservées
+            con.execute("insert into raw.ref_communes_demandees values ('1')")
+        assert not con.execute("from duckdb_tables() where schema_name = 'metier'").fetchall()
+    finally:
+        con.close()
