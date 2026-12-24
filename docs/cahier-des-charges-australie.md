@@ -7,14 +7,16 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 | Lot | État |
 |---|---|
 | 0. Vérifications | Terminé le 24 décembre 2026 |
-| 1. Socle | En cours |
-| 2. Site | À faire |
-| 3. Qualité des feux | À faire |
+| 1. Socle | En cours : réglage `FEUX_PAYS` fait ; restent les contours, dbt et l'année de mesure |
+| 2. Site | Module Himawari-9 écrit, pas encore branché |
+| 3. Qualité des feux | Chargement du registre NPI écrit, pas encore branché |
 | 4. Historique et saisons | À faire |
-| 5. Feux déclarés | À faire |
+| 5. Feux déclarés | Chargement écrit ; restent le nettoyage dans dbt et la comparaison |
 | 6. Prédiction | À faire |
 
-Point de départ : 274 tests verts, en 8 min quand ils sont lancés à la suite.
+Point de départ : 274 tests verts. Au 24 décembre 2026 : 299.
+
+Codex a atteint son quota ce jour-là (retour annoncé le 22 janvier 2027) : Claude a terminé les quatre premiers tickets.
 
 ## 1. Objectif
 
@@ -301,6 +303,7 @@ Chaque lot est découpé en tickets pour Codex, un à la fois. Claude relit le d
 
 ## 9. Pas encore vérifié
 
+- **298 feux déclarés sans contour** sur 11 453 : cause à chercher au lot 5 (sans doute de très petits feux effacés par la simplification).
 - **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois au lot 2, avec les seuls NOAA-20 de FIRMS.
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.
 - **Heure de disponibilité** des détections australiennes : à observer avant de fixer l'horaire du workflow.
