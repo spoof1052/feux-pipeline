@@ -7,7 +7,7 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 | Lot | État |
 |---|---|
 | 0. Vérifications | Terminé le 24 décembre 2026 |
-| 1. Socle | En cours : réglage `FEUX_PAYS` fait ; restent les contours, dbt et l'année de mesure |
+| 1. Socle | Fait |
 | 2. Site | Module Himawari-9 écrit, pas encore branché |
 | 3. Qualité des feux | Chargement du registre NPI écrit, pas encore branché |
 | 4. Historique et saisons | À faire |
@@ -301,8 +301,29 @@ Chaque lot est découpé en tickets pour Codex, un à la fois. Claude relit le d
 | Fichier national mis à jour « selon les besoins » | Moyenne | Date de l'édition affichée ; connecteurs par État plus tard |
 | Seuil de grand feu calibré sur la France | Moyenne | Provisoire aux lots 2 et 3, recalibré au lot 4 |
 
-## 9. Pas encore vérifié
+## 9. Mesures du lot 1
 
+Année de juillet 2023 à juin 2024, chargée sur un PC le 24 décembre 2026.
+
+| Mesure | Résultat |
+|---|---|
+| Détections NOAA-20 reçues | 1 735 225 |
+| Téléchargement | 4 min |
+| Transformation et contrôles dbt | 1 min 30 |
+| Mailles-jours en feu | 672 602 |
+| Épisodes de feu | 64 901, dont 9 337 « grands feux » au seuil français |
+| Base entière compressée | 598 Mo par an |
+| Données brutes et suivi seuls, compressés | 32 Mo par an |
+
+**Sauvegarde : données brutes et suivi seulement.** Sur 6 ans et demi, la base entière dépasserait 3,5 Go, donc la limite de 1,5 Go et celle de GitHub (2 Gio par fichier). Les données brutes feraient environ 210 Mo, et dbt recalcule le reste. Raccourcir l'historique est écarté : on perdrait des saisons pour stocker des tables recalculables.
+
+**Regroupement en épisodes réécrit.** L'ancien calcul ne finissait pas en 4 minutes sur un an d'Australie ; le nouveau prend 20 s. Résultat identique à un calcul indépendant (union-find) sur l'Australie, et à l'ancien code sur la base française locale.
+
+**À régler au lot 3 :** un « feu » du Territoire du Nord compte 46 786 mailles-jours en 41 jours. Ce sont des feux de savane distincts qui se touchent de proche en proche : la règle française de regroupement et le seuil de grand feu ne conviennent pas au nord.
+
+## 10. Pas encore vérifié
+
+- **Durée sur tout l'historique** : mesurée sur un an seulement.
 - **298 feux déclarés sans contour** sur 11 453 : cause à chercher au lot 5 (sans doute de très petits feux effacés par la simplification).
 - **Himawari-9** : règles tirées de 12 jours, sur trois périodes. À remesurer sur un mois au lot 2, avec les seuls NOAA-20 de FIRMS.
 - **Doublons partiels** dans les feux déclarés : seuls les doublons exacts sont comptés.

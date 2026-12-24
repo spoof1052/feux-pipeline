@@ -295,17 +295,22 @@ models:
       - name: maille_jour_id
         description: Clé « AAAA-MM-JJ_maille ».
         data_tests: [unique, not_null]
+      - name: bloc_id
+        description: >
+          Bloc de mailles du même jour toutes voisines entre elles (plus petite clé du bloc).
+          Le regroupement en épisodes se fait entre blocs, bien moins nombreux.
+        data_tests: [not_null]
 
   - name: int_mailles_jours_voisines
     description: >
-      Couples de mailles-jours voisines dans l'espace et dans le temps (variables
+      Couples de blocs voisins dans l'espace et dans le temps (variables
       episode_voisinage_mailles et episode_ecart_jours). Table de travail de
       `fct_mailles_jours`, non publiée.
     columns:
       - name: depart
-        description: Première maille-jour du couple.
+        description: Premier bloc du couple.
       - name: arrivee
-        description: Seconde maille-jour du couple (le couple inverse existe aussi).
+        description: Second bloc du couple (le couple inverse existe aussi).
 
   - name: int_detections_bdiff
     description: >
@@ -598,10 +603,10 @@ unit_tests:
     given:
       - input: ref('int_mailles_jours')
         rows:
-          - {maille_jour_id: a, date_acquisition: '2026-07-01', ligne: 4300, colonne: 300}
-          - {maille_jour_id: b, date_acquisition: '2026-07-02', ligne: 4300, colonne: 302}
-          - {maille_jour_id: trop_loin, date_acquisition: '2026-07-01', ligne: 4303, colonne: 300}
-          - {maille_jour_id: trop_tard, date_acquisition: '2026-07-04', ligne: 4300, colonne: 300}
+          - {bloc_id: a, date_acquisition: '2026-07-01', ligne: 4300, colonne: 300}
+          - {bloc_id: b, date_acquisition: '2026-07-02', ligne: 4300, colonne: 302}
+          - {bloc_id: trop_loin, date_acquisition: '2026-07-01', ligne: 4303, colonne: 300}
+          - {bloc_id: trop_tard, date_acquisition: '2026-07-04', ligne: 4300, colonne: 300}
     expect:
       rows:
         - {depart: a, arrivee: b}
@@ -615,10 +620,10 @@ unit_tests:
     given:
       - input: ref('int_mailles_jours')
         rows:
-          - {maille_jour_id: 2026-07-01_a, nb_detections: 2}
-          - {maille_jour_id: 2026-07-02_b, nb_detections: 1}
-          - {maille_jour_id: 2026-07-03_c, nb_detections: 1}
-          - {maille_jour_id: 2026-07-07_seule, nb_detections: 1}
+          - {maille_jour_id: 2026-07-01_a, bloc_id: 2026-07-01_a, nb_detections: 2}
+          - {maille_jour_id: 2026-07-02_b, bloc_id: 2026-07-02_b, nb_detections: 1}
+          - {maille_jour_id: 2026-07-03_c, bloc_id: 2026-07-03_c, nb_detections: 1}
+          - {maille_jour_id: 2026-07-07_seule, bloc_id: 2026-07-07_seule, nb_detections: 1}
       - input: ref('int_mailles_jours_voisines')
         rows:
           - {depart: 2026-07-01_a, arrivee: 2026-07-02_b}

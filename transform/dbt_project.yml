@@ -122,3 +122,5 @@ models:
 seeds:
   feux:
     +schema: referentiel
+    # Recréé à chaque fois : une base existante garderait sinon les anciennes colonnes.
+    +full_refresh: true
