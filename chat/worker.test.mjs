@@ -1,7 +1,7 @@
 // Tests du proxy : node --test chat/
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import worker, { valider } from "./worker.js";
+import worker, { fiches, normaliser, recherche, reperer, valider, viderMemoire } from "./worker.js";
 
 const ORIGINE = "https://exemple.github.io";
 const appels = [];
@@ -40,6 +40,7 @@ const simple = { messages: [{ role: "user", content: "Quelle région brûle le p
 afterEach(() => {
   globalThis.fetch = fetchOriginal;
   appels.length = 0;
+  viderMemoire();
 });
 
 test("répond avec le contexte et la clé, sans renvoyer la clé", async () => {
@@ -170,4 +171,136 @@ test("validation des messages", () => {
   const gardes = valider({ messages: longs });
   assert.equal(gardes.length, 8);
   assert.deepEqual(gardes.at(-1), { role: "user", content: "m10" });
+});
+
+// --- Fiches ------------------------------------------------------------------------------
+
+const INDEX = {
+  departements: { gironde: "33", landes: "40", var: "83" },
+  regions: { "nouvelle aquitaine": "75", paca: "93" },
+  communes: {
+    landiras: ["33229"],
+    "la teste de buch": ["33529"],
+    mars: ["07150"],
+    landes: ["17200"],
+    eu: ["76255"],
+    "saint etienne du var": ["83001"],
+    valence: ["26362", "82186"],
+  },
+};
+const FICHIERS = {
+  "index.json": INDEX,
+  "departements/33.json": {
+    fiche: "Fiche Gironde",
+    episodes: [
+      [2022, 7, "Épisode Gironde juillet 2022"],
+      [2022, 8, "Épisode Gironde août 2022"],
+      [2019, 7, "Épisode Gironde juillet 2019"],
+    ],
+    communes: { 33229: "Fiche Landiras", 33529: "Fiche La Teste" },
+  },
+  "departements/40.json": { fiche: "Fiche Landes", episodes: [], communes: {} },
+  "regions/75.json": { tout: "Nouvelle-Aquitaine toute la période", 2022: "Nouvelle-Aquitaine 2022" },
+  "annees.json": { 2022: "France 2022" },
+};
+const URL_FICHES = "https://exemple.github.io/donnees/fiches/";
+
+function simulerFiches(fichiers = FICHIERS) {
+  globalThis.fetch = async (url, options) => {
+    appels.push({ url, options });
+    if (url.endsWith("contexte-ia.md")) return new Response("Résumé.");
+    if (url.startsWith(URL_FICHES)) {
+      const f = fichiers[url.slice(URL_FICHES.length)];
+      return f ? Response.json(f) : new Response("absent", { status: 404 });
+    }
+    return Response.json({ choices: [{ message: { content: "Réponse." } }] });
+  };
+}
+
+const user = (content) => ({ role: "user", content });
+
+test("normaliser : accents, ponctuation, St et Ste", () => {
+  assert.equal(normaliser("Saint-Étienne-du-Var"), "saint etienne du var");
+  assert.equal(normaliser("St-Étienne du Var ?"), "saint etienne du var");
+  assert.equal(normaliser("Provence-Alpes-Côte d'Azur"), "provence alpes cote d azur");
+  assert.equal(normaliser("Œuvre"), "oeuvre");
+});
+
+test("repérer : communes, départements, régions, années et mois", () => {
+  const r = reperer("Le feu de Landiras en juillet 2022, et la Nouvelle-Aquitaine ?", INDEX);
+  assert.deepEqual(r.communes, ["33229"]);
+  assert.deepEqual(r.regions, ["75"]);
+  assert.deepEqual(r.annees, [2022]);
+  assert.deepEqual(r.mois, [7]);
+  // Nom le plus long d'abord, département avant commune homonyme.
+  assert.deepEqual(reperer("La Teste-de-Buch et les Landes", INDEX).communes, ["33529"]);
+  assert.deepEqual(reperer("les landes", INDEX).departements, ["40"]);
+});
+
+test("repérer : mots courants et noms courts ne sont pas des communes", () => {
+  assert.deepEqual(reperer("Mars 2022, combien de feux ?", INDEX).communes, []);
+  assert.deepEqual(reperer("j'ai eu peur", INDEX).communes, []);
+  assert.deepEqual(reperer("Et à Eu ?", INDEX).communes, ["76255"]);
+  assert.deepEqual(reperer("constructor __proto__ toString", INDEX).communes, []);
+});
+
+test("repérer : commune homonyme filtrée par le département cité", () => {
+  assert.deepEqual(reperer("Valence", INDEX).communes, ["26362", "82186"]);
+  assert.deepEqual(reperer("Valence dans le Var", { ...INDEX, departements: { var: "82" } }).communes, [
+    "82186",
+  ]);
+});
+
+test("recherche : une relance reprend les lieux de la question précédente", () => {
+  const r = recherche([user("Et la Gironde ?"), { role: "assistant", content: "..." }, user("Et en 2019 ?")], INDEX);
+  assert.deepEqual(r.departements, ["33"]);
+  assert.deepEqual(r.annees, [2019]);
+});
+
+test("fiches : département et épisodes de l'année et du mois demandés", async () => {
+  simulerFiches();
+  const t = await fiches({ URL_FICHES }, [user("Gironde en juillet 2022 ?")]);
+  assert.deepEqual(t, ["Fiche Gironde", "Épisode Gironde juillet 2022"]);
+});
+
+test("fiches : commune, région-année et année seule", async () => {
+  simulerFiches();
+  assert.deepEqual(await fiches({ URL_FICHES }, [user("Landiras ?")]), ["Fiche Landiras"]);
+  assert.deepEqual(await fiches({ URL_FICHES }, [user("Nouvelle-Aquitaine en 2022")]), [
+    "Nouvelle-Aquitaine 2022",
+  ]);
+  assert.deepEqual(await fiches({ URL_FICHES }, [user("Nouvelle-Aquitaine")]), [
+    "Nouvelle-Aquitaine toute la période",
+  ]);
+  assert.deepEqual(await fiches({ URL_FICHES }, [user("Quelle région en 2022 ?")]), ["France 2022"]);
+  assert.deepEqual(await fiches({ URL_FICHES }, [user("Bonjour")]), []);
+  assert.deepEqual(await fiches({}, [user("Gironde")]), []);
+});
+
+test("fiches : budget de caractères respecté", async () => {
+  simulerFiches({
+    ...FICHIERS,
+    "departements/33.json": { fiche: "x".repeat(11000), episodes: [], communes: { 33229: "y".repeat(2000) } },
+  });
+  const t = await fiches({ URL_FICHES }, [user("Landiras en Gironde")]);
+  assert.deepEqual(t.map((x) => x[0]), ["y"]);
+});
+
+test("fiches ajoutées au contexte ; fiches indisponibles : résumé seul", async () => {
+  simulerFiches();
+  const corps = { messages: [user("Et la Gironde ?")] };
+  let r = await worker.fetch(question(corps), { ...env(), URL_FICHES });
+  assert.equal(r.status, 200);
+  let systeme = JSON.parse(appels.find((a) => a.url.startsWith("https://api.exemple")).options.body).messages[0];
+  assert.ok(systeme.content.includes("Résumé.\n\n# Fiches détaillées\n\nFiche Gironde"));
+
+  appels.length = 0;
+  viderMemoire();
+  simulerFiches({});
+  globalThis.fetch = ((avant) => async (url, options) =>
+    url.endsWith("index.json") ? new Response("panne", { status: 500 }) : avant(url, options))(globalThis.fetch);
+  r = await worker.fetch(question(corps), { ...env(), URL_FICHES });
+  assert.equal(r.status, 200);
+  systeme = JSON.parse(appels.find((a) => a.url.startsWith("https://api.exemple")).options.body).messages[0];
+  assert.ok(systeme.content.endsWith("Résumé."));
 });

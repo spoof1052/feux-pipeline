@@ -2,7 +2,8 @@
 
 Le proxy du chat (dossier `chat/`) lit ce fichier sur le site et le donne au modèle comme
 seule source. Il ne contient que des agrégats déjà publiés, en tableaux Markdown compacts,
-pour tenir en quelques milliers de jetons.
+pour tenir en 2 000 jetons environ : le détail (département, région, commune, épisode,
+année) est dans les fiches de `fiches_ia.py`, que le proxy ajoute selon la question.
 """
 
 from __future__ import annotations
@@ -58,24 +59,62 @@ def tableau(lignes: list[dict[str, Any]], colonnes: dict[str, str]) -> str:
     return "\n".join([entete, separation, *corps])
 
 
-def par_annee_et_region(pub: Publication) -> str:
-    """Tableau croisé année x région : bien plus court qu'une ligne par couple."""
+def par_annee(pub: Publication) -> str:
+    """Une ligne par année : de quoi répondre à « quelle région en 2022 ? » sans fiche."""
     lignes = pub.lignes(
         """
-        select year(a.date_acquisition) as annee, r.nom_region, sum(a.nb_mailles_feu) as mailles
-        from agg_feux_jour_departement as a
-        join dim_regions as r using (code_region)
-        where r.est_metropole
-        group by all
+        with dep as (
+            select year(a.date_acquisition) as annee, d.nom_departement, d.nom_region,
+                sum(a.nb_mailles_feu) as mailles
+            from agg_feux_jour_departement as a
+            join dim_departements as d using (code_departement)
+            where d.est_metropole
+            group by all
+        ),
+        reg as (
+            select annee, nom_region, sum(mailles) as mailles from dep group by all
+        ),
+        episodes as (
+            select year(date_debut) as annee,
+                arg_min(libelle || ' (' || nb_mailles_jours || ')', rang) as episode
+            from agg_episodes
+            group by all
+        ),
+        bdiff as (
+            select annee, sum(nb_feux) as feux, round(sum(surface_ha)) as surface_ha
+            from agg_bdiff_detection
+            group by annee
+        ),
+        annees as (
+            select annee from dep union select annee from bdiff
+        )
+        select a.annee,
+            (select sum(mailles) from dep where dep.annee = a.annee) as mailles,
+            (select first(nom_region order by mailles desc, nom_region) from reg
+                where reg.annee = a.annee)
+                as region,
+            (select first(nom_departement order by mailles desc, nom_departement) from dep
+                where dep.annee = a.annee)
+                as departement,
+            e.episode, b.feux, b.surface_ha
+        from annees as a
+        left join episodes as e using (annee)
+        left join bdiff as b using (annee)
+        order by a.annee
         """
     )
-    regions = sorted({r["nom_region"] for r in lignes})
-    valeurs = {(r["annee"], r["nom_region"]): r["mailles"] for r in lignes}
-    croise = [
-        {"annee": a, **{n: valeurs.get((a, n), 0) for n in regions}}
-        for a in sorted({r["annee"] for r in lignes})
-    ]
-    return tableau(croise, {"annee": "Année", **{n: n for n in regions}})
+    return tableau(
+        lignes,
+        {
+            "annee": "Année",
+            "mailles": "Mailles-jours",
+            "region": "Région en tête",
+            "departement": "Département en tête",
+            "episode": "Plus grand épisode (mailles-jours)",
+            "feux": "Feux déclarés",
+            "surface_ha": "Surface déclarée (ha)",
+        },
+    )
 
 
 def resume(pub: Publication) -> str:
@@ -89,6 +128,8 @@ def resume(pub: Publication) -> str:
         f"Période couverte : du {periode['debut']} au {periode['fin']}. "
         f"Publication du {pub.manifeste.get('publie_le', '?')}.",
         DEFINITIONS,
+        "Ce résumé ne garde que les classements. Quand la question nomme un département, une"
+        " région, une commune ou une année, la fiche détaillée correspondante suit ce résumé.",
         "## Régions de métropole, toute la période",
         tableau(
             pub.lignes(
@@ -112,9 +153,9 @@ def resume(pub: Publication) -> str:
                 "densite": "Densité",
             },
         ),
-        "## Mailles-jours par année (lignes) et par région (colonnes), métropole",
-        par_annee_et_region(pub),
-        "## 30 départements les plus touchés, toute la période",
+        "## France métropolitaine, année par année",
+        par_annee(pub),
+        "## 15 départements les plus touchés, toute la période",
         tableau(
             pub.lignes(
                 f"""
@@ -130,7 +171,7 @@ def resume(pub: Publication) -> str:
                 group by d.nom_departement, d.code_departement, d.nom_region,
                     d.superficie_km2
                 order by mailles desc, d.code_departement
-                limit 30
+                limit 15
                 """
             ),
             {
@@ -154,7 +195,7 @@ def resume(pub: Publication) -> str:
                     from agg_feux_jour_departement)
                 group by all
                 order by mailles desc, d.nom_departement
-                limit 20
+                limit 10
                 """
             ),
             {
@@ -163,7 +204,7 @@ def resume(pub: Publication) -> str:
                 "dernier_jour": "Dernier feu vu",
             },
         ),
-        "## 25 plus grands épisodes de feu",
+        "## 10 plus grands épisodes de feu",
         tableau(
             pub.lignes(
                 """
@@ -171,7 +212,7 @@ def resume(pub: Publication) -> str:
                     type_feu
                 from agg_episodes
                 order by rang
-                limit 25
+                limit 10
                 """
             ),
             {
@@ -182,51 +223,6 @@ def resume(pub: Publication) -> str:
                 "nb_mailles_jours": "Mailles-jours",
                 "nb_mailles": "Surface approchée (km²)",
                 "type_feu": "Type",
-            },
-        ),
-        "## Saison estivale des feux par région (VIIRS, saisons complètes)",
-        "Début : jour où 10 % des mailles-jours de juin à octobre sont atteints ; fin : 90 %.",
-        tableau(
-            pub.lignes(
-                """
-                select s.annee, r.nom_region, s.nb_mailles_feu, s.date_debut_saison,
-                    s.date_pic, s.date_fin_saison
-                from agg_saison_region_annee as s
-                join dim_regions as r using (code_region)
-                where s.instrument = 'VIIRS' and s.est_saison_complete and r.est_metropole
-                order by s.annee, r.nom_region
-                """
-            ),
-            {
-                "annee": "Année",
-                "nom_region": "Région",
-                "nb_mailles_feu": "Mailles-jours",
-                "date_debut_saison": "Début",
-                "date_pic": "Pic",
-                "date_fin_saison": "Fin",
-            },
-        ),
-        "## Feux de forêt déclarés (BDIFF) vus par satellite, par année",
-        tableau(
-            pub.lignes(
-                """
-                select annee, sum(nb_feux) as feux, sum(nb_vus) as vus,
-                    round(100 * sum(nb_vus) / sum(nb_feux), 1) as part_vus,
-                    round(sum(surface_ha)) as surface_ha,
-                    round(100 * sum(surface_vue_ha) / nullif(sum(surface_ha), 0), 1)
-                        as part_surface_vue
-                from agg_bdiff_detection
-                group by annee
-                order by annee
-                """
-            ),
-            {
-                "annee": "Année",
-                "feux": "Feux déclarés",
-                "vus": "Vus",
-                "part_vus": "% vus",
-                "surface_ha": "Surface (ha)",
-                "part_surface_vue": "% de la surface vue",
             },
         ),
         "## Feux déclarés vus selon leur taille, toutes années",
