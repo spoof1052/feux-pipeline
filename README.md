@@ -130,7 +130,7 @@ Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au
 
 ### Les résultats chiffrés
 
-Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l'archive FIRMS depuis le 1er novembre 2000. Les totaux bougent un peu chaque jour ; le [site](https://spoof1052.github.io/feux-pipeline/) donne ceux du jour. Le total national compte des mailles distinctes. Les chiffres par région sont ceux du site : une maille à cheval sur deux départements compte dans chacun, donc leur somme (89 084) dépasse un peu ce total.
+Ces chiffres viennent de la base de production du 23 décembre 2026, sur toute l'archive FIRMS depuis le 1er novembre 2000. Les totaux bougent un peu chaque jour ; le [site](https://spoof1052.github.io/feux-pipeline/) donne ceux du jour. Le total national compte des mailles distinctes, ici comme sur le site. Dans les chiffres par région de ce tableau, une maille à cheval sur deux départements compte dans chacun : leur somme (89 084) dépasse donc un peu le total national (88 959).
 
 | Mesure | Valeur |
 |---|---|
@@ -295,7 +295,7 @@ To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "Gi
 
 ### Results
 
-These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. The national total counts distinct cells. Regional figures are those of the site: a cell straddling two departments counts in each, so their sum (89,084) is slightly above that total.
+These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. The national total counts distinct cells, here and on the site. In this table's regional figures, a cell straddling two departments counts in each, so their sum (89,084) is slightly above the national total (88,959).
 
 | Measure | Value |
 |---|---|

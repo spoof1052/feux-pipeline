@@ -842,3 +842,22 @@ Le flux RSS nomme les écobuages (« Écobuage probable »), environ la moitié 
 MODIS n'a rien vu en France depuis le 15 décembre. Ce n'est pas une panne : Terra s'est arrêté le 1er décembre ([NASA](https://earthdata.nasa.gov/data/alerts-outages/new-terra-observations-cease-december-1-2026)), Aqua continue, et le fichier mondial de FIRMS n'a lui non plus aucun point MODIS dans notre rectangle. Pourtant, ce silence aurait pu bloquer la publication dès le 30 décembre, alors qu'un arrêt de VIIRS en plein hiver ne l'aurait pas bloquée.
 
 Le contrôle bloquant ne vise plus que VIIRS et n'exige plus d'activité ailleurs. Marche à suivre si un VIIRS s'arrête : [étape 4, § 8](docs/etape-4-qualite.md#8-le-capteur-muet).
+
+## Documentation remise à jour (2026-12-24)
+
+Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet d'avant les étapes 13 à 18 (PR #80, qui remplace la #41).
+
+- **README** : schéma refait en français et en anglais, avec le modèle de risque, le chat, les données ouvertes et les deux copies de la base. Les nombres qui vieillissent vite sont retirés ; les résultats sont datés du 23 décembre 2026.
+- **Fiches portfolio** : étapes 13 à 18 ajoutées. Deux conclusions changent : la saison estivale ne commence pas nettement plus tôt, et les mailles-jours restent sensibles aux satellites.
+- **Étape 8** : reste à faire, graphe dbt et source de chaque chiffre refaits.
+- **Étape 15** : environ 110 alertes par an, et non plus 189. Les écobuages, classés à part depuis le 16 décembre, n'alertent qu'à partir de 5 mailles-jours au lieu de 3.
+
+## Total national en mailles distinctes (2026-12-24)
+
+**Problème.** En refaisant le README, deux totaux ne concordaient pas : 88 959 mailles-jours dans la base, 89 084 sur l'accueil du site. Le site additionnait les départements, et une maille à cheval sur deux départements compte dans chacun.
+
+**Résolution.** Le total national se compte maintenant dans `fct_mailles_jours`, qui a une ligne par maille et par jour. Les chiffres par région et par département ne changent pas.
+
+**Autres totaux nationaux, vérifiés sur la publication du 24 décembre.** La ligne « France entière » de la page Saisons additionnait les régions : même erreur, sur 73 mois, jusqu'à 17 mailles-jours de trop (août 2022) ; corrigée aussi. L'assistant ne recevait que des chiffres par région et par département : il reçoit maintenant le total national. Les filtres, la carte, la courbe par satellite, les bandes de saison et les grands feux comptaient déjà des mailles distinctes.
+
+**Point connu, pas encore corrigé.** Les filtres de la page Régions rattachent chaque maille à un seul département : avec « Tous les feux probables », la Nouvelle-Aquitaine affiche 23 762 mailles-jours, alors que le README donne 23 788 (une maille à cheval sur deux départements y compte dans chacun).

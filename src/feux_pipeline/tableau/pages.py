@@ -90,7 +90,8 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
         # La zone interrogée couvre la métropole : les 5 départements d'outre-mer, présents
         # dans le référentiel, ne doivent pas grossir le dénominateur.
         "nb_departements": pub.valeur("select count(*) from dim_departements where est_metropole"),
-        "nb_mailles_jours": sum(d["mailles"] for d in par_dep),
+        # Pas la somme des départements : une maille à cheval sur deux compte dans chacun.
+        "nb_mailles_jours": pub.valeur("select count(*) from fct_mailles_jours"),
         "premier_departement": premier_departement(pub),
         "filtres": exploration.donnees_filtres(pub),
         "bdiff": resume_bdiff(pub),
@@ -317,6 +318,27 @@ def saison(pub: Publication) -> dict[str, Any]:
         join dim_regions as r using (code_region)
         """
     )
+    # France : comptée dans fct_mailles_jours (une ligne par maille et par jour), car sommer
+    # les régions compterait deux fois une maille à cheval sur deux départements.
+    france = pub.lignes(
+        f"""
+        with total as (
+            select cast(date_trunc('month', m.date_acquisition) as date) as mois,
+                count(*) as tous,
+                count(*) filter (where coalesce(e.type_feu, '') not in ({BRULAGES})) as vegetation
+            from fct_mailles_jours as m
+            join dim_regions as r using (code_region)
+            left join agg_episodes as e using (episode_id)
+            where r.est_metropole
+            group by all
+        )
+        select a.mois, '{graphiques.FRANCE}' as nom_region, a.est_mois_complet,
+            coalesce(t.tous, 0) as nb_mailles_jours,
+            coalesce(t.vegetation, 0) as nb_mailles_jours_vegetation
+        from (select distinct mois, est_mois_complet from agg_feux_mois_region) as a
+        left join total as t using (mois)
+        """
+    )
     regions_metro = [
         r["nom_region"]
         for r in pub.lignes(
@@ -348,9 +370,10 @@ def saison(pub: Publication) -> dict[str, Any]:
         connus = [r["mois"] for r in par_mois] + list(collectes)
         mois = _mois_entre(min(connus), max(connus))
         jours_couverts = {m: max(collectes.get(m, 0), couverture_feux.get(m, 0)) for m in mois}
-        vues = _vues_chaleur(par_mois, regions_metro, jours_couverts)
+        lignes_chaleur = [graphiques.FRANCE, *regions_metro]
+        vues = _vues_chaleur([*par_mois, *france], lignes_chaleur, jours_couverts)
         chaleur = graphiques.html(
-            graphiques.carte_chaleur(list(MOIS_AXE), regions_metro, vues), "chaleur"
+            graphiques.carte_chaleur(list(MOIS_AXE), lignes_chaleur, vues), "chaleur"
         )
         annees_chaleur = [{"valeur": v["nom"], "libelle": v["titre"]} for v in vues]
 
