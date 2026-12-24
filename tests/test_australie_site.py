@@ -201,7 +201,7 @@ def test_detections_publiees_sans_leur_detail_ancien(tmp_path, australie):
     assert duckdb.execute(
         "select count(*), count(maille_id), count(acquis_le_utc), max(date_acquisition) "
         f"from read_parquet('{(tmp_path / 'pub').as_posix()}/fct_detections.parquet')"
-    ).fetchone() == (100, 45, 45, date(2026, 4, 10))
+    ).fetchall() == [(100, 45, 45, date(2026, 4, 10))]
 
 
 def test_publication_d_un_autre_pays_refusee(tmp_path, monkeypatch):
