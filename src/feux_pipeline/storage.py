@@ -10,6 +10,8 @@ from typing import Any
 
 import duckdb
 
+from feux_pipeline.config import ConfigError, pays_courant
+
 # Colonnes publiées par FIRMS (MODIS et VIIRS n'ont pas exactement les mêmes).
 # La couche brute garde tout en texte : le typage se fera dans dbt (couche nettoyée).
 FIRMS_COLUMNS = (
@@ -231,10 +233,34 @@ def scalaire(con: duckdb.DuckDBPyConnection, sql: str, params: list | None = Non
     return ligne[0]
 
 
+def _verifier_pays(con: duckdb.DuckDBPyConnection, path: Path) -> None:
+    """Refuse la base d'un autre pays, avant toute écriture. Marque une base neuve."""
+    pays = pays_courant()
+    tables = {
+        f"{s}.{t}"
+        for s, t in con.execute("select schema_name, table_name from duckdb_tables()").fetchall()
+    }
+    if "meta.pays" in tables:
+        marque = scalaire(con, "select pays from meta.pays")
+    else:
+        # Une base remplie mais sans marque date d'avant l'Australie : elle est française.
+        marque = "france" if tables else pays
+    if marque != pays:
+        raise ConfigError(f"La base {path} est celle du pays {marque}, FEUX_PAYS vaut {pays}.")
+    if "meta.pays" not in tables:
+        con.execute("create schema if not exists meta")
+        con.execute("create table meta.pays as select ? as pays", [pays])
+
+
 def connect(path: Path) -> duckdb.DuckDBPyConnection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
-    con.execute(DDL)
+    try:
+        _verifier_pays(con, path)
+        con.execute(DDL)
+    except Exception:
+        con.close()
+        raise
     return con
 
 

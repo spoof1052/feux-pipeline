@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(settings, force=args.force)
         industriels.run(settings, force=args.force)
-    except (ReferentielError, OSError) as exc:
+    except (ConfigError, ReferentielError, OSError) as exc:
         log.error("Échec du chargement du référentiel : %s", exc)
         return 1
     return 0

@@ -31,8 +31,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import duckdb
-
 from feux_pipeline import non_regression, observabilite, storage, transform
 from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings
@@ -107,7 +105,7 @@ def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]
     tmp.mkdir(parents=True)
     rows: dict[str, int] = {}
     try:
-        con = duckdb.connect(str(db_path))
+        con = storage.connect(db_path)
         try:
             existantes = set(
                 con.execute("select schema_name, table_name from duckdb_tables()").fetchall()
@@ -270,7 +268,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s"
     )
-    return run(settings)
+    try:
+        return run(settings)
+    except ConfigError as exc:
+        print(f"Erreur de configuration : {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

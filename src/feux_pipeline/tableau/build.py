@@ -32,6 +32,7 @@ from feux_pipeline.bdiff import (
     URL_BDIFF,
     URL_DATA_GOUV_BDIFF,
 )
+from feux_pipeline.config import load_settings
 from feux_pipeline.publish import TABLES, TABLES_PREDICTION
 from feux_pipeline.tableau import alertes, contexte_ia, exploration
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
@@ -281,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--publication",
         type=Path,
-        default=Path(os.environ.get("PUBLICATION_DIR", "data/publication")),
+        default=load_settings(require_key=False).publication_dir,
         help="dossier de la publication (Parquet + manifest.json)",
     )
     parser.add_argument(

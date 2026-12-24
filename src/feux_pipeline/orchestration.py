@@ -63,7 +63,7 @@ from feux_pipeline.reference import ReferentielError
 load_dotenv(override=False)  # DUCKDB_PATH, FIRMS_MAP_KEY... aussi pour le dbt lancé par Dagster
 os.environ.setdefault("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
 # dbt est lancé depuis le dossier transform/ : un chemin relatif y désignerait une autre base.
-os.environ["DUCKDB_PATH"] = str(Path(os.environ.get("DUCKDB_PATH", "data/feux.duckdb")).resolve())
+os.environ["DUCKDB_PATH"] = str(load_settings(require_key=False).duckdb_path.resolve())
 
 DBT_DIR = Path(os.environ.get("DBT_PROJECT_DIR", transform.DEFAULT_PROJECT_DIR)).resolve()
 dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
