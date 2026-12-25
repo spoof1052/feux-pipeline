@@ -249,6 +249,7 @@
     for (var a = debut; a <= fin; a++) { annees.push(a); valeurs.push(parAnnee[a] || 0); }
     var b = document.getElementById("recherche-annees");
     Plotly.restyle(b, { x: [annees], y: [valeurs] });
+    remplir("#table-annees tbody", annees.map(function (a, k) { return [a, [nombre(valeurs[k])]]; }));
 
     // Les 10 jours les plus actifs.
     var parJour = {};

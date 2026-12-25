@@ -48,7 +48,7 @@ Les deux se complètent. Un contrôle bloquant fait son travail ; l'observabilit
 
 Deux nouvelles tables dans le schéma `meta`, écrites par le code Python :
 
-**`meta.pipeline_etapes`** : une ligne par étape et par exécution.
+**`meta.pipeline_etapes`** : une ligne par étape et par exécution. Les étapes lancées avant `feux-publish` par le workflow australien (occupation du sol, feux déclarés, Himawari) y entrent par la variable `FEUX_ETAPES` : `nom=résultat`, séparés par des espaces.
 
 | Colonne | Exemple |
 |---|---|

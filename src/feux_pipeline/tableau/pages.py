@@ -101,7 +101,7 @@ def sante(pub: Publication) -> dict[str, Any]:
         order by jour
         """
     )
-    figure_capteurs = None
+    figure_capteurs = tableau_capteurs = None
     if par_capteur:
         jours = sorted({r["jour"] for r in par_capteur})
         valeurs = {(r["jour"], r["produit_firms"]): r["nb_detections"] for r in par_capteur}
@@ -109,6 +109,10 @@ def sante(pub: Publication) -> dict[str, Any]:
         # Un jour non interrogé pour un capteur reste vide (None), il n'est pas compté à zéro.
         series: dict[str, list[float | None]] = {
             n: [valeurs.get((j, n)) for j in jours] for n in noms
+        }
+        tableau_capteurs = {
+            "noms": noms,
+            "lignes": [(j, [valeurs.get((j, n)) for n in noms]) for j in reversed(jours)],
         }
         figure_capteurs = graphiques.html(
             graphiques.series_capteurs(jours, series, "Détections reçues"), "capteurs-jour"
@@ -132,6 +136,7 @@ def sante(pub: Publication) -> dict[str, Any]:
         "jours_sante": JOURS_SANTE,
         "premiere_execution": premiere,
         "capteurs": figure_capteurs,
+        "tableau_capteurs": tableau_capteurs,
         "controles_a_surveiller": controles,
         "nb_controles": pub.valeur("select count(*) from obs_controles"),
         "controles_reussis": build.get("pass", 0),

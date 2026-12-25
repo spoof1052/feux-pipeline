@@ -35,8 +35,13 @@ bilan() {
 }
 
 retard() {
-  local derniere age
-  derniere=$(gh run list --workflow "$1" --status success --limit 1 --json updatedAt --jq '.[0].updatedAt // empty')
+  local derniere age essai
+  # Une panne de l'API ne doit pas faire échouer un pipeline réussi : on renonce avec un avertissement.
+  for essai in 1 2 3; do
+    if derniere=$(gh run list --workflow "$1" --status success --limit 1 --json updatedAt --jq '.[0].updatedAt // empty'); then break; fi
+    if ((essai == 3)); then echo "::warning::$1 : API GitHub injoignable, retard non vérifié."; return 0; fi
+    sleep $((${PAUSE:-10} * essai))
+  done
   if [ -z "$derniere" ]; then echo "$1 : aucune réussite connue."; return 0; fi
   age=$((($(date +%s) - $(date -d "$derniere" +%s)) / 3600))
   echo "$1 : dernière réussite il y a $age h."

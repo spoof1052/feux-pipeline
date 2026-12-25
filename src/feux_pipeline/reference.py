@@ -145,7 +145,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     """Charge le référentiel s'il est absent (ou si `force`). Renvoie le nombre de lignes."""
     con = storage.connect(settings.duckdb_path)
     try:
-        current = storage.scalaire(con, "select count(*) from raw.ref_departements")
+        current: int = storage.scalaire(con, "select count(*) from raw.ref_departements")
         if current and not force:
             log.info("Référentiel déjà chargé (%d départements), rien à faire", current)
             return current

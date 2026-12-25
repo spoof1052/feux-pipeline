@@ -22,6 +22,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -108,11 +109,11 @@ class Verdict:
     def bloque(self) -> bool:
         return bool(self.bloquants)
 
-    def details(self) -> dict:
+    def details(self) -> dict[str, Any]:
         return {"bloquants": self.bloquants, "alertes": self.alertes, "valeurs": self.valeurs}
 
 
-def mesurer(con: duckdb.DuckDBPyConnection, tables: list[tuple[str, str]]) -> dict:
+def mesurer(con: duckdb.DuckDBPyConnection, tables: list[tuple[str, str]]) -> dict[str, Any]:
     """Chiffres clés de la base : lignes de chaque table métier, puis les indicateurs."""
     valeurs: dict[str, float | None] = {}
     sortes: dict[str, str] = {}

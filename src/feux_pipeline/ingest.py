@@ -167,7 +167,10 @@ def run(
                     windows[-1].end,
                 )
         # À part : un nouvel échec ici ne rend pas l'ingestion du jour partielle.
-        rattrapage = RunReport(run_id)
+        # « -historique- » : le contrôle du capteur muet ignore ces fenêtres (macro
+        # est_ingestion_quotidienne). Sinon, une archive rechargée passerait pour un capteur
+        # en panne.
+        rattrapage = RunReport(f"{run_id}-historique-reprise")
         for source, window in fenetres_a_rattraper(con, run_id):
             log.info("%s : nouvelle demande de %s..%s", source, window.start, window.end)
             _ingest_window(con, client, settings, source, window, rattrapage)
@@ -236,7 +239,7 @@ def _ingest_window(
             run_id=report.run_id,
             now=datetime.now(UTC).replace(tzinfo=None),
         )
-    except (FirmsError, FirmsRetryableError, OSError, storage.duckdb.Error) as exc:
+    except (FirmsError, FirmsRetryableError, OSError, duckdb.Error) as exc:
         # Le message part dans la base (publiée) : jamais la clé, même dans une URL.
         error = masquer_secrets(
             f"{source} {window.start}..{window.end} : {exc}", (settings.map_key,)

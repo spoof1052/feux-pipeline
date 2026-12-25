@@ -440,7 +440,7 @@ def test_totaux_nationaux_en_mailles_distinctes(publication: Path):
     contexte = contexte_ia.resume(pub)
     pub.fermer()
     assert vue["nb_mailles_jours"] == 2
-    assert "Total France métropolitaine : 2 mailles-jours" in contexte
+    assert "Total France métropolitaine : 2 km² en feu" in contexte
     # Sans brûlages (l'épisode du 1er décembre est agricole), puis tous les feux.
     assert [t["z"][0][11] for t in traces if t["y"] == ["France entière"]] == [1, 2]
     # Régions et départements : inchangés, leur somme fait 3.

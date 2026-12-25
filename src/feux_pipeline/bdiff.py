@@ -53,7 +53,10 @@ URL_BDIFF = "https://bdiff.agriculture.gouv.fr"
 URL_DATA_GOUV_BDIFF = (
     "https://www.data.gouv.fr/datasets/base-de-donnees-sur-les-incendies-de-forets-en-france-bdiff"
 )
-LICENCE_BDIFF = "Licence Ouverte 2.0 selon data.gouv.fr, confirmation demandée à l'IGN"
+LICENCE_BDIFF = (
+    "Licence Ouverte 2.0 selon data.gouv.fr, usage non commercial selon les mentions légales de la "
+    "BDIFF : confirmation demandée à l'IGN"
+)
 DATE_EXPORT_BDIFF = "11 décembre 2026"
 SOURCE_BDIFF = (
     f"BDIFF, {URL_BDIFF} (ministère de l'Agriculture et IGN) ; "

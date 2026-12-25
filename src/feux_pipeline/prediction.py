@@ -61,6 +61,8 @@ PART_ALERTE = 0.05
 LISSAGE_JOURS = 300
 # Moins de départs que ça dans l'entraînement : évaluation trop bruitée, on n'entraîne pas.
 MIN_DEPARTS = 50
+# Moins de départs que ça hors apprentissage : trop peu pour corriger les probabilités.
+MIN_DEPARTS_CORRECTION = 30
 
 # Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
 # bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
@@ -333,7 +335,7 @@ def reference_par_zone(jeu: JeuDonnees, entr: np.ndarray, test: np.ndarray) -> n
 
 
 def niveaux_courants() -> tuple[tuple[float, str], ...]:
-    return NIVEAUX_AUSTRALIE if courant().nord else NIVEAUX
+    return NIVEAUX_AUSTRALIE if courant().code == "australie" else NIVEAUX
 
 
 def niveau(probabilite: float) -> str:
@@ -386,36 +388,58 @@ def zones_non_battues(y: np.ndarray, p: np.ndarray, r: np.ndarray, dep: np.ndarr
     ]
 
 
+def facteur_correction(observes: int, attendus: float) -> float:
+    """Départs observés / départs annoncés, sur des années que le modèle n'avait pas vues."""
+    if not courant().corriger_risque or observes < MIN_DEPARTS_CORRECTION:
+        return 1.0
+    return observes / attendus
+
+
+def corriger(p: np.ndarray, facteur: float) -> np.ndarray:
+    return np.minimum(p * facteur, 1.0)
+
+
 def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> dict[str, Any]:
-    """Validation temporelle : chaque année de test est prédite par les années d'avant."""
-    annees_test = [int(a) for a in np.unique(jeu.annees) if a >= premiere_annee_test]
+    """Validation temporelle : chaque année de test est prédite par les années d'avant.
+
+    Le modèle annonce trop ou trop peu de départs selon les périodes : chaque année est corrigée
+    par le rapport observés / annoncés des années précédentes, jamais par elle-même."""
     y_tous, p_modele, p_ref, saison, deps = [], [], [], [], []
-    par_annee = {}
-    for annee in annees_test:
+    par_annee, annees_test = {}, []
+    observes, attendus = 0, 0.0
+    for annee in (int(a) for a in np.unique(jeu.annees)):
         entr, test = jeu.annees < annee, jeu.annees == annee
-        if jeu.y[entr].sum() < MIN_DEPARTS or jeu.y[test].sum() == 0:
+        if jeu.y[entr].sum() < MIN_DEPARTS:
             continue
         modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
-        p = modele.predict_proba(jeu.x[test])[:, 1]
+        brut = modele.predict_proba(jeu.x[test])[:, 1]
+        p = corriger(brut, facteur_correction(observes, attendus))
+        observes += int(jeu.y[test].sum())
+        attendus += float(brut.sum())
+        if annee < premiere_annee_test:
+            continue
+        annees_test.append(annee)
         r = reference_par_zone(jeu, entr, test)
         deps.append(jeu.departements[test])
         y_tous.append(jeu.y[test])
         p_modele.append(p)
         p_ref.append(r)
         saison.append((jeu.mois[test] >= 6) & (jeu.mois[test] <= 10))
+        if jeu.y[test].sum() == 0:
+            continue  # la précision moyenne n'est pas définie sans départ ; le reste compte
         par_annee[annee] = {
             "departs": int(jeu.y[test].sum()),
             "precision_moyenne_modele": round(float(average_precision_score(jeu.y[test], p)), 4),
             "precision_moyenne_reference": round(float(average_precision_score(jeu.y[test], r)), 4),
         }
-    if not y_tous:
+    if not par_annee:
         raise PredictionError("Aucune année de test avec assez de départs pour évaluer")
     y, pm, pr, s = (np.concatenate(v) for v in (y_tous, p_modele, p_ref, saison))
     zones: dict[str, Any] = {}
     if courant().nord:
         dep = np.concatenate(deps)
         nord = np.isin(dep, sorted(courant().nord))
-        annees = np.repeat(sorted(par_annee), [len(v) for v in y_tous])
+        annees = np.repeat(annees_test, [len(v) for v in y_tous])
         zones = {
             "zones_non_battues": zones_non_battues(y, pm, pr, dep),
             "zones": {
@@ -425,7 +449,8 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
             },
         }
     return {
-        "annees_test": sorted(par_annee),
+        "annees_test": annees_test,
+        "correction": round(facteur_correction(observes, attendus), 4),
         "departs_test": int(y.sum()),
         "taux_base": round(float(y.mean()), 5),
         "modele": scores(y, pm),
@@ -487,7 +512,7 @@ def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime,
 def evaluation(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
     """Ce que vaut le dernier modèle, mesuré à son entraînement : publié avec les données.
 
-    None sans modèle, ou si le modèle date d'avant cette mesure."""
+    None sans modèle, ou si le modèle date d'avant ces mesures."""
     con.execute(DDL)
     ligne = con.execute(
         "select scores, entraine_le from meta.modele_risque order by entraine_le desc limit 1"
@@ -495,7 +520,7 @@ def evaluation(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
     if ligne is None:
         return None
     mesures = json.loads(ligne[0])
-    if "calibration" not in mesures:
+    if "correction" not in mesures:
         return None
     return {
         "entraine_le": ligne[1].isoformat(timespec="seconds"),
@@ -613,7 +638,7 @@ def _ecarts(
     return lignes
 
 
-def bilan_saison(jeu: JeuDonnees, annee: int) -> dict[str, Any]:
+def bilan_saison(jeu: JeuDonnees, annee: int, correction: float = 1.0) -> dict[str, Any]:
     """Risque prévu contre départs observés pour `annee`, avec le modèle de la saison."""
     coupure = (annee - 1) * 100 + MOIS_REENTRAINEMENT
     entr = jeu.annees * 100 + jeu.mois < coupure
@@ -624,7 +649,7 @@ def bilan_saison(jeu: JeuDonnees, annee: int) -> dict[str, Any]:
         raise PredictionError(f"Trop peu de départs avant le 1er novembre {annee - 1}")
     modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
     y, dep, mois = jeu.y[test], jeu.departements[test], jeu.mois[test]
-    p = modele.predict_proba(jeu.x[test])[:, 1]
+    p = corriger(modele.predict_proba(jeu.x[test])[:, 1], correction)
     r = reference_climatologique(jeu.departements[entr], jeu.mois[entr], jeu.y[entr], dep, mois)
     # Seuil d'alerte : les PART_ALERTE départements-jours les mieux notés de l'année.
     k = max(1, round(PART_ALERTE * len(p)))
@@ -669,17 +694,19 @@ def bilan_saison(jeu: JeuDonnees, annee: int) -> dict[str, Any]:
     }
 
 
-def charger_modele(con: duckdb.DuckDBPyConnection) -> HistGradientBoostingClassifier:
-    """Dernier modèle enregistré (écrit par ce module uniquement)."""
+def charger_modele(
+    con: duckdb.DuckDBPyConnection,
+) -> tuple[HistGradientBoostingClassifier, float]:
+    """Dernier modèle enregistré (écrit par ce module uniquement), et sa correction."""
     ligne = con.execute(
-        "select modele from meta.modele_risque order by entraine_le desc limit 1"
+        "select modele, scores from meta.modele_risque order by entraine_le desc limit 1"
     ).fetchone()
     if ligne is None:
         raise PredictionError("Aucun modèle entraîné dans meta.modele_risque")
     modele = pickle.loads(ligne[0])  # blob écrit par `entrainer`, jamais externe
     if not isinstance(modele, HistGradientBoostingClassifier):
         raise PredictionError("meta.modele_risque ne contient pas un modèle attendu")
-    return modele
+    return modele, float(json.loads(ligne[1]).get("correction", 1.0))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -706,7 +733,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.bilan is not None:
             con = storage.connect(settings.duckdb_path)
             try:
-                resultat = bilan_saison(charger_features(con), args.bilan)
+                resultat = bilan_saison(charger_features(con), args.bilan, charger_modele(con)[1])
             finally:
                 con.close()
         else:

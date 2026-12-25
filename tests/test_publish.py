@@ -161,6 +161,8 @@ def test_les_pannes_facultatives_sont_ecrites_dans_le_rapport(pub_settings, monk
     settings = replace(pub_settings, pays="australie")
     con = duckdb.connect(str(settings.duckdb_path))
     con.execute("create table metier.fct_feux_declares_au as select 1 as x")
+    con.execute("create schema nettoye")
+    con.execute("create table nettoye.int_jours_sans_satellite as select 1 as x")
     con.execute("create schema meta")
     con.execute("create table meta.pays as select 'australie' as pays")
     con.close()

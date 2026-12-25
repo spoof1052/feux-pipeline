@@ -6,7 +6,6 @@ from datetime import date
 from typing import Any
 
 from feux_pipeline.tableau.donnees import Publication
-from feux_pipeline.tableau.pays import courant
 
 # Types de feu retirés des bandes de saison : pas des incendies de végétation.
 BRULAGES = "'agricole', 'écobuage', 'brûlage isolé'"
@@ -29,22 +28,11 @@ def periode(pub: Publication) -> dict[str, Any]:
 
 
 def jours_absents(pub: Publication) -> list[date]:
-    """Australie : jours sans aucune détection, même écartée. Il y a toujours un feu quelque part
-    dans le pays : ces jours-là, c'est le satellite qui s'est tu (`int_jours_sans_satellite`)."""
-    if not courant().nord:
+    """Australie : jours où le satellite n'a rien envoyé, liste établie par dbt."""
+    if not pub.a_table("int_jours_sans_satellite"):
         return []
     return [
-        r["jour"]
-        for r in pub.lignes(
-            """
-            select cast(j as date) as jour
-            from (select min(date_acquisition) as a, max(date_acquisition) as b
-                  from fct_detections),
-                unnest(generate_series(a, b, interval 1 day)) as s(j)
-            where cast(j as date) not in (select date_acquisition from fct_detections)
-            order by jour
-            """
-        )
+        r["jour"] for r in pub.lignes("select jour from int_jours_sans_satellite order by jour")
     ]
 
 

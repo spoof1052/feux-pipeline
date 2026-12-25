@@ -70,7 +70,14 @@
   pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
   au bout de 7 jours. Au bout de 15 jours, il bloque la publication s'il s'agit d'un capteur VIIRS.{% endif %}
 </p>
-<figure class="graphique">{{ capteurs | safe }}</figure>
+<figure class="graphique" role="group" aria-label="Détections reçues par jour et par capteur ; les valeurs sont dans « Voir les données »">{{ capteurs | safe }}</figure>
+<details>
+  <summary>Voir les données</summary>
+  <table>
+    <thead><tr><th scope="col">Jour</th>{% for c in tableau_capteurs.noms %}<th scope="col" class="nombre">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for jour, valeurs in tableau_capteurs.lignes %}<tr><td>{{ jour | date_fr }}</td>{% for v in valeurs %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</details>
 {% endif %}
 
 <h3>Les contrôles à surveiller</h3>

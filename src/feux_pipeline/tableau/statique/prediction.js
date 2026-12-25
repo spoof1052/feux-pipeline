@@ -23,7 +23,7 @@
     t[0] = t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ESPACE);
     return t.join(",");
   }
-  // Comme pages._une_chance_sur.
+  // Comme risque._une_chance_sur.
   function chance(p) {
     if (p <= 0) return "moins de 1 sur 1 000 000";
     var n = 1 / p;

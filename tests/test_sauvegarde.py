@@ -121,12 +121,22 @@ def test_la_sauvegarde_remplace_la_copie_illisible(lancer, tmp_path):
     assert [f.name for f in (tmp_path / "release").iterdir()] == ["feux.duckdb.gz"]
 
 
+def test_copie_illisible_quand_la_base_sauvegardee_a_un_autre_nom(lancer, tmp_path):
+    """L'Australie restaure feux.duckdb et sauvegarde brut.duckdb."""
+    copies = {"feux-2.duckdb.gz": b"coupe", "feux.duckdb.gz": gzip.compress(b"bonne")}
+    assert lancer("restaurer", copies, BASE="data/australie/feux.duckdb") == 0
+    (tmp_path / "data/australie/brut.duckdb").write_bytes(b"du jour")
+    base = "data/australie/brut.duckdb"
+    assert lancer("sauvegarder", copies, BASE=base, PANNE_ENVOI="1") == 1
+    assert [f.name for f in (tmp_path / "release").iterdir()] == ["feux.duckdb.gz"]
+
+
 # --- Alertes (.github/alerte.sh) ----------------------------------------------------------
 
 FAUX_GH_ALERTE = """#!/usr/bin/env bash
 case "$1 $2" in
   "issue list") echo "${OUVERTE:-}" ;;
-  "run list") echo "${DERNIERE:-}" ;;
+  "run list") if [ -n "${PANNE:-}" ]; then exit 1; fi; echo "${DERNIERE:-}" ;;
   *) echo "$1 $2 $3" >> appels.txt ;;
 esac
 """
@@ -149,6 +159,7 @@ def alerter(tmp_path):
                 "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
                 "PROPRIETAIRE": "x",
                 "LIEN": "y",
+                "PAUSE": "0",
                 **env,
             },
             check=True,
@@ -179,3 +190,7 @@ def test_retard_de_l_autre_pays(alerter, heures, alerte):
     derniere = f"{il_y_a:%Y-%m-%dT%H:%M:%SZ}" if heures else ""
     appels = alerter("retard", "australie.yml", "etiquette", "Titre", DERNIERE=derniere)
     assert appels == (["issue create --label"] if alerte else [])
+
+
+def test_retard_avec_une_api_en_panne_ne_fait_pas_echouer_le_pipeline(alerter):
+    assert alerter("retard", "australie.yml", "etiquette", "Titre", PANNE="1") == []

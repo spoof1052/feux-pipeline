@@ -212,7 +212,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     """Charge les feux s'ils sont absents (ou si `force`). Renvoie le nombre de feux."""
     con = storage.connect(settings.duckdb_path)
     try:
-        presents = storage.scalaire(con, "select count(*) from raw.feux_declares_au")
+        presents: int = storage.scalaire(con, "select count(*) from raw.feux_declares_au")
         if presents and not force:
             log.info("Feux déclarés déjà chargés (%d), rien à faire", presents)
             return presents

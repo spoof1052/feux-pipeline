@@ -99,7 +99,7 @@ def telecharger(
 def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = None) -> int:
     con = storage.connect(settings.duckdb_path)
     try:
-        current = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
+        current: int = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
         if current and not force:
             log.info("Sites industriels déjà chargés (%d), rien à faire", current)
             return current

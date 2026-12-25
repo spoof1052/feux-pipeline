@@ -94,7 +94,8 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
 
 
 def dernier_jour(pub: Publication) -> date | None:
-    return pub.valeur("select max(date_acquisition) from fct_mailles_jours")
+    jour: date | None = pub.valeur("select max(date_acquisition) from fct_mailles_jours")
+    return jour
 
 
 def en_cours(pub: Publication) -> dict[str, Any]:
@@ -142,8 +143,8 @@ def description(e: dict[str, Any]) -> str:
     if e.get("type_feu"):
         texte += f" Occupation du sol : {e['type_feu']}"
         if e.get("part_vegetation_naturelle") is not None:
-            nature = "végétation naturelle" if courant().nord else "forêt ou de lande"
-            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % de {nature})"
+            nature = "de la surface" if courant().nord else "de forêt ou de lande"
+            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % {nature})"
         texte += "."
     texte += (
         f" Centre : {e['latitude']:.3f}, {e['longitude']:.3f}."

@@ -11,6 +11,7 @@
   var choixSaison = document.getElementById("filtre-saison");
   var choixFeux = document.getElementById("filtre-feux");
   var resume = document.getElementById("filtre-resume");
+  var DEFAUT = choixAnnee.value; // avant de lire l'adresse
   var ESPACE = " ";
   var COULEURS = D.couleurs; // graphiques.COULEURS_CARTE, du moins au plus brûlé
   var LIBELLE_SAISON = { tout: "", ete: ", été (juin à octobre)", hors_ete: ", hors été" };
@@ -23,11 +24,11 @@
 
   // Somme par département des lignes qui passent le filtre.
   // « grands » : seulement les mailles des épisodes d'au moins D.seuil mailles-jours.
-  function parDepartement(annee, saison, feux) {
+  function parDepartement(annee, depuis, saison, feux) {
     var res = {}, grands = feux === "grands";
     var M = grands ? D.g : D.m, DET = grands ? D.dg : D.d, FRP = grands ? D.frpg : D.frp;
     for (var i = 0; i < D.a.length; i++) {
-      if (annee && D.a[i] !== annee) continue;
+      if (annee && (depuis ? D.a[i] < annee : D.a[i] !== annee)) continue;
       if (saison === "ete" && !D.ete[i]) continue;
       if (saison === "hors_ete" && D.ete[i]) continue;
       if (!M[i]) continue;
@@ -163,20 +164,21 @@
   }
 
   function appliquer() {
-    var annee = choixAnnee.value ? Number(choixAnnee.value) : null;
+    var depuis = choixAnnee.value.indexOf("depuis-") === 0;
+    var annee = choixAnnee.value ? Number(choixAnnee.value.replace("depuis-", "")) : null;
     var saison = choixSaison.value, feux = choixFeux.value;
-    var parDep = parDepartement(annee, saison, feux);
+    var parDep = parDepartement(annee, depuis, saison, feux);
     var total = 0, touches = 0;
     Object.keys(parDep).forEach(function (c) { if (D.departements[c]) { total += parDep[c].m; if (parDep[c].m > 0) touches++; } });
     if (resume) {
       resume.textContent = nombre(total) + " km² en feu" + (feux === "grands" ? " dans de grands feux" : "") +
         ", " + touches + (D.unite || " départements touchés") +
-        (annee ? " en " + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
+        (annee ? (depuis ? " depuis " : " en ") + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
     }
     majCarte(parDep);
     if (document.getElementById("regions-total")) majRegions(parDep);
     var params = [];
-    if (annee) params.push("annee=" + annee);
+    if (choixAnnee.value !== DEFAUT) params.push("annee=" + choixAnnee.value);
     if (saison !== "tout") params.push("saison=" + saison);
     if (feux !== "grands") params.push("feux=" + feux);
     history.replaceState(null, "", params.length ? "#" + params.join("&") : location.pathname + location.search);

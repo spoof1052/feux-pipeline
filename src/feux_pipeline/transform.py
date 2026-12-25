@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -37,6 +38,10 @@ def dbt_args(argv: list[str], project_dir: Path | None = None) -> list[str]:
     if "--profiles-dir" not in args:
         args += ["--profiles-dir", str(project_dir)]
     return args
+
+
+# Lance dbt : `invoke`, ou un faux dans les tests.
+Invocateur = Callable[[list[str]], "dbtRunnerResult"]
 
 
 def invoke(argv: list[str]) -> dbtRunnerResult:

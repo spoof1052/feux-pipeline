@@ -23,13 +23,15 @@ DEFINITIONS = "\n".join(
         " depuis 2012 et MODIS 1 km depuis 2000).",
         "- Feu probable : détection ni de confiance faible, ni sur un site industriel ou une"
         " source de chaleur persistante.",
-        "- Maille : carré d'environ 1 km². Mailles-jours : somme, jour par jour, des mailles"
-        " avec au moins un feu probable. C'est la mesure de référence, pas une surface"
-        " brûlée. Elle augmente avec les satellites en service (environ trois fois plus depuis"
-        " VIIRS en 2012) : ne pas comparer les années d'avant et d'après.",
-        "- Épisode : groupe de mailles-jours voisines dans l'espace et le temps (un même"
+        "- km² en feu : somme, jour par jour, des carrés d'environ 1 km² avec au moins un feu"
+        " probable. Un km² qui brûle 3 jours compte 3 fois. C'est la mesure de référence, pas"
+        " une surface brûlée. Elle augmente avec les satellites en service (environ trois fois"
+        " plus depuis VIIRS en 2012) : ne pas comparer les années d'avant et d'après.",
+        "- Épisode : groupe de km² en feu voisins dans l'espace et le temps (un même"
         " incendie, à peu près).",
-        "- Densité : mailles-jours pour 10 000 km².",
+        "- Densité : km² en feu pour 10 000 km² de territoire.",
+        "- Grand feu (tableau sécheresse) : au moins 8 km² en feu vus par NOAA-20, ou l'équivalent"
+        " pour les satellites d'avant.",
         "- BDIFF : base nationale des feux de forêt déclarés. Un feu déclaré est « vu » si un"
         " satellite (FIRMS) ou un contour EFFIS le recoupe.",
         f"- Source BDIFF : {SOURCE_BDIFF} Les tables croisées avec les satellites sont une "
@@ -90,8 +92,8 @@ def resume(pub: Publication) -> str:
         f"Publication du {pub.manifeste.get('publie_le', '?')}.",
         DEFINITIONS,
         "Total France métropolitaine : "
-        f"{pub.valeur('select count(*) from fct_mailles_jours')} mailles-jours, en mailles "
-        "distinctes. Une maille à cheval sur deux départements compte dans chacun : la somme "
+        f"{pub.valeur('select count(*) from fct_mailles_jours')} km² en feu, chacun compté une "
+        "fois. Un carré à cheval sur deux départements compte dans chacun : la somme "
         "des régions ou des départements est un peu plus élevée.",
         "## Régions de métropole, toute la période",
         tableau(
@@ -101,7 +103,9 @@ def resume(pub: Publication) -> str:
                     coalesce(sum(a.nb_mailles_feu), 0) as mailles,
                     coalesce(sum(a.nb_detections), 0) as detections,
                     round(coalesce(sum(a.nb_mailles_feu), 0) * 10000 / r.superficie_km2, 1)
-                        as densite
+                        as densite,
+                    coalesce(sum(a.nb_mailles_feu)
+                        filter (where year(a.date_acquisition) >= 2012), 0) as depuis_viirs
                 from dim_regions as r
                 left join agg_feux_jour_departement as a using (code_region)
                 where r.est_metropole
@@ -111,12 +115,13 @@ def resume(pub: Publication) -> str:
             ),
             {
                 "nom_region": "Région",
-                "mailles": "Mailles-jours",
+                "mailles": "km² en feu",
+                "depuis_viirs": "dont depuis 2012 (VIIRS)",
                 "detections": "Détections",
                 "densite": "Densité",
             },
         ),
-        "## Mailles-jours par année (lignes) et par région (colonnes), métropole",
+        "## km² en feu par année (lignes) et par région (colonnes), métropole",
         par_annee_et_region(pub),
         "## 30 départements les plus touchés, toute la période",
         tableau(
@@ -141,7 +146,7 @@ def resume(pub: Publication) -> str:
                 "nom_departement": "Département",
                 "code_departement": "Code",
                 "nom_region": "Région",
-                "mailles": "Mailles-jours",
+                "mailles": "km² en feu",
                 "densite": "Densité",
                 "part_ete": "% juin-octobre",
             },
@@ -163,7 +168,7 @@ def resume(pub: Publication) -> str:
             ),
             {
                 "nom_departement": "Département",
-                "mailles": "Mailles-jours",
+                "mailles": "km² en feu",
                 "dernier_jour": "Dernier feu vu",
             },
         ),
@@ -183,13 +188,13 @@ def resume(pub: Publication) -> str:
                 "libelle": "Épisode",
                 "date_debut": "Début",
                 "date_fin": "Fin",
-                "nb_mailles_jours": "Mailles-jours",
+                "nb_mailles_jours": "km² en feu",
                 "nb_mailles": "Surface approchée (km²)",
                 "type_feu": "Type",
             },
         ),
         "## Saison estivale des feux par région (VIIRS, saisons complètes)",
-        "Début : jour où 10 % des mailles-jours de juin à octobre sont atteints ; fin : 90 %.",
+        "Début : jour où 10 % des km² en feu de juin à octobre sont atteints ; fin : 90 %.",
         tableau(
             pub.lignes(
                 """
@@ -204,7 +209,7 @@ def resume(pub: Publication) -> str:
             {
                 "annee": "Année",
                 "nom_region": "Région",
-                "nb_mailles_feu": "Mailles-jours",
+                "nb_mailles_feu": "km² en feu",
                 "date_debut_saison": "Début",
                 "date_pic": "Pic",
                 "date_fin_saison": "Fin",

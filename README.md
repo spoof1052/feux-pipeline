@@ -182,9 +182,9 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Le type de feu (végétation naturelle, agricole) vient de Corine Land Cover 2018** : unité minimale de 25 ha, millésime unique. Une parcelle agricole au milieu d'un bois, ou une coupe rase depuis 2018, est mal classée. Sur 2006-2025, 59 % des épisodes FIRMS sont agricoles et seuls 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle ([étape 14](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS ne couvre la France que depuis 2016**, ne vise que les feux d'environ 30 ha et plus, et ne distingue pas un incendie d'un brûlage dirigé. Ses dates encadrent le feu sans donner l'heure de départ.
-- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation. Le modèle de la page Prédiction classe bien les jours, mais ses probabilités les plus hautes sont environ deux fois trop fortes.
+- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation. Le modèle de la page Prédiction classe bien les jours, mais ses probabilités les plus hautes restent environ 1,3 fois trop fortes, même corrigées sur les années passées.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
-- **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
+- **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et si les deux pays s'arrêtent ensemble, personne n'alerte : un run qui n'a pas lieu ne le peut pas (sinon, chaque pays surveille l'autre).
 
 ### Pour aller plus loin
 
@@ -351,9 +351,9 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **Fire type (natural vegetation, agricultural) comes from Corine Land Cover 2018**: 25 ha minimum mapping unit, a single vintage. A field inside a wood, or a clear-cut since 2018, is misclassified. Over 2006-2025, 59 % of FIRMS episodes are agricultural and only 4.5 % of them match a BDIFF fire, against 17.8 % of natural vegetation episodes ([step 14, FR](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS only covers France since 2016**, targets fires of about 30 ha or more, and does not tell a wildfire from a prescribed burn. Its dates bracket the fire without giving the start time.
-- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation. The model behind the Prediction page ranks days well, but its highest probabilities are about twice too high.
+- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation. The model behind the Prediction page ranks days well, but its highest probabilities are still about 1.3 times too high, even after correction on past years.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
-- **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
+- **GitHub disables a scheduled workflow after 60 days without repository activity**, and if both countries stop together nobody is alerted: a run that never happens cannot do it (otherwise, each country watches the other).
 
 ### Further reading (French)
 

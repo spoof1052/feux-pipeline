@@ -33,8 +33,8 @@
     NASA FIRMS. Un seul satellite sur toute la période : les années restent comparables.
   </p>
   <p>
-    {% if jours_absents %}Il n'a rien envoyé pendant {{ jours_absents | length }} jour(s) : {{ jours_absents | map("date_fr") | join(", ") }}. {% endif %}Le 1er octobre 2023, seuls ses passages de nuit existent.
-    Ces jours ne comptent pas comme observés, et un feu vu juste avant et juste après une panne reste un seul feu.
+    {% if jours_absents %}Il n'a rien envoyé pendant {{ jours_absents | length }} jour(s) : {{ jours_absents | map("date_fr") | join(", ") }}. {% endif %}Le 1er octobre 2023, seuls ses passages de nuit existent : il est compté parmi ces jours.
+    Ces jours ne comptent pas comme observés, et un feu vu juste avant et juste après une panne reste un seul feu. En contrepartie, deux feux voisins séparés par la panne peuvent être réunis à tort.
   </p>
   <p id="himawari">
     La page <a href="en-cours.html">Feux en cours</a> ajoute les observations de Himawari-9, un

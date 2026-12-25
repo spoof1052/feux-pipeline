@@ -55,10 +55,17 @@
   </div>
   <h4>Où ?</h4>
   <p class="aide">Chaque point est un km² vu en feu un jour donné. En orange, les douze derniers mois ; en gris, avant.</p>
-  <figure class="graphique carte-sombre carte-plan">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre carte-plan" role="group" aria-label="Carte des feux autour de la {{ mot }} ; les jours les plus actifs sont dans le tableau">{{ carte | safe }}</figure>
   <p class="aide"><small>Fond de carte : {% if pays.code == "france" %}© IGN, Géoplateforme{% else %}© Commonwealth of Australia (Geoscience Australia), CC BY 4.0{% endif %}.</small></p>
   <h4>Année après année</h4>
-  <figure class="graphique">{{ barres | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="km² en feu par an autour de la {{ mot }} ; les valeurs sont dans « Voir les données »">{{ barres | safe }}</figure>
+  <details>
+    <summary>Voir les données</summary>
+    <table id="table-annees">
+      <thead><tr><th scope="col">Année</th><th scope="col" class="nombre">km² en feu</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </details>
   <h4>Les jours où ça a le plus brûlé</h4>
   <table id="table-jours">
     <thead><tr><th scope="col">Jour</th><th scope="col" class="nombre">km² en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Puissance (MW)</th><th scope="col" class="nombre">Plus proche</th></tr></thead>

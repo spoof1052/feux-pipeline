@@ -148,6 +148,10 @@ def test_un_trou_laisse_par_le_rattrapage_est_redemande(settings):
     client.calls.clear()
     ingest.run(settings, client=client, today=TODAY, pause_s=0)
     assert [c[0] for c in client.calls] == ["VIIRS_NOAA20_NRT"]  # le trou est comblé
+    # Une archive rechargée ne doit pas passer pour un capteur quotidien (« capteur muet »).
+    reprises = q(settings, "select distinct run_id from meta.ingestion_windows "
+        "where source = 'VIIRS_NOAA20_SP' and run_id <> 'histo'")  # fmt: skip
+    assert reprises and all("-historique-" in r for (r,) in reprises)
 
 
 def test_modis_and_viirs_share_raw_table(settings):

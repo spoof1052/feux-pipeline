@@ -18,7 +18,8 @@ ESSAIS=4
 BASE="${BASE:-data/feux.duckdb}"
 PAUSE="${PAUSE:-15}" # secondes, multipliées par le numéro de l'essai
 # Nom de la copie trouvée illisible à la restauration : la sauvegarde remplacera celle-là.
-ILLISIBLE="${BASE}.copie-illisible"
+# Hors de BASE : l'Australie restaure un fichier et en sauvegarde un autre.
+ILLISIBLE="data/.copie-illisible"
 
 # Copies entièrement envoyées, de la plus récente à la plus ancienne.
 lister() {

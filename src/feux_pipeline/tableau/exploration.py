@@ -437,7 +437,7 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _entite(ident: str, nom: str, geojson: str, tolerance: float, **props: Any) -> dict:
+def _entite(ident: str, nom: str, geojson: str, tolerance: float, **props: Any) -> dict[str, Any]:
     geometrie = json.loads(geojson)
     if tolerance:
         geometrie = carto.simplifier_geometrie(geometrie, tolerance)

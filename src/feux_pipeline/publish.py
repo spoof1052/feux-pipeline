@@ -44,6 +44,7 @@ from feux_pipeline import (
 from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.tableau.pays import AUSTRALIE
+from feux_pipeline.transform import Invocateur
 
 if TYPE_CHECKING:
     from dbt.cli.main import dbtRunnerResult
@@ -67,7 +68,7 @@ TABLES = (
     "agg_meteo_grands_feux",
 )
 # Propres à l'Australie, facultatives pour le site (une ancienne publication ne les a pas).
-TABLES_AUSTRALIE = ("fct_feux_declares_au",)
+TABLES_AUSTRALIE = (("metier", "fct_feux_declares_au"), ("nettoye", "int_jours_sans_satellite"))
 # Tables d'observabilité (étape 7) : santé du pipeline, publiée avec les données.
 TABLES_OBSERVABILITE = (
     "obs_executions",
@@ -103,7 +104,7 @@ def tables_publiees() -> list[tuple[str, str]]:
     """(schéma, table) de toutes les tables exportées."""
     propres = TABLES_AUSTRALIE if pays_courant() == "australie" else ()
     return (
-        [("metier", t) for t in (*TABLES, *propres)]
+        [*(("metier", t) for t in TABLES), *propres]
         + [("observabilite", t) for t in TABLES_OBSERVABILITE]
         + [("prediction", t) for t in TABLES_PREDICTION]
     )
@@ -116,7 +117,7 @@ BLOCKING = frozenset({"error", "fail", "runtime error"})
 class StepReport:
     name: str
     success: bool
-    statuses: Counter = field(default_factory=Counter)
+    statuses: Counter[str] = field(default_factory=Counter)
     failures: list[str] = field(default_factory=list)
 
 
@@ -133,7 +134,7 @@ def summarize(name: str, result: dbtRunnerResult) -> StepReport:
     return report
 
 
-def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]:
+def export_tables(db_path: Path, target: Path, manifest: dict[str, Any]) -> dict[str, int]:
     """Exporte les tables métier en Parquet, puis remplace l'ancienne publication d'un coup."""
     tmp = target.with_name(f"{target.name}.tmp-{uuid.uuid4().hex[:6]}")
     tmp.mkdir(parents=True)
@@ -181,7 +182,7 @@ class PublicationBloqueeError(RuntimeError):
     """Un contrôle bloquant a échoué : la publication précédente reste en place."""
 
 
-def controler(name: str, args: list[str], invoke: Callable | None = None) -> StepReport:
+def controler(name: str, args: list[str], invoke: Invocateur | None = None) -> StepReport:
     """Lance une commande dbt (par défaut `transform.invoke`) et résume son résultat."""
     log.info("Contrôle %s : dbt %s", name, " ".join(args))
     step = summarize(name, (invoke or transform.invoke)(args))
@@ -201,7 +202,7 @@ def controler(name: str, args: list[str], invoke: Callable | None = None) -> Ste
 
 
 def verifier_fraicheur(
-    settings: Settings, run_id: str, invoke: Callable | None = None
+    settings: Settings, run_id: str, invoke: Invocateur | None = None
 ) -> StepReport:
     """`dbt source freshness`, enregistré comme étape ; lève PublicationBloqueeError si en échec."""
     with observabilite.etape(settings.duckdb_path, run_id, "fraicheur") as suivi:
@@ -306,7 +307,7 @@ def etapes_facultatives(db: Path, run_id: str, etapes: str) -> None:
         )
 
 
-def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
+def run(settings: Settings, *, invoke: Invocateur = transform.invoke) -> int:
     """`feux-publish` : fraîcheur, build, publication, chaque étape enregistrée."""
     started = datetime.now(UTC)
     run_id = "cli-" + started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]

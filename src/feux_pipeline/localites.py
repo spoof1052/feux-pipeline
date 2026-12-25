@@ -98,7 +98,7 @@ def telecharger(
 def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = None) -> int:
     con = storage.connect(settings.duckdb_path)
     try:
-        nb = storage.scalaire(con, "select count(*) from raw.ref_communes_centres")
+        nb: int = storage.scalaire(con, "select count(*) from raw.ref_communes_centres")
         if nb and not force:
             log.info("Localités déjà chargées (%d), rien à faire", nb)
             return nb

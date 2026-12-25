@@ -1,5 +1,6 @@
 {% extends "base.html.j2" %}
 {% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import sigles %}
 {% macro table_alertes(lignes) %}
   <table>
     <thead><tr>
@@ -45,19 +46,19 @@
 <section aria-labelledby="titre-carte-alertes">
   <h3 id="titre-carte-alertes" class="visuellement-cache">Carte des feux en cours et des alertes</h3>
   <p class="aide">En rouge, les feux en cours ;{% if himawari is not none %} en carrés vides, les signaux à confirmer ;{% endif %} en jaune, les autres alertes des {{ jours_flux }} derniers jours. Plus le point est gros, plus le feu a brûlé.</p>
-  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre" role="group" aria-label="Carte des feux en cours et des alertes ; les mêmes feux sont dans les tableaux">{{ carte | safe }}</figure>
 </section>
 
 <section>
   <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
-  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région.</p>{% endif %}
+  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région. Et deux satellites : NOAA-20 passe deux fois par jour, Himawari-9 regarde sans arrêt mais voit moins bien. Leurs « dernières vues » peuvent donc différer de quelques jours. {{ sigles() }}</p>{% endif %}
 
   {% if en_cours %}
   <table>
     <thead><tr>
-      <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu</th>
+      <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu{% if himawari is not none %} (NOAA-20){% endif %}</th>
       <th scope="col" class="nombre">km² en feu (cumulés)</th><th scope="col" class="nombre">Surface touchée (km²)</th>
-      {% if himawari is none %}<th scope="col">Occupation du sol</th>{% else %}<th scope="col">Dernière heure vue</th><th scope="col" class="nombre">Heures actives (journée UTC)</th><th scope="col">Heure la plus intense</th>{% endif %}<th scope="col">Carte</th>
+      {% if himawari is none %}<th scope="col">Occupation du sol</th>{% else %}<th scope="col">Dernière heure vue (Himawari-9)</th><th scope="col" class="nombre">Heures actives (journée UTC)</th><th scope="col">Heure la plus intense</th>{% endif %}<th scope="col">Carte</th>
     </tr></thead>
     <tbody>
     {% for e in en_cours[:max_lignes if himawari is not none else none] %}

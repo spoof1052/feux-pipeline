@@ -21,7 +21,7 @@
   <h3 id="titre-classes">Selon la taille du feu</h3>
   <p class="aide">Les petits feux échappent presque tous aux satellites. Sous 1 ha, environ la moitié des feux « vus » le sont par hasard : un autre feu brûlait près de là au même moment.
     {% call info("Pourquoi") %}Un pixel couvre 14 ha (VIIRS) à 100 ha (MODIS), et un feu vite éteint peut se dérouler entre deux passages. « Dont par hasard » : le taux obtenu en décalant les dates d'un an (points chauds FIRMS, 2013-2024). Plus il est proche du taux, moins celui-ci veut dire quelque chose.{% endcall %}</p>
-  {% if barres_classes %}<figure class="graphique">{{ barres_classes | safe }}</figure>{% endif %}
+  {% if barres_classes %}<figure class="graphique" role="group" aria-label="Part des feux vus selon leur taille ; les valeurs sont dans le tableau">{{ barres_classes | safe }}</figure>{% endif %}
   <table>
     <thead><tr><th scope="col">Surface brûlée</th><th scope="col" class="nombre">Feux</th><th scope="col" class="nombre">Vus</th><th scope="col" class="nombre">Taux</th><th scope="col" class="nombre">Dont par hasard</th><th scope="col" class="nombre">Vus par MODIS</th><th scope="col" class="nombre">Vus par VIIRS (depuis 2012)</th><th scope="col" class="nombre">Vus par EFFIS seulement</th></tr></thead>
     <tbody>
@@ -50,7 +50,7 @@
   <h3 id="titre-annees">Année par année</h3>
   <p class="aide">Part des feux de 10 ha et plus vus par satellite, chaque année.
     {% call info("Lecture") %}La taille du point suit le nombre de feux : un petit point repose sur peu de feux et varie beaucoup d'une année à l'autre. VIIRS, en service depuis 2012, voit des feux plus petits que MODIS.{% endcall %}</p>
-  {% if courbe_annees %}<figure class="graphique">{{ courbe_annees | safe }}</figure>{% endif %}
+  {% if courbe_annees %}<figure class="graphique" role="group" aria-label="Part des feux vus chaque année ; les valeurs sont dans le tableau année par année">{{ courbe_annees | safe }}</figure>{% endif %}
   <details>
   <summary>Voir le tableau année par année</summary>
   <table>

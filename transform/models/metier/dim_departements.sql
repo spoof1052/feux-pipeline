@@ -6,7 +6,10 @@
 
 select
     d.code_departement,
-    d.nom_departement{% if pays() == 'australie' %} || ' (' || d.code_region || ')' as nom_departement{% endif %},
+    d.nom_departement{% if pays() == 'australie' %}
+        -- « ACT » et « South East NSW » le portent déjà.
+        || case when regexp_matches(d.nom_departement, '(^| )' || d.code_region || '$') then ''
+            else ' (' || d.code_region || ')' end as nom_departement{% endif %},
     d.code_region,
     r.nom_region,
     d.est_metropole,

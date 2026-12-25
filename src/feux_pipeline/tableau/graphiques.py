@@ -85,7 +85,7 @@ CONFIG_FIXE = {**CONFIG, "scrollZoom": False, "doubleClick": False}
 def html(fig: go.Figure, ident: str, *, fixe: bool = False) -> str:
     """Fragment HTML d'une figure (sans le JavaScript de Plotly)."""
     config = CONFIG_FIXE if fixe else CONFIG
-    return fig.to_html(full_html=False, include_plotlyjs=False, config=config, div_id=ident)
+    return str(fig.to_html(full_html=False, include_plotlyjs=False, config=config, div_id=ident))
 
 
 # Classes de la carte des départements : du crème (peu) au brun-rouge (beaucoup).
@@ -322,7 +322,7 @@ def carte_alertes(
     en_cours: list[dict[str, Any]],
     alertes: list[dict[str, Any]],
     jours_alertes: int,
-    signaux: list[dict[str, Any]] | tuple = (),
+    signaux: list[dict[str, Any]] | tuple[()] = (),
 ) -> go.Figure:
     """Départements en terre nue et un point par feu, sur le fond de la carte de l'accueil.
 
@@ -657,9 +657,9 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
     première série sont visibles, la page bascule de l'une à l'autre.
     Une valeur None (mois non collecté) laisse la case vide : ce n'est pas un zéro.
     """
-    hauteur = max(260, 26 * len(lignes) + 110)
+    hauteur = max(320, 26 * len(lignes) + 170)
     # Part de la hauteur de tracé pour la ligne France, et espace sous elle.
-    trace_h = hauteur - 50
+    trace_h = hauteur - 110
     lignes = [_deux_lignes(n) for n in lignes]
     part, ecart = 26 / trace_h, 16 / trace_h
     fig = go.Figure()
@@ -698,11 +698,12 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
                     z=z[1:],
                     customdata=notes[1:],
                     colorbar={
-                        "title": {"text": vue["libelle"], "side": "right"},
+                        # Sous la figure : à droite, elle prendrait un quart du téléphone.
+                        "title": {"text": vue["libelle"], "side": "bottom", "font": {"size": 11}},
+                        "orientation": "h",
                         "thickness": 12,
-                        "len": 1 - part - ecart,
                         "y": 0,
-                        "yanchor": "bottom",
+                        "yanchor": "top",
                     },
                 )
             )
@@ -711,7 +712,7 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
         yaxis2={"domain": [1 - part, 1], "showgrid": False},
     )
     # Les mois en haut de la figure, au-dessus de la ligne France.
-    fig.update_xaxes(showgrid=False, side="top", anchor="y2")
+    fig.update_xaxes(showgrid=False, side="top", anchor="y2", dtick=1)
     _mise_en_page(fig, hauteur)
     fig.update_layout(yaxis2_tickfont={"color": TEXTE, "weight": "bold"})
     return fig

@@ -79,7 +79,7 @@ def build_summary_path() -> Path:
     )
 
 
-def resumer_run_results(run_results: dict) -> dict[str, int]:
+def resumer_run_results(run_results: dict[str, Any]) -> dict[str, int]:
     """Nombre de nœuds dbt par statut (success, pass, warn, fail, error, skipped)."""
     return dict(Counter(str(r.get("status")).lower() for r in run_results.get("results", [])))
 
@@ -103,7 +103,7 @@ def resumer_run_results(run_results: dict) -> dict[str, int]:
         ),
     ],
 )
-def ingestion_firms(context: AssetExecutionContext) -> Iterator[MaterializeResult]:
+def ingestion_firms(context: AssetExecutionContext) -> Iterator[MaterializeResult[Any]]:
     settings = load_settings()
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "ingestion") as suivi:
         report = ingest.run(settings)
@@ -133,7 +133,7 @@ def ingestion_firms(context: AssetExecutionContext) -> Iterator[MaterializeResul
     group_name="ingestion",
     description="Contours des départements (data.gouv.fr), dans raw.ref_departements.",
 )
-def referentiel_departements(context: AssetExecutionContext) -> MaterializeResult:
+def referentiel_departements(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "departements") as suivi:
         nb = reference.run(settings)
@@ -148,7 +148,7 @@ def referentiel_departements(context: AssetExecutionContext) -> MaterializeResul
         "raw.ref_sites_industriels. Non bloquant : en cas d'échec, l'ancienne liste est gardée."
     ),
 )
-def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult:
+def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(
         settings.duckdb_path, context.run.run_id, "sites_industriels"
@@ -194,7 +194,7 @@ def referentiel_industriels(context: AssetExecutionContext) -> MaterializeResult
         ),
     ],
 )
-def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeResult]:
+def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeResult[Any]]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "bdiff") as suivi:
         try:
@@ -217,7 +217,7 @@ def feux_declares_bdiff(context: AssetExecutionContext) -> Iterator[MaterializeR
         "les contours déjà chargés sont gardés."
     ),
 )
-def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:
+def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "effis") as suivi:
         try:
@@ -238,7 +238,7 @@ def surfaces_brulees_effis(context: AssetExecutionContext) -> MaterializeResult:
         "elles, les épisodes restent sans type de feu."
     ),
 )
-def occupation_sol_clc(context: AssetExecutionContext) -> MaterializeResult:
+def occupation_sol_clc(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "occupation_sol") as suivi:
         try:
@@ -259,7 +259,7 @@ def occupation_sol_clc(context: AssetExecutionContext) -> MaterializeResult:
         "(raw.meteo_jour). Non bloquant."
     ),
 )
-def meteo_departements(context: AssetExecutionContext) -> MaterializeResult:
+def meteo_departements(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "meteo") as suivi:
         try:
@@ -319,7 +319,7 @@ def modeles_dbt(context: AssetExecutionContext, dbt: DbtCliResource) -> Iterator
         "et tous les contrôles bloquants passent."
     ),
 )
-def publication(context: AssetExecutionContext) -> MaterializeResult:
+def publication(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     started = datetime.now(UTC)
     statuts = json.loads(build_summary_path().read_text(encoding="utf-8"))
@@ -353,7 +353,7 @@ def publication(context: AssetExecutionContext) -> MaterializeResult:
         "novembre, ou quand le nombre de départements à météo complète change. Non bloquant."
     ),
 )
-def modele_risque(context: AssetExecutionContext) -> MaterializeResult:
+def modele_risque(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "prediction") as suivi:
         try:
@@ -385,7 +385,7 @@ def modele_risque(context: AssetExecutionContext) -> MaterializeResult:
         "Non bloquant : sans score, la table reste en place et le site affiche le dernier jour."
     ),
 )
-def risque_du_jour(context: AssetExecutionContext) -> MaterializeResult:
+def risque_du_jour(context: AssetExecutionContext) -> MaterializeResult[Any]:
     settings = load_settings(require_key=False)
     risque_jour.creer_table(settings)
     with observabilite.etape(settings.duckdb_path, context.run.run_id, "risque_jour") as suivi:

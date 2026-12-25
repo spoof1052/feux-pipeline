@@ -137,7 +137,7 @@ def test_entrainement_puis_rien_a_faire(settings):
 
     con = storage.connect(settings.duckdb_path)
     assert storage.scalaire(con, "select count(*) from meta.modele_risque") == 1
-    modele = prediction.charger_modele(con)
+    modele, _ = prediction.charger_modele(con)
     con.close()
     assert modele.n_features_in_ == len(prediction.FEATURES)
 
@@ -190,6 +190,43 @@ def test_reentrainement_quand_la_cible_change(settings):
     resultat = prediction.run(settings, now=lendemain)
     assert resultat["entraine"] is True and resultat["nb_departs"] < nb
     assert prediction.run(settings, now=lendemain)["entraine"] is False
+
+
+def test_modele_sans_mesure_de_fiabilite_est_refait(settings):
+    """Un modèle enregistré avant la correction des probabilités n'a pas de quoi l'appliquer."""
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    con.close()
+    maintenant = datetime(2021, 3, 1)
+    prediction.run(settings, now=maintenant)
+    con = storage.connect(settings.duckdb_path)
+    assert prediction.evaluation(con)["annees_test"] == [2016, 2017, 2018, 2019, 2020]
+    con.execute("update meta.modele_risque set scores = '{\"calibration\": []}'")
+    assert prediction.evaluation(con) is None
+    assert prediction.charger_modele(con)[1] == 1.0
+    con.close()
+    assert prediction.run(settings, now=maintenant)["entraine"] is True
+
+
+def test_une_annee_sans_depart_compte_dans_la_fiabilite(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    con.execute(
+        "update metier.fct_meteo_departement_jour set est_depart_grand_feu = false, "
+        "nb_departs_grands_feux = 0 where year(jour) = 2018"
+    )
+    mesures = prediction.evaluer(prediction.charger_features(con))
+    con.close()
+    assert 2018 in mesures["annees_test"] and 2018 not in mesures["par_annee"]
+    assert sum(c["jours"] for c in mesures["calibration"]) == 2 * (366 * 2 + 365 * 3)
+
+
+def test_correction_des_probabilites():
+    assert prediction.facteur_correction(40, 80.0) == 0.5
+    assert prediction.facteur_correction(prediction.MIN_DEPARTS_CORRECTION - 1, 80.0) == 1.0
+    assert prediction.corriger(np.array([0.2, 0.8]), 2.0).tolist() == [0.4, 1.0]
 
 
 def test_sans_occupation_du_sol(settings):

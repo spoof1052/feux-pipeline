@@ -62,7 +62,7 @@ def secheresse(pub: Publication) -> dict[str, Any] | None:
             graphiques.barres_horizontales(
                 [ligne["classe_jours_sans_pluie"] for ligne in saison_],
                 [ligne["departs_pour_1000_jours"] for ligne in saison_],
-                "Départs de grands feux pour 1 000 jours (juin à octobre)",
+                "Départs pour 1 000 jours (juin-oct.)",
                 ",.1f",
             ),
             "secheresse-grands-feux",
@@ -70,6 +70,23 @@ def secheresse(pub: Publication) -> dict[str, Any] | None:
         if saison_
         else None,
     }
+
+
+def _lignes_bandes(bandes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Le tableau sous le graphique des bandes : dates lisibles et total de chaque saison."""
+    return [
+        {
+            "nom": nom,
+            **{c: graphiques.jour_lisible(j) for c, j in zip(BORNES, js, strict=True)},
+            "total": total,
+        }
+        for nom, *js, total in zip(
+            bandes.get("noms", bandes["annees"]),
+            *(bandes[c] for c in BORNES),
+            bandes["total"],
+            strict=True,
+        )
+    ]
 
 
 def saison(pub: Publication) -> dict[str, Any]:
@@ -95,6 +112,7 @@ def saison(pub: Publication) -> dict[str, Any]:
             "html": graphiques.html(graphiques.bandes_saison(bandes), "debut-saison", fixe=True),
             "resume": resume_bandes(bandes),
             "instrument": bandes["instrument"],
+            "lignes": _lignes_bandes(bandes),
         }
     return {
         "periode": periode(pub),
@@ -209,16 +227,7 @@ def saison_australie(pub: Publication) -> dict[str, Any]:
                 "fin": graphiques.jour_lisible(round(statistics.median(bandes["fin"]))),
                 "record": max(zip(bandes["total"], bandes["noms"], strict=True))[1],
                 "nb": len(bandes["noms"]),
-                "lignes": [
-                    {
-                        "nom": nom,
-                        **{c: graphiques.jour_lisible(j) for c, j in zip(BORNES, js, strict=True)},
-                        "total": total,
-                    }
-                    for nom, *js, total in zip(
-                        bandes["noms"], *(bandes[c] for c in BORNES), bandes["total"], strict=True
-                    )
-                ],
+                "lignes": _lignes_bandes(bandes),
             }
     return {
         "periode": periode(pub),

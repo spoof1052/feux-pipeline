@@ -21,9 +21,9 @@ import logging
 import os
 import shutil
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -100,7 +100,7 @@ LICENCES = (
 )
 
 
-def exporter_geoparquet(publication: Path, dossier: Path) -> list[dict]:
+def exporter_geoparquet(publication: Path, dossier: Path) -> list[dict[str, Any]]:
     """Écrit une couche GeoParquet par table principale ; renvoie le catalogue."""
     dossier.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
@@ -150,7 +150,9 @@ def _taille(octets: int) -> str:
     return f"{octets / 1_048_576:.1f} Mo" if octets >= 1_048_576 else f"{octets // 1024} Ko"
 
 
-def page_catalogue(catalogue: list[dict], manifeste: dict, doc_dbt: bool) -> str:
+def page_catalogue(
+    catalogue: list[dict[str, Any]], manifeste: dict[str, Any], doc_dbt: bool
+) -> str:
     """Page `donnees/index.html` : ce qui est téléchargeable, et comment le lire."""
     e = html.escape
     lignes = "\n".join(
@@ -220,7 +222,7 @@ projet : feux déclarés croisés avec les détections satellite.</p>
 """
 
 
-def generer_doc_dbt(sortie: Path, invoke: Callable = transform.invoke) -> bool:
+def generer_doc_dbt(sortie: Path, invoke: transform.Invocateur = transform.invoke) -> bool:
     """`dbt docs generate --static`, copié dans `sortie/index.html`. Faux en cas d'échec."""
     resultat = invoke(["docs", "generate", "--static"])
     projet = Path(os.environ.get("DBT_PROJECT_DIR", transform.DEFAULT_PROJECT_DIR))
@@ -235,8 +237,12 @@ def generer_doc_dbt(sortie: Path, invoke: Callable = transform.invoke) -> bool:
 
 
 def construire(
-    publication: Path, site: Path, *, doc_dbt: bool = True, invoke: Callable = transform.invoke
-) -> list[dict]:
+    publication: Path,
+    site: Path,
+    *,
+    doc_dbt: bool = True,
+    invoke: transform.Invocateur = transform.invoke,
+) -> list[dict[str, Any]]:
     manifeste = json.loads((publication / "manifest.json").read_text(encoding="utf-8"))
     catalogue = exporter_geoparquet(publication, site / "donnees" / "geo")
     # La documentation est un plus : son échec ne doit pas empêcher la mise en ligne du site.

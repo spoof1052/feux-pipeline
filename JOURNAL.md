@@ -875,9 +875,11 @@ Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet
 
 - Une sauvegarde introuvable arrête l'exécution au lieu de repartir de zéro ; une copie abîmée est remplacée, jamais la bonne.
 - `site.yml` est le seul workflow qui met en ligne, et il a sa propre alerte. Chaque pays surveille l'âge des données de l'autre (36 h). Le site affiche lui-même un retard de plus de 36 h.
-- Un rattrapage interrompu ne peut plus laisser de trou. Une étape facultative en échec apparaît dans le rapport et sur la page Santé.
+- Un rattrapage interrompu est redemandé jusqu'à cinq fois ; ensuite, un contrôle dbt signale le trou. Une étape facultative en échec apparaît dans le rapport et sur la page Santé.
 
 **Données australiennes.** Jours sans satellite, feux déclarés mal datés, noms de la carte : mesures avant et après dans le [cahier des charges, § 9 septies](docs/cahier-des-charges-australie.md). Les totaux français ne changent pas.
+
+**Probabilités du modèle français.** Testées sur 2016-2026, années sans aucun grand feu comprises (2018 et 2024, oubliées jusque-là), les niveaux « Élevé » et « Très élevé » annonçaient deux fois trop de départs (58,8 pour 29). Chaque prévision est maintenant multipliée par le rapport observés / annoncés des années précédentes (0,70 aujourd'hui) : 31,7 annoncés pour 25 observés. J'ai écarté la régression logistique, essayée sur les mêmes années : elle laissait 47,8 annoncés pour 28. En contrepartie, 37 % des départs tombent un jour « Faible » (34 % avant), et la page le dit en haut. L'Australie n'est pas corrigée : ses probabilités sont déjà justes, et la correction les dégradait.
 
 **Égalités, les deux pays.** Trente feux français à cheval sur deux départements, à parts égales, pouvaient changer de département d'un jour à l'autre : dbt prenait l'un ou l'autre au hasard. Même chose pour le nom de l'usine la plus proche quand deux noms sont à la même adresse. Une règle fixe départage maintenant ; deux calculs de suite donnent le même résultat.
 

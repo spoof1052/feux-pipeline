@@ -48,7 +48,7 @@ class RetryPolicy:
     def delay(self, attempt: int, error: Exception) -> float:
         if isinstance(error, FirmsRateLimitError):
             return self.rate_limit_delay_s
-        return min(self.base_delay_s * 2 ** (attempt - 1), self.max_delay_s)
+        return min(self.base_delay_s * 2.0 ** (attempt - 1), self.max_delay_s)
 
 
 def build_url(map_key: str, source: str, bbox: str, day_range: int, start: date) -> str:

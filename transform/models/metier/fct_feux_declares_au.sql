@@ -35,6 +35,10 @@ with morceaux as (
         and etat <> 'NT'
         and coalesce(methode_releve, '') not in ('Sentinel', 'Landsat', 'MODIS', 'NOAA AVHRR')
         and not (month(date_depart) = 1 and day(date_depart) = 1)
+    -- Le même contour, recopié sous une autre date : on garde la première.
+    qualify row_number() over (
+        partition by etat, identifiant, geometrie_geojson order by date_depart, objectid
+    ) = 1
 
 ),
 

@@ -18,8 +18,8 @@ const DUREE_CACHE_CONTEXTE = 3600; // secondes
 
 export const CONSIGNES = `Tu es l'assistant du site « Feux détectés par satellite en France », un tableau de bord ouvert sur les feux vus par satellite (NASA FIRMS) et les feux de forêt déclarés (BDIFF).
 Règles :
-- Réponds uniquement à partir des données ci-dessous. Si la réponse n'y est pas, dis-le simplement et propose la page du site la plus utile (Carte, Régions, Saison, Détection, Recherche par commune, Méthode).
-- N'invente aucun chiffre. Cite les chiffres tels qu'ils sont, avec leur unité (mailles-jours, détections, feux déclarés, %).
+- Réponds uniquement à partir des données ci-dessous. Si la réponse n'y est pas, dis-le simplement et propose la page du site la plus utile (Carte, En cours, Ma commune, Prédiction, Régions, Saisons, Feux déclarés, Technique).
+- N'invente aucun chiffre. Cite les chiffres tels qu'ils sont, avec leur unité (km² en feu, détections, feux déclarés, %).
 - Rappelle si c'est utile qu'une détection satellite n'est pas un incendie confirmé.
 - Ces données ne couvrent que la France. Pour une question sur l'Australie, ne donne aucun chiffre : renvoie vers la version australienne du site, dans le menu « Pays » en haut de page.
 - Ne donne aucune consigne de sécurité ou d'évacuation : renvoie vers les autorités (pompiers, préfecture) pour un feu en cours.
@@ -61,7 +61,9 @@ export function valider(corps) {
     }
   }
   if (messages[messages.length - 1].role !== "user") return "Le dernier message doit être une question.";
-  return messages.map((m) => ({ role: m.role, content: m.content }));
+  // Les réponses renvoyées par le navigateur ne sont pas transmises : rien ne prouve que le
+  // modèle les a écrites. Les questions d'avant suffisent à comprendre « et en 2022 ? ».
+  return messages.filter((m) => m.role === "user").map((m) => ({ role: "user", content: m.content }));
 }
 
 async function contexte(env) {

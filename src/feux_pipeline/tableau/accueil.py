@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from feux_pipeline.tableau import carto, exploration, graphiques
-from feux_pipeline.tableau.commun import periode, taux
+from feux_pipeline.tableau.commun import jours_absents, periode, taux
 from feux_pipeline.tableau.donnees import Publication
 from feux_pipeline.tableau.exploration import MOIS_ETE
 from feux_pipeline.tableau.feux import JOURS_CARTE
@@ -33,6 +33,7 @@ def vue_ensemble(pub: Publication) -> dict[str, Any]:
     nb_departements_touches = sum(1 for d in par_dep if d["mailles"] > 0)
     return {
         "periode": per,
+        "jours_absents": jours_absents(pub),
         "nb_departements_touches": nb_departements_touches,
         # Sur 26 ans, tous les départements ont brûlé au moins une fois : le chiffre utile
         # est celui des derniers jours.

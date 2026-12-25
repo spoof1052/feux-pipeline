@@ -64,6 +64,12 @@ def fiabilite(pub: Publication) -> dict[str, Any] | None:
         if "sud" in zones
         else None,
         "zones": zones,
+        "echecs": [
+            {"zone": nom, "annee": annee}
+            for nom, z in zones.items()
+            for annee, v in z["par_annee"].items()
+            if v and v["modele"] <= v["reference"]
+        ],
     }
 
 

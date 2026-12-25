@@ -10,6 +10,7 @@
   </label>
   <label>Année
     <select id="filtre-annee">
+      {% if pays.code == "france" and filtres.annees[-1] > 2012 %}<option value="depuis-2012" selected>Depuis 2012 (satellites VIIRS)</option>{% endif %}
       <option value="">Toutes ({{ filtres.annees[0] }}-{{ filtres.annees[-1] }})</option>
       {% for a in filtres.annees | reverse %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
     </select>

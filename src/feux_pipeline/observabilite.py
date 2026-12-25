@@ -125,7 +125,7 @@ def etape(db_path: Path, run_id: str, nom: str) -> Iterator[Etape]:
     )
 
 
-def enregistrer_resultats_dbt(db_path: Path, run_id: str, run_results: dict) -> int:
+def enregistrer_resultats_dbt(db_path: Path, run_id: str, run_results: dict[str, Any]) -> int:
     """Copie le fichier run_results.json de dbt dans meta.resultats_dbt."""
     genere_le = run_results.get("metadata", {}).get("generated_at")
     execute_le = (
@@ -133,7 +133,7 @@ def enregistrer_resultats_dbt(db_path: Path, run_id: str, run_results: dict) -> 
         if genere_le
         else datetime.now(UTC)
     ).replace(tzinfo=None)
-    lignes: dict[str, list] = {}  # par unique_id : un nœud n'apparaît qu'une fois par run
+    lignes: dict[str, list[Any]] = {}  # par unique_id : un nœud n'apparaît qu'une fois par run
     for r in run_results.get("results", []):
         unique_id = r.get("unique_id") or "?"
         # model.feux.<nom>, test.feux.<nom>.<empreinte>, unit_test.feux.<modèle>.<nom>
