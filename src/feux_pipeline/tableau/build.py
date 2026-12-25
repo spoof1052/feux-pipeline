@@ -117,6 +117,13 @@ def date_fr(valeur: date | datetime | str | None) -> str:
 HOTE_TUILES = "https://data.geopf.fr"  # fond IGN de « Ma commune », seule ressource externe
 SCRIPT_EN_LIGNE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL)
 BALISE_CSP = "<!-- csp -->"
+BALISE_PLOTLY = "<!-- plotly -->"
+SCRIPT_PLOTLY = '<script src="plotly.min.js"></script>'
+
+
+def charger_plotly(html: str) -> str:
+    """Charge Plotly (1,4 Mo compressé) dans les seules pages qui ont un graphique."""
+    return html.replace(BALISE_PLOTLY, SCRIPT_PLOTLY if "Plotly.newPlot" in html else "")
 
 
 def empreintes_scripts(html: str) -> list[str]:
@@ -230,7 +237,7 @@ def url_site() -> str:
 
 # Australie : les détections et les mailles-jours sont trop lourdes pour le site (30 Mo par an
 # pour ces dernières) ; elles restent dans la release « donnees-australie » et chez FIRMS.
-TABLES_AUSTRALIE = (
+TABLES_A_TELECHARGER_AUSTRALIE = (
     "dim_departements",
     "dim_regions",
     "agg_feux_jour_departement",
@@ -244,7 +251,7 @@ def tables_a_telecharger(pub: Publication) -> list[str]:
     if courant().code == "france":
         return [*TABLES, *(t for t in TABLES_PREDICTION if pub.a_table(t))]
     return [
-        *TABLES_AUSTRALIE,
+        *TABLES_A_TELECHARGER_AUSTRALIE,
         *(t for t in ("fct_feux_declares_au", "himawari_suivi") if pub.a_table(t)),
     ]
 
@@ -287,12 +294,10 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         ecrites = []
         for page in pages_du_pays:
             contexte = page.contexte(pub)
-            html = securiser(
-                env.get_template(page.gabarit).render(
-                    {**commun, **contexte, "page": page, "liens_pays": liens_pays(page.fichier)}
-                ),
-                chat_url,
+            html = env.get_template(page.gabarit).render(
+                {**commun, **contexte, "page": page, "liens_pays": liens_pays(page.fichier)}
             )
+            html = securiser(charger_plotly(html), chat_url)
             (tmp / page.fichier).write_text(html, encoding="utf-8")
             ecrites.append(sortie / page.fichier)
             log.info("Page %s générée (%d Ko)", page.fichier, len(html.encode()) // 1024)
@@ -302,6 +307,12 @@ def generer(publication: Path, sortie: Path) -> list[Path]:
         )
         # Résumé des données lu par le proxy du chat (publié même sans chat : il est court).
         if pays.code == "france":
+            # GitHub Pages sert ce fichier pour toute adresse inconnue, à n'importe quelle
+            # profondeur : ses liens partent donc de la racine du site.
+            racine = urlsplit(url_site()).path or "/"
+            (tmp / "404.html").write_text(
+                env.get_template("404.html.j2").render(racine=racine), encoding="utf-8"
+            )
             (tmp / "donnees" / contexte_ia.FICHIER).write_text(
                 contexte_ia.resume(pub), encoding="utf-8"
             )

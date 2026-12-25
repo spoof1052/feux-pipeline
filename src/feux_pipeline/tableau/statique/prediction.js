@@ -23,7 +23,7 @@
     t[0] = t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ESPACE);
     return t.join(",");
   }
-  // Comme pages._une_chance_sur.
+  // Comme risque._une_chance_sur.
   function chance(p) {
     if (p <= 0) return "moins de 1 sur 1 000 000";
     var n = 1 / p;
@@ -36,6 +36,8 @@
     var t = iso.split("-").map(Number);
     return (t[2] === 1 ? "1er" : t[2]) + " " + MOIS[t[1] - 1] + " " + t[0];
   }
+  // « Gard (30) » ; en Australie, le code ne dit rien au lecteur.
+  function nom(code) { return (D.noms[code] || code) + (D.sansCode ? "" : " (" + code + ")"); }
   function texte(id, valeur) {
     var el = document.getElementById(id);
     if (el) el.textContent = valeur;
@@ -52,15 +54,20 @@
       if (!l) return;
       codes.push(c);
       z.push(l[1]);
-      textes.push("<b>" + (D.noms[c] || c) + "</b> (" + c + ")<br>Risque " +
+      textes.push("<b>" + nom(c) + "</b><br>Risque " +
         D.niveaux[l[1]].toLowerCase() + " (" + chance(l[2]) + ")");
     });
-    Plotly.restyle(g, { locations: [codes], z: [z], text: [textes] }, [0]);
+    var haut = D.niveaux.length - 1; // « Très élevé » : contour clair, comme graphiques.carte_niveaux
+    Plotly.restyle(g, {
+      locations: [codes], z: [z], text: [textes],
+      "marker.line.color": [z.map(function (k) { return k === haut ? "#ecebe9" : "#45484f"; })],
+      "marker.line.width": [z.map(function (k) { return k === haut ? 1.5 : 0.6; })]
+    }, [0]);
     if (g.data.length > 1) {
       var sans = tous.filter(function (c) { return !avec[c]; });
       Plotly.restyle(g, {
         locations: [sans], z: [sans.map(function () { return 0; })],
-        text: [sans.map(function (c) { return "<b>" + (D.noms[c] || c) + "</b> (" + c + ")<br>pas de score"; })]
+        text: [sans.map(function (c) { return "<b>" + nom(c) + "</b><br>pas de score"; })]
       }, [1]);
     }
   }
@@ -72,7 +79,7 @@
     lignes.forEach(function (l) {
       var tr = document.createElement("tr");
       var valeurs = [
-        (D.noms[l[0]] || l[0]) + " (" + l[0] + ")", D.niveaux[l[1]], [chance(l[2])],
+        nom(l[0]), D.niveaux[l[1]], [chance(l[2])],
         [nombre(l[3], 1)], [nombre(l[4])], [nombre(l[5])], [nombre(l[6])], [nombre(l[7])]
       ];
       valeurs.forEach(function (v) {

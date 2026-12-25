@@ -127,3 +127,32 @@ def test_run_remplace_purge_et_garde_jour_en_echec(settings):
     assert ("ancien",) in rows
     assert ("nouveau",) in rows
     assert ("vieux",) not in rows
+
+
+def test_un_jour_charge_trop_tot_est_redemande(settings):
+    """Trois jours sans exécution : le jour chargé en cours de route n'est pas complet."""
+    jour = date(2026, 12, 20)
+    con = storage.connect(settings.duckdb_path)
+    con.execute(himawari.DDL)
+    for d, charge in (
+        (jour, datetime(2026, 12, 20, 10)),
+        (jour - timedelta(1), datetime(2026, 12, 23)),
+    ):
+        con.execute(
+            "insert into raw.himawari_detections values (?, -30, 130, ?, 1, '', '', null, ?, ?)",
+            [str(d), datetime.combine(d, datetime.min.time()), d, charge],
+        )
+    con.close()
+    demandes = []
+
+    def handler(request):
+        demandes.append(request.url.params["cql_filter"][13:23])
+        return httpx.Response(
+            200,
+            text="id,latitude,longitude,datetime,power,confidence,australian_state,load_dt\n",
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        himawari.run(settings, http=client, aujourd_hui=date(2026, 12, 24))
+    assert jour.isoformat() in demandes
+    assert (jour - timedelta(1)).isoformat() not in demandes

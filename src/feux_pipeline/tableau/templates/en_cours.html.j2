@@ -1,5 +1,27 @@
 {% extends "base.html.j2" %}
 {% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import sigles %}
+{% macro table_alertes(lignes) %}
+  <table>
+    <thead><tr>
+      <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
+      <th scope="col" class="nombre">km² en feu</th>{% if himawari is none %}<th scope="col">Occupation du sol</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for e in lignes %}
+      <tr>
+        <td>{{ e.date_alerte | date_fr }}</td>
+        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors " ~ pays.dep }}</a></td>
+        <td>{{ e.date_debut | date_fr }}</td>
+        <td>{{ e.date_fin | date_fr }}</td>
+        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
+        {% if himawari is none %}<td>{{ e.type_feu or "inconnue" }}</td>{% endif %}
+
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 {% block contenu %}
 <h2>Feux en cours</h2>
 <p class="aide">
@@ -8,23 +30,35 @@
   {% call info("Flux RSS") %}Page recalculée chaque jour. Le flux RSS se colle dans un lecteur de flux (Feedly, Thunderbird…) pour recevoir chaque nouvelle alerte.{% endcall %}
 </p>
 
+<aside class="limite">
+  {% if pays.code == "australie" %}
+  <strong>Ce n'est pas un outil d'urgence.</strong> En danger, appelez le 000. Pour les alertes officielles, suivez le service d'incendie de votre État.
+  {% call info("Ce qui déclenche une alerte") %}Un feu d'au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical) touchés en cumulant ses jours, vu par NOAA-20, hors terres agricoles. Le satellite passe quelques fois par jour et la page est publiée une fois par jour.{% endcall %}
+  {% else %}
+  <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
+  {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">Environ la moitié des alertes de l'année sont des écobuages, surtout en février et mars, souvent autorisés : le flux les annonce comme « Écobuage probable ». Les satellites passent quelques fois par jour et la page est publiée une fois par jour.</span>{% endcall %}
+  {% endif %}
+</aside>
+
 {% if fin is none %}
 <p>Pas encore de données.</p>
 {% else %}
 <section aria-labelledby="titre-carte-alertes">
   <h3 id="titre-carte-alertes" class="visuellement-cache">Carte des feux en cours et des alertes</h3>
   <p class="aide">En rouge, les feux en cours ;{% if himawari is not none %} en carrés vides, les signaux à confirmer ;{% endif %} en jaune, les autres alertes des {{ jours_flux }} derniers jours. Plus le point est gros, plus le feu a brûlé.</p>
-  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre" role="group" aria-label="Carte des feux en cours et des alertes ; les mêmes feux sont dans les tableaux">{{ carte | safe }}</figure>
 </section>
 
 <section>
   <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
+  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région. Et deux satellites : NOAA-20 passe quelques fois par jour, Himawari-9 regarde sans arrêt mais voit moins bien. Leurs « dernières vues » peuvent donc différer de quelques jours. {{ sigles() }}</p>{% endif %}
+
   {% if en_cours %}
   <table>
     <thead><tr>
-      <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu</th>
+      <th scope="col">Feu</th><th scope="col">Début</th><th scope="col">Dernier jour vu{% if himawari is not none %} (NOAA-20){% endif %}</th>
       <th scope="col" class="nombre">km² en feu (cumulés)</th><th scope="col" class="nombre">Surface touchée (km²)</th>
-      {% if himawari is none %}<th scope="col">Occupation du sol</th>{% else %}<th scope="col">Dernière heure vue</th><th scope="col" class="nombre">Heures actives (journée UTC)</th><th scope="col">Heure la plus intense</th>{% endif %}<th scope="col">Carte</th>
+      {% if himawari is none %}<th scope="col">Occupation du sol</th>{% else %}<th scope="col">Dernière heure vue (Himawari-9)</th><th scope="col" class="nombre">Heures actives (journée UTC)</th><th scope="col">Heure la plus intense</th>{% endif %}<th scope="col">Carte</th>
     </tr></thead>
     <tbody>
     {% for e in en_cours[:max_lignes if himawari is not none else none] %}
@@ -84,7 +118,7 @@
     <tbody>
     {% for s in himawari.signaux[:max_lignes] %}
       <tr>
-        <td>{{ s.nom_departement }}</td>
+        <td>{{ s.nom_departement }} ({{ s.code_region }})</td>
         <td>{{ "%.2f" | format(s.latitude) }}, {{ "%.2f" | format(s.longitude) }}</td>
         <td>{{ s.debut.strftime("%d/%m, %H h %M") }}</td>
         <td>{{ s.fin.strftime("%d/%m, %H h %M") }}</td>
@@ -103,38 +137,16 @@
 <section>
   <h3>Alertes des {{ jours_flux }} derniers jours</h3>
   {% if recentes %}
-  <table>
-    <thead><tr>
-      <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
-      <th scope="col" class="nombre">km² en feu</th>{% if himawari is none %}<th scope="col">Occupation du sol</th>{% endif %}
-    </tr></thead>
-    <tbody>
-    {% for e in recentes[:max_lignes if himawari is not none else none] %}
-      <tr>
-        <td>{{ e.date_alerte | date_fr }}</td>
-        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors " ~ pays.dep }}</a></td>
-        <td>{{ e.date_debut | date_fr }}</td>
-        <td>{{ e.date_fin | date_fr }}</td>
-        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
-        {% if himawari is none %}<td>{{ e.type_feu or "inconnue" }}</td>{% endif %}
-
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  {{ table_alertes(recentes[:max_alertes]) }}
+  {% if recentes | length > max_alertes %}
+  <details>
+    <summary>Voir {{ (recentes | length - max_alertes) | nombre }} alerte(s) plus ancienne(s)</summary>
+    {{ table_alertes(recentes[max_alertes:]) }}
+  </details>
+  {% endif %}
   {% else %}
   <p>Aucune alerte.</p>
   {% endif %}
 </section>
 {% endif %}
-
-<aside class="limite">
-  {% if pays.code == "australie" %}
-  <strong>Ce n'est pas un outil d'urgence.</strong> En danger, appelez le 000. Pour les alertes officielles, suivez le service d'incendie de votre État.
-  {% call info("Ce qui déclenche une alerte") %}Un feu d'au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical) touchés en cumulant ses jours, vu par NOAA-20, hors terres agricoles. Le satellite passe quelques fois par jour et la page est publiée une fois par jour.{% endcall %}
-  {% else %}
-  <strong>Ce n'est pas un outil d'urgence.</strong> En cas de feu, appelez le 18 ou le 112.
-  {% call info("Ce qui déclenche une alerte") %}<span class="ligne">Un feu en végétation naturelle (forêt, lande, maquis, garrigue, d'après Corine Land Cover 2018) d'au moins {{ seuils.vegetation }} km² touchés en cumulant ses jours, ou tout feu non agricole d'au moins {{ seuils.tous }} km². Les brûlages agricoles n'alertent jamais.</span><span class="ligne">Environ la moitié des alertes de l'année sont des écobuages, surtout en février et mars, souvent autorisés : le flux les annonce comme « Écobuage probable ». Les satellites passent quelques fois par jour et la page est publiée une fois par jour.</span>{% endcall %}
-  {% endif %}
-</aside>
 {% endblock %}

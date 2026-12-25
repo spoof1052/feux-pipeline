@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 from typing import Any
 
 from feux_pipeline.tableau.pays import courant
@@ -23,10 +24,10 @@ def _distance_segment(p: list[float], a: list[float], b: list[float]) -> float:
     (px, py), (ax, ay), (bx, by) = p[:2], a[:2], b[:2]
     dx, dy = bx - ax, by - ay
     if dx == 0 and dy == 0:
-        return ((px - ax) ** 2 + (py - ay) ** 2) ** 0.5
+        return math.hypot(px - ax, py - ay)
     t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
     cx, cy = ax + t * dx, ay + t * dy
-    return ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+    return math.hypot(px - cx, py - cy)
 
 
 def douglas_peucker(points: list[list[float]], tolerance: float) -> list[list[float]]:
@@ -65,7 +66,7 @@ def _anneau(anneau: list[list[float]], tolerance: float) -> list[list[float]] | 
     return arrondi
 
 
-def _polygone(polygone: list, tolerance: float) -> list | None:
+def _polygone(polygone: list[Any], tolerance: float) -> list[Any] | None:
     exterieur = _anneau(polygone[0], tolerance)
     if exterieur is None:
         return None
@@ -73,7 +74,9 @@ def _polygone(polygone: list, tolerance: float) -> list | None:
     return [exterieur, *trous]
 
 
-def simplifier_geometrie(geometrie: dict[str, Any], tolerance: float = TOLERANCE_DEG) -> dict:
+def simplifier_geometrie(
+    geometrie: dict[str, Any], tolerance: float = TOLERANCE_DEG
+) -> dict[str, Any]:
     """Simplifie un Polygon ou MultiPolygon GeoJSON.
 
     Si tous les morceaux disparaissent (département minuscule à cette tolérance), on garde
@@ -128,7 +131,7 @@ def orienter_pour_d3(geometrie: dict[str, Any]) -> dict[str, Any]:
     sauf la zone, et chaque point du monde serait « dedans ».
     """
 
-    def polygone(p: list) -> list:
+    def polygone(p: list[Any]) -> list[Any]:
         return [a if (_aire_signee(a) < 0) == (i == 0) else a[::-1] for i, a in enumerate(p)]
 
     if geometrie["type"] == "Polygon":

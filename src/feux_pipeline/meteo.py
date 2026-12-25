@@ -38,7 +38,8 @@ import httpx
 
 from feux_pipeline import storage
 from feux_pipeline.bdiff import centre_geometrie, est_metropole
-from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
+from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.tableau.pays import courant
 
 log = logging.getLogger("feux_pipeline.meteo")
 
@@ -51,10 +52,6 @@ VARIABLES = {
     "et0_fao_evapotranspiration": "evapotranspiration_mm",
     "vapour_pressure_deficit_max": "deficit_vapeur_max_kpa",
 }
-# Premier jour des données FIRMS : la météo avant ne sert à rien.
-DEBUT = date(2000, 11, 1)
-# NOAA-20 commence le 1er avril 2018 ; un mois de plus pour les cumuls sur 30 jours.
-DEBUT_AUSTRALIE = date(2018, 3, 1)
 # La réanalyse est publiée avec quelques jours de retard, puis consolidée : on redemande
 # toujours les derniers jours.
 RECOUVREMENT_JOURS = 10
@@ -67,7 +64,7 @@ PAUSE_MINUTE_S = 61.0
 
 
 def debut_meteo() -> date:
-    return DEBUT_AUSTRALIE if pays_courant() == "australie" else DEBUT
+    return courant().debut_meteo
 
 
 class MeteoError(RuntimeError):

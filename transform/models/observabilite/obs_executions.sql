@@ -27,6 +27,8 @@ par_execution as (
         bool_or(statut = 'avertissement') as a_avertissement,
         string_agg(etape, ', ' order by debut)
             filter (where statut in ('echec', 'bloque')) as etapes_en_echec,
+        string_agg(etape, ', ' order by debut)
+            filter (where statut = 'avertissement') as etapes_en_avertissement,
         max(fin) filter (where etape = 'ingestion') as fin_ingestion,
         max(cast(json_extract_string(details, '$.lignes_nouvelles') as bigint))
             filter (where etape = 'ingestion') as nouvelles_detections,
@@ -78,6 +80,7 @@ select
     end as statut,
     e.a_avertissement as avec_avertissement,
     e.etapes_en_echec,
+    e.etapes_en_avertissement,
     e.erreur,
     e.nb_etapes,
     e.nouvelles_detections,

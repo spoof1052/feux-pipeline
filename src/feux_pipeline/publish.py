@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import shutil
 import sys
 import uuid
@@ -43,6 +44,7 @@ from feux_pipeline import (
 from feux_pipeline.bdiff import SOURCE_BDIFF
 from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
 from feux_pipeline.tableau.pays import AUSTRALIE
+from feux_pipeline.transform import Invocateur
 
 if TYPE_CHECKING:
     from dbt.cli.main import dbtRunnerResult
@@ -66,7 +68,7 @@ TABLES = (
     "agg_meteo_grands_feux",
 )
 # Propres à l'Australie, facultatives pour le site (une ancienne publication ne les a pas).
-TABLES_AUSTRALIE = ("fct_feux_declares_au",)
+TABLES_AUSTRALIE = (("metier", "fct_feux_declares_au"), ("nettoye", "int_jours_sans_satellite"))
 # Tables d'observabilité (étape 7) : santé du pipeline, publiée avec les données.
 TABLES_OBSERVABILITE = (
     "obs_executions",
@@ -102,7 +104,7 @@ def tables_publiees() -> list[tuple[str, str]]:
     """(schéma, table) de toutes les tables exportées."""
     propres = TABLES_AUSTRALIE if pays_courant() == "australie" else ()
     return (
-        [("metier", t) for t in (*TABLES, *propres)]
+        [*(("metier", t) for t in TABLES), *propres]
         + [("observabilite", t) for t in TABLES_OBSERVABILITE]
         + [("prediction", t) for t in TABLES_PREDICTION]
     )
@@ -115,7 +117,7 @@ BLOCKING = frozenset({"error", "fail", "runtime error"})
 class StepReport:
     name: str
     success: bool
-    statuses: Counter = field(default_factory=Counter)
+    statuses: Counter[str] = field(default_factory=Counter)
     failures: list[str] = field(default_factory=list)
 
 
@@ -132,7 +134,7 @@ def summarize(name: str, result: dbtRunnerResult) -> StepReport:
     return report
 
 
-def export_tables(db_path: Path, target: Path, manifest: dict) -> dict[str, int]:
+def export_tables(db_path: Path, target: Path, manifest: dict[str, Any]) -> dict[str, int]:
     """Exporte les tables métier en Parquet, puis remplace l'ancienne publication d'un coup."""
     tmp = target.with_name(f"{target.name}.tmp-{uuid.uuid4().hex[:6]}")
     tmp.mkdir(parents=True)
@@ -180,7 +182,7 @@ class PublicationBloqueeError(RuntimeError):
     """Un contrôle bloquant a échoué : la publication précédente reste en place."""
 
 
-def controler(name: str, args: list[str], invoke: Callable | None = None) -> StepReport:
+def controler(name: str, args: list[str], invoke: Invocateur | None = None) -> StepReport:
     """Lance une commande dbt (par défaut `transform.invoke`) et résume son résultat."""
     log.info("Contrôle %s : dbt %s", name, " ".join(args))
     step = summarize(name, (invoke or transform.invoke)(args))
@@ -200,7 +202,7 @@ def controler(name: str, args: list[str], invoke: Callable | None = None) -> Ste
 
 
 def verifier_fraicheur(
-    settings: Settings, run_id: str, invoke: Callable | None = None
+    settings: Settings, run_id: str, invoke: Invocateur | None = None
 ) -> StepReport:
     """`dbt source freshness`, enregistré comme étape ; lève PublicationBloqueeError si en échec."""
     with observabilite.etape(settings.duckdb_path, run_id, "fraicheur") as suivi:
@@ -239,20 +241,28 @@ def publier(
         "chiffres_cles": verdict.valeurs,
     }
     if settings.pays == "australie":
-        try:
-            log.info("Himawari : %s", himawari.calculer(settings, grand=AUSTRALIE.grand()))
-        except Exception:
-            # Un complément, jamais une condition : la page « Feux en cours » dira qu'il manque.
-            log.exception("Suivi Himawari non calculé, publication sans lui")
-        # Même règle. Le modèle lit les tables que dbt vient de construire. S'il n'est pas
+        # Des compléments, jamais des conditions : le site dit ce qui manque, et le rapport le
+        # signale. Le modèle lit les tables que dbt vient de construire. S'il n'est pas
         # réentraîné (météo incomplète, référence non battue), l'ancien continue de servir.
-        for calcul in (prediction.run, risque_jour.run):
-            try:
-                resultat = calcul(settings)
-                log.info("%s : %s", calcul.__module__, resultat)
-            except Exception as exc:
-                attendu = isinstance(exc, prediction.PredictionError)
-                log.warning("%s : %s", calcul.__module__, exc, exc_info=not attendu)
+        complements: dict[str, Callable[[], Any]] = {
+            "suivi_himawari": lambda: himawari.calculer(settings, grand=AUSTRALIE.grand()),
+            "modele_risque": lambda: prediction.run(settings),
+            "risque_jour": lambda: risque_jour.run(settings),
+        }
+        for nom, calcul in complements.items():
+            with observabilite.etape(settings.duckdb_path, run_id or "?", nom) as suivi:
+                try:
+                    log.info("%s : %s", nom, calcul())
+                except Exception as exc:
+                    attendu = isinstance(exc, prediction.PredictionError)
+                    log.warning("%s : %s", nom, exc, exc_info=not attendu)
+                    suivi.statut = observabilite.AVERTISSEMENT
+                    suivi.details["erreur"] = str(exc)[:300]
+    con = storage.connect(settings.duckdb_path)
+    try:
+        manifest["modele"] = prediction.evaluation(con)
+    finally:
+        con.close()
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
@@ -279,11 +289,30 @@ def run_results(result: dbtRunnerResult) -> dict[str, Any]:
     }
 
 
-def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
+def etapes_facultatives(db: Path, run_id: str, etapes: str) -> None:
+    """Enregistre les étapes lancées avant `feux-publish`, dont l'échec ne bloque rien.
+
+    `etapes` : « nom=résultat » séparés par des espaces (résultats de GitHub Actions)."""
+    maintenant = datetime.now(UTC).replace(tzinfo=None)
+    for nom, _, resultat in (e.partition("=") for e in etapes.split()):
+        reussie = resultat == "success"
+        observabilite.enregistrer_etape(
+            db,
+            run_id,
+            nom,
+            debut=maintenant,
+            fin=maintenant,
+            statut=observabilite.SUCCES if reussie else observabilite.AVERTISSEMENT,
+            details=None if reussie else {"erreur": f"étape en échec ({resultat or 'inconnu'})"},
+        )
+
+
+def run(settings: Settings, *, invoke: Invocateur = transform.invoke) -> int:
     """`feux-publish` : fraîcheur, build, publication, chaque étape enregistrée."""
     started = datetime.now(UTC)
     run_id = "cli-" + started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     db = settings.duckdb_path
+    etapes_facultatives(db, run_id, os.environ.get("FEUX_ETAPES", ""))
     try:
         fraicheur = verifier_fraicheur(settings, run_id, invoke)
     except PublicationBloqueeError:

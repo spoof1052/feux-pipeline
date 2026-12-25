@@ -102,7 +102,7 @@ proches as (
     select
         p.maille_id,
         j.annee,
-        arg_min(p.nom, p.distance_km) as site_industriel_proche,
+        arg_min(p.nom, (p.distance_km, p.nom)) as site_industriel_proche,
         min(p.distance_km) as distance_site_industriel_km,
         max(j.nb_jours_site) as nb_jours_site_industriel
     from paires as p

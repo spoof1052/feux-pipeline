@@ -21,6 +21,10 @@ updates:
       # quand ce paquet publiera des wheels.
       - dependency-name: dbt-core
         versions: [">=1.12"]
+      # mypy 2.5 demande pathspec 1.0, que dbt-core 1.11 refuse : une seule version impossible
+      # à résoudre bloque tout le groupe. À retirer avec la ligne ci-dessus.
+      - dependency-name: mypy
+        versions: [">=2.5"]
     groups:
       dependances:
         patterns: ["*"]

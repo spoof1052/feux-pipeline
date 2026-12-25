@@ -24,6 +24,12 @@ on:
         type: boolean
         required: false
         default: false
+      premier_lancement:
+        description: >-
+          Tout premier lancement : partir d'une base vide si aucune sauvegarde n'existe.
+        type: boolean
+        required: false
+        default: false
 
 # Moindre privilège : rien par défaut, chaque job déclare ce dont il a besoin.
 permissions: {}
@@ -49,6 +55,7 @@ jobs:
     permissions:
       contents: write # nécessaire pour mettre à jour la release « donnees »
       issues: write # alerte : ouvrir ou fermer l'issue « alerte-pipeline »
+      actions: write # relancer la construction du site
     steps:
       # Actions épinglées par empreinte (SHA) ; Dependabot propose les mises à jour.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -59,6 +66,7 @@ jobs:
       # a des droits d'écriture.
       - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
         with:
+          version: "0.14.0"
           enable-cache: false
 
       - name: Installer les dépendances (sans les outils de développement)
@@ -69,30 +77,8 @@ jobs:
         id: restore
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p data
-          # Une coupure réseau ne doit jamais être prise pour « pas de release » :
-          # on repartirait d'une base vide, puis la sauvegarde écraserait l'historique.
-          # Seul un 404 explicite de l'API veut dire « premier lancement ».
-          release_existe=""
-          for essai in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > /dev/null 2> erreur.txt; then
-              release_existe=oui; break
-            elif grep -q "HTTP 404" erreur.txt; then
-              release_existe=non; break
-            fi
-            echo "Essai $essai : impossible de joindre l'API ($(head -c 200 erreur.txt)), nouvel essai."
-            sleep $((15 * essai))
-          done
-          if [ -z "$release_existe" ]; then
-            echo "::error::API GitHub injoignable : arrêt plutôt que de repartir d'une base vide."
-            exit 1
-          fi
-          if [ "$release_existe" = non ]; then
-            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
-            exit 0
-          fi
-          bash .github/base.sh restaurer
+          PREMIER_LANCEMENT: ${{ inputs.premier_lancement }}
+        run: bash .github/base.sh restaurer
 
       # Lancement manuel avec une date seulement. La valeur passe par une variable
       # d'environnement, jamais directement dans le script (pas d'injection de commande).
@@ -132,47 +118,7 @@ jobs:
           fi
           bash .github/base.sh sauvegarder
 
-      # Le site n'est construit que si tout a réussi : il lit uniquement la publication,
-      # qui n'existe sur ce runner que si la porte de qualité a laissé passer les données.
-      # Sinon, le site de la veille reste en ligne.
-      - name: Générer le tableau de bord
-        if: success()
-        env:
-          # Adresse du proxy du chat (variable du dépôt). Vide : site sans chat.
-          SITE_CHAT_URL: ${{ vars.SITE_CHAT_URL }}
-        run: uv run feux-site --publication data/publication --sortie site
-
-      # Données ouvertes : tables principales en GeoParquet et documentation dbt (avec le
-      # schéma de lignée), ajoutées au site. Un échec de la documentation ne bloque pas le site.
-      - name: Données ouvertes et documentation dbt
-        if: success()
-        run: uv run feux-donnees-ouvertes --publication data/publication --sortie site
-
-      # L'Australie en dernier et sans jamais bloquer : si sa publication manque ou est
-      # illisible, /australie/ affiche « données indisponibles » et la France sort normalement.
-      - name: Récupérer la publication australienne
-        if: success()
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p data/australie
-          gh release download donnees-australie --pattern publication.tar.gz --dir data/australie
-          tar -xzf data/australie/publication.tar.gz -C data/australie
-
-      - name: Ajouter l'Australie au site
-        if: success()
-        env:
-          FEUX_PAYS: australie
-        run: uv run feux-site --publication data/australie/publication --sortie site/australie --secours
-
-      - name: Préparer le site pour GitHub Pages
-        if: success()
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site/
-
+      # Une publication n'existe sur ce runner que si la porte de qualité l'a laissée passer.
       - name: Conserver les tables publiées
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -180,6 +126,15 @@ jobs:
           name: publication
           path: data/publication/
           retention-days: 30
+
+      # « Site à chaque fusion » assemble les deux pays et met en ligne : un seul endroit
+      # construit le site, avec toujours les dernières données de chacun.
+      - name: Relancer le site
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run site.yml --ref main
 
       # Observabilité (étape 7) : le rapport de l'exécution, lu dans la base (étapes, durées,
       # contrôles en alerte ou en échec), s'affiche sur la page du run dans GitHub Actions.
@@ -191,48 +146,25 @@ jobs:
           fi
           cat rapport.md >> "$GITHUB_STEP_SUMMARY"
 
-      # Alerte : une issue « alerte-pipeline » est ouverte au premier échec (GitHub prévient
-      # par e-mail le propriétaire du dépôt), complétée à chaque nouvel échec, et fermée
-      # automatiquement dès qu'une exécution réussit. Aucun service tiers.
+      # Une issue est ouverte au premier échec (GitHub prévient le propriétaire par e-mail),
+      # complétée ensuite, et fermée dès qu'une exécution réussit.
       - name: Alerte (issue GitHub)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          STATUT: ${{ job.status }}
+          GH_REPO: ${{ github.repository }}
           PROPRIETAIRE: ${{ github.repository_owner }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          LABEL=alerte-pipeline
-          gh label create "$LABEL" --color B60205 \
-            --description "Ouverte automatiquement quand le pipeline quotidien échoue" 2>/dev/null || true
-          OUVERTE=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
-          if [ "$STATUT" = "success" ]; then
-            if [ -n "$OUVERTE" ]; then
-              gh issue close "$OUVERTE" --comment "Rétabli : l'exécution $LIEN a réussi et le site est à jour."
-            fi
-            exit 0
-          fi
-          # La mention déclenche une notification au propriétaire, même s'il ne suit pas les issues.
-          { echo "@$PROPRIETAIRE, l'exécution $LIEN a échoué. Le site de la veille reste en ligne."; echo; cat rapport.md; } > alerte.md
-          if [ -n "$OUVERTE" ]; then
-            gh issue comment "$OUVERTE" --body-file alerte.md
-          else
-            gh issue create --label "$LABEL" --title "Pipeline quotidien en échec" --body-file alerte.md
-          fi
+          STATUT: ${{ job.status }}
+        run: >-
+          bash .github/alerte.sh bilan alerte-pipeline "Pipeline quotidien en échec ou en retard" "$STATUT"
+          "Le site de la veille reste en ligne." rapport.md
 
-  # Mise en ligne du tableau de bord, dans un job séparé : c'est le seul qui reçoit le droit
-  # d'écrire sur GitHub Pages, et il ne démarre que si le pipeline a entièrement réussi.
-  deploiement:
-    needs: pipeline
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploiement.outputs.page_url }}
-    steps:
-      - name: Publier sur GitHub Pages
-        id: deploiement
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # Une exécution qui ne démarre pas ne peut pas prévenir : chaque pays surveille l'autre.
+      - name: L'autre pays est-il à jour ?
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+        run: bash .github/alerte.sh retard australie.yml alerte-australie "Pipeline Australie en échec ou en retard"

@@ -22,6 +22,12 @@ on:
         type: boolean
         required: false
         default: false
+      premier_lancement:
+        description: >-
+          Tout premier lancement : partir d'une base vide si aucune sauvegarde n'existe.
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -53,6 +59,7 @@ jobs:
       # a des droits d'écriture.
       - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
         with:
+          version: "0.14.0"
           enable-cache: false
 
       - name: Installer les dépendances (sans les outils de développement)
@@ -64,30 +71,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: data/australie/feux.duckdb
-        run: |
-          mkdir -p data/australie
-          # Une coupure réseau ne doit jamais être prise pour « pas de release » :
-          # on repartirait d'une base vide, puis la sauvegarde écraserait l'historique.
-          # Seul un 404 explicite de l'API veut dire « premier lancement ».
-          release_existe=""
-          for essai in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > /dev/null 2> erreur.txt; then
-              release_existe=oui; break
-            elif grep -q "HTTP 404" erreur.txt; then
-              release_existe=non; break
-            fi
-            echo "Essai $essai : impossible de joindre l'API ($(head -c 200 erreur.txt)), nouvel essai."
-            sleep $((15 * essai))
-          done
-          if [ -z "$release_existe" ]; then
-            echo "::error::API GitHub injoignable : arrêt plutôt que de repartir d'une base vide."
-            exit 1
-          fi
-          if [ "$release_existe" = non ]; then
-            echo "Aucune release « $RELEASE_TAG » : premier lancement, la base part de zéro."
-            exit 0
-          fi
-          bash .github/base.sh restaurer
+          PREMIER_LANCEMENT: ${{ inputs.premier_lancement }}
+        run: bash .github/base.sh restaurer
 
       # Lancement manuel avec une date seulement. La valeur passe par une variable
       # d'environnement, jamais directement dans le script (pas d'injection de commande).
@@ -114,18 +99,21 @@ jobs:
       # Une seule fois : ensuite, la table est dans la sauvegarde. Sans elle, les feux agricoles
       # ne sont pas mis à part, mais tout le reste est publié.
       - name: Occupation du sol (ABARES)
+        id: occupation_sol
         timeout-minutes: 15
         continue-on-error: true
         run: uv run feux-occupation-sol
 
       # Une seule fois aussi. Sans eux, la page « Feux déclarés » dit qu'ils manquent.
       - name: Feux déclarés (Geoscience Australia)
+        id: feux_declares
         timeout-minutes: 15
         continue-on-error: true
         run: uv run feux-declares-au
 
       # Un complément : s'il manque, la page « Feux en cours » le dit et le reste est publié.
       - name: Suivi horaire Himawari-9 (DEA Hotspots)
+        id: himawari
         timeout-minutes: 5
         continue-on-error: true
         run: uv run feux-himawari
@@ -133,6 +121,7 @@ jobs:
       # Quota gratuit d'Open-Meteo : l'historique se charge en deux exécutions, puis quelques
       # appels par jour. Tant qu'il est incomplet, la page « Prédiction » le dit.
       - name: Météo par région (Open-Meteo)
+        id: meteo
         timeout-minutes: 20
         continue-on-error: true
         run: uv run feux-meteo
@@ -140,6 +129,12 @@ jobs:
       - name: Transformation, contrôles et publication
         env:
           FEUX_ACCEPTER_BAISSE: ${{ inputs.accepter_baisse && '1' || '' }}
+          # Étapes facultatives : leur échec ne bloque rien, mais il est écrit dans le rapport.
+          FEUX_ETAPES: >-
+            occupation_sol=${{ steps.occupation_sol.outcome }}
+            feux_declares=${{ steps.feux_declares.outcome }}
+            himawari=${{ steps.himawari.outcome }}
+            meteo=${{ steps.meteo.outcome }}
         run: uv run feux-publish
 
       # Même si un contrôle a bloqué la publication, mais jamais si la restauration a échoué.
@@ -185,31 +180,25 @@ jobs:
           fi
           cat rapport.md >> "$GITHUB_STEP_SUMMARY"
 
-      # Alerte : une issue « alerte-australie » est ouverte au premier échec (GitHub prévient
-      # par e-mail le propriétaire du dépôt), complétée à chaque nouvel échec, et fermée
-      # automatiquement dès qu'une exécution réussit. Aucun service tiers.
+      # Une issue est ouverte au premier échec (GitHub prévient le propriétaire par e-mail),
+      # complétée ensuite, et fermée dès qu'une exécution réussit.
       - name: Alerte (issue GitHub)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          STATUT: ${{ job.status }}
+          GH_REPO: ${{ github.repository }}
           PROPRIETAIRE: ${{ github.repository_owner }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          LABEL=alerte-australie
-          gh label create "$LABEL" --color B60205 \
-            --description "Ouverte automatiquement quand le pipeline australien échoue" 2>/dev/null || true
-          OUVERTE=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
-          if [ "$STATUT" = "success" ]; then
-            if [ -n "$OUVERTE" ]; then
-              gh issue close "$OUVERTE" --comment "Rétabli : l'exécution $LIEN a réussi et le site est à jour."
-            fi
-            exit 0
-          fi
-          # La mention déclenche une notification au propriétaire, même s'il ne suit pas les issues.
-          { echo "@$PROPRIETAIRE, l'exécution $LIEN a échoué. Les pages australiennes de la veille restent en ligne ; la France n'est pas touchée."; echo; cat rapport.md; } > alerte.md
-          if [ -n "$OUVERTE" ]; then
-            gh issue comment "$OUVERTE" --body-file alerte.md
-          else
-            gh issue create --label "$LABEL" --title "Pipeline Australie en échec" --body-file alerte.md
-          fi
+          STATUT: ${{ job.status }}
+        run: >-
+          bash .github/alerte.sh bilan alerte-australie "Pipeline Australie en échec ou en retard" "$STATUT"
+          "Les pages australiennes de la veille restent en ligne ; la France n'est pas touchée." rapport.md
+
+      # Une exécution qui ne démarre pas ne peut pas prévenir : chaque pays surveille l'autre.
+      - name: L'autre pays est-il à jour ?
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+        run: bash .github/alerte.sh retard quotidien.yml alerte-pipeline "Pipeline quotidien en échec ou en retard"

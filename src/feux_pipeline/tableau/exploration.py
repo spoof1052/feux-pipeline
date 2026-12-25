@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -250,22 +250,43 @@ def carte_par_periode(pub: Publication, maille: float) -> dict[str, dict[str, An
 MAX_ENSEMBLES = 200
 
 
+def _precisions(lignes: list[dict[str, Any]]) -> list[str]:
+    """Écrit entre parenthèses après le nom d'une localité australienne : « Richmond (VIC) ».
+
+    Deux localités du même nom dans le même État : la région en plus, puis la position si
+    elles sont aussi dans la même région."""
+    par_etat = Counter((r["nom_commune"], r["code_region"]) for r in lignes)
+    par_region = Counter((r["nom_commune"], r["nom_departement"]) for r in lignes)
+    textes = []
+    for r in lignes:
+        texte = r["code_region"]
+        if par_etat[r["nom_commune"], r["code_region"]] > 1:
+            texte += ", " + (r["nom_departement"] or "?").removesuffix(f" ({r['code_region']})")
+        if par_region[r["nom_commune"], r["nom_departement"]] > 1:
+            lat, lon = (
+                f"{abs(float(r[c])):.2f}".replace(".", ",") for c in ("latitude", "longitude")
+            )
+            texte += f", {lat}° S {lon}° E"
+        textes.append(texte)
+    return textes
+
+
 def index_communes(pub: Publication) -> dict[str, list[Any]]:
     lignes = pub.lignes(
         """
-        select code_commune, nom_commune, code_departement, latitude, longitude,
-            (select d.code_region from dim_departements as d
-                where d.code_departement = c.code_departement) as code_region
-        from dim_communes as c order by nom_commune, code_commune
+        select c.code_commune, c.nom_commune, c.code_departement, c.latitude, c.longitude,
+            d.code_region, d.nom_departement
+        from dim_communes as c
+        left join dim_departements as d using (code_departement)
+        order by c.nom_commune, c.code_commune
         """
     )
     return {
         "code": [r["code_commune"] for r in lignes],
         "nom": [r["nom_commune"] for r in lignes],
-        # Écrit entre parenthèses après le nom : « Richmond (VIC) » en Australie.
-        "dep": [
-            r["code_departement" if courant().code == "france" else "code_region"] for r in lignes
-        ],
+        "dep": [r["code_departement"] for r in lignes]
+        if courant().code == "france"
+        else _precisions(lignes),
         "lat": [round(float(r["latitude"]), 4) for r in lignes],
         "lon": [round(float(r["longitude"]), 4) for r in lignes],
     }
@@ -387,7 +408,8 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     )
     par_cle: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for e in lignes:
-        annee, saison = e["date_debut"].year, saison_du_mois(e["date_debut"].month)
+        debut, fin = e["date_debut"], e["date_fin"]
+        saison = saison_du_mois(debut.month)
         fiche = {
             "rang": e["rang"],
             "nom": e["nom_departement"],
@@ -399,7 +421,11 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
             "lat": round(float(e["latitude"]), 4),
             "lon": round(float(e["longitude"]), 4),
         }
-        for cle in (f"{annee}-tout", f"{annee}-{saison}"):
+        # Un feu à cheval sur deux années est nommé dans les deux (été austral 2019-20).
+        cles = [f"{debut.year}-tout", f"{debut.year}-{saison}"]
+        for annee in range(debut.year + 1, fin.year + 1):
+            cles += [f"{annee}-tout", f"{annee}-hors_ete"]
+        for cle in cles:
             if a_nommer(fiche, len(par_cle[cle]) + 1):
                 par_cle[cle].append(fiche)
     return {
@@ -411,7 +437,7 @@ def grands_episodes(pub: Publication) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _entite(ident: str, nom: str, geojson: str, tolerance: float, **props: Any) -> dict:
+def _entite(ident: str, nom: str, geojson: str, tolerance: float, **props: Any) -> dict[str, Any]:
     geometrie = json.loads(geojson)
     if tolerance:
         geometrie = carto.simplifier_geometrie(geometrie, tolerance)

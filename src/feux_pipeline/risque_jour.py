@@ -38,7 +38,7 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 from feux_pipeline import storage
-from feux_pipeline.config import ConfigError, Settings, load_settings, pays_courant
+from feux_pipeline.config import ConfigError, Settings, load_settings
 from feux_pipeline.meteo import (
     VARIABLES,
     ClientMeteo,
@@ -53,44 +53,23 @@ from feux_pipeline.prediction import (
     PredictionError,
     charger_features,
     charger_modele,
+    corriger,
+    niveau,
     occupation_departements,
 )
+from feux_pipeline.tableau.pays import courant
 
 log = logging.getLogger("feux_pipeline.risque_jour")
 
 URL_PREVISION = "https://api.open-meteo.com/v1/forecast"
 # Les prévisions d'Open-Meteo remontent au plus 92 jours en arrière.
 RETARD_MAX_JOURS = 60
-# Jours notés après aujourd'hui : les prévisions d'Open-Meteo couvrent 16 jours
-# (aujourd'hui compris).
-HORIZON_JOURS = 15
-# Australie : le modèle s'appuie sur les feux des 7 derniers jours, inconnus à l'avance. À
-# trois jours, il bat encore la moyenne historique dans les deux zones (cahier des charges, § 9
-# sexies) ; au-delà, ce n'est pas mesuré.
-HORIZON_AUSTRALIE = 3
 # Jours passés complétés quand ils manquent.
 JOURS_PASSES = 365
 # Historique météo lu pour les cumuls (jours sans pluie : la plus longue sécheresse connue
 # en métropole dure bien moins d'un an).
 FENETRE_JOURS = 400
 PLUIE_MIN_MM = 1  # var `pluie_min_mm` de dbt_project.yml
-# Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
-# bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
-# départements-jours au moins « Modéré », 0,15 % « Très élevé », presque jamais en décembre.
-NIVEAUX = (
-    (0.02, "Très élevé"),  # 1 chance sur 50
-    (0.005, "Élevé"),  # 1 sur 200
-    (0.001, "Modéré"),  # 1 sur 1 000
-    (0.0, "Faible"),
-)
-# Australie : les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes
-# du nord seraient « Très élevé » presque chaque jour.
-NIVEAUX_AUSTRALIE = (
-    (0.3, "Très élevé"),
-    (0.1, "Élevé"),
-    (0.02, "Modéré"),
-    (0.0, "Faible"),
-)
 
 DDL = """
 create schema if not exists prediction;
@@ -180,14 +159,6 @@ order by c.jour, c.code_departement
 """
 
 
-def niveaux_courants() -> tuple[tuple[float, str], ...]:
-    return NIVEAUX_AUSTRALIE if pays_courant() == "australie" else NIVEAUX
-
-
-def niveau(probabilite: float) -> str:
-    return next(libelle for seuil, libelle in niveaux_courants() if probabilite >= seuil)
-
-
 def rangs_centiles(historique: np.ndarray, scores: np.ndarray) -> np.ndarray:
     """Part des scores historiques inférieurs ou égaux à chaque score (1.0 = le plus haut)."""
     triees = np.sort(historique)
@@ -267,6 +238,7 @@ def features(
 def scorer(
     con: duckdb.DuckDBPyConnection,
     modele: HistGradientBoostingClassifier,
+    correction: float,
     debut: date,
     fin: date,
     now: datetime,
@@ -276,6 +248,7 @@ def scorer(
     historique = modele.predict_proba(charger_features(con).x)[:, 1]
     p = modele.predict_proba(x)[:, 1]
     rangs = rangs_centiles(historique, p)
+    p = corriger(p, correction)
     return [
         (
             jour,
@@ -308,9 +281,8 @@ def run(
     """Scores d'aujourd'hui et des `horizon` jours suivants (remplacés à chaque exécution),
     et des `jours_passes` jours précédents qui manquent (jamais remplacés)."""
     if horizon is None:
-        horizon = HORIZON_AUSTRALIE if pays_courant() == "australie" else HORIZON_JOURS
+        horizon = courant().horizon_risque
     aujourd_hui = aujourd_hui or datetime.now(UTC).date()
-    debut = aujourd_hui - timedelta(jours_passes)
     fin = aujourd_hui + timedelta(horizon)
     now = datetime.now(UTC).replace(tzinfo=None)
     con = storage.connect(settings.duckdb_path)
@@ -319,10 +291,23 @@ def run(
         con.execute(DDL)
         con.execute(DDL_MODELE)
         # Pas de modèle : on s'arrête avant d'appeler Open-Meteo.
-        modele = charger_modele(con)
+        modele, correction = charger_modele(con)
+        # Reprendre au premier jour passé incomplet : d'habitude hier, pas toute l'année.
+        debut = storage.scalaire(
+            con,
+            """
+            select coalesce(min(jour), ?::date) from (
+                select cast(j as date) as jour
+                from generate_series(?::date, ?::date - interval 1 day, interval 1 day) as s(j)
+            ) as attendus
+            where (select count(*) from prediction.risque_jour as r where r.jour = attendus.jour)
+                < (select count(distinct code_departement) from raw.meteo_jour)
+            """,
+            [aujourd_hui, aujourd_hui - timedelta(jours_passes), aujourd_hui],
+        )
         requetes = requetes_prevision(con, aujourd_hui, fin)
         nb_prevus = charger_prevision(con, client, requetes)
-        lignes = scorer(con, modele, debut, fin, now)
+        lignes = scorer(con, modele, correction, debut, fin, now)
         valeurs = ", ".join(["?"] * 13)
         passes = [ligne for ligne in lignes if ligne[0] < aujourd_hui]
         avenir = [ligne for ligne in lignes if ligne[0] >= aujourd_hui]

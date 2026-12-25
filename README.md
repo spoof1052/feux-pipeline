@@ -90,7 +90,7 @@ flowchart LR
 | Restitution | Pages statiques dont « Feux en cours » et « Prédiction » (risque de grand feu par département, jusqu'à 15 jours), un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
-Couleurs : bleu pour les sources, orange pour les traitements, jaune pour le stockage, vert-bleu pour la publication, rose pour l'alerte. À chaque fusion sur `main`, un second workflow reconstruit le site à partir de la dernière publication, sans rappeler FIRMS.
+Couleurs : bleu pour les sources, orange pour les traitements, jaune pour le stockage, vert-bleu pour la publication, rose pour l'alerte. Un seul workflow, `site.yml`, assemble et met en ligne le site des deux pays : après chaque publication quotidienne et à chaque fusion sur `main`, à partir des dernières tables publiées, sans rappeler FIRMS.
 
 Deux choix de fond :
 
@@ -115,7 +115,6 @@ uv run feux-site             # tableau de bord dans site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
 uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), réentraîné chaque 1er novembre, --force pour forcer
 uv run feux-prediction --bilan 2026   # bilan de saison : départs observés contre risque prévu, par mois et département
-uv run feux-calibrage        # seuils de grand feu par satellite (à reporter dans grand_feu_capteurs)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
 uv run feux-historique --simulation   # historique : plan et durée, sans rien télécharger
@@ -127,6 +126,26 @@ Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeli
 Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : en ligne sur [spoof1052.github.io/feux-pipeline/dbt](https://spoof1052.github.io/feux-pipeline/dbt/) (avec le schéma de lignée), ou en local avec `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`. Données ouvertes en GeoParquet : [catalogue](https://spoof1052.github.io/feux-pipeline/donnees/).
 
 Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages. Pour charger l'historique en production : Actions, « Pipeline quotidien », « Run workflow », avec `max` (ou une date) dans le champ du rattrapage ([détails](docs/etape-9-historique.md)).
+
+### L'Australie
+
+Depuis décembre 2026, le menu « Pays » ouvre une [version australienne](https://spoof1052.github.io/feux-pipeline/australie/) : mêmes pages, avec des données et des règles à elle. `FEUX_PAYS=australie` choisit le pays ; chaque pays a sa base (`data/australie/feux.duckdb`), sa release et son workflow (`australie.yml`, 9 h 17 UTC). Une panne d'un pays ne bloque pas l'autre.
+
+| | France | Australie |
+|---|---|---|
+| Satellites | VIIRS et MODIS, depuis 2000 | NOAA-20 seul, depuis avril 2018 ; Himawari-9 pour le suivi horaire |
+| Découpage | Régions, départements, communes | États, 57 régions NRM, localités |
+| Feux déclarés | BDIFF | Geoscience Australia, 2020-2025 |
+| Sites industriels | IREP | National Pollutant Inventory |
+| Prédiction | Jusqu'à 15 jours | Jusqu'à 3 jours |
+
+```bash
+export FEUX_PAYS=australie   # PowerShell : $env:FEUX_PAYS = "australie"
+uv run feux-ref && uv run feux-ingest && uv run feux-declares-au && uv run feux-himawari
+uv run feux-publish          # écrit data/australie/publication
+```
+
+Choix, mesures et limites : [cahier des charges](docs/cahier-des-charges-australie.md).
 
 ### Les résultats chiffrés
 
@@ -163,9 +182,9 @@ Le rattrapage a réussi au troisième essai. L'API refusait les fenêtres de 10 
 - **Le type de feu (végétation naturelle, agricole) vient de Corine Land Cover 2018** : unité minimale de 25 ha, millésime unique. Une parcelle agricole au milieu d'un bois, ou une coupe rase depuis 2018, est mal classée. Sur 2006-2025, 59 % des épisodes FIRMS sont agricoles et seuls 4,5 % d'entre eux correspondent à un feu de la BDIFF, contre 17,8 % des épisodes en végétation naturelle ([étape 14](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS ne couvre la France que depuis 2016**, ne vise que les feux d'environ 30 ha et plus, et ne distingue pas un incendie d'un brûlage dirigé. Ses dates encadrent le feu sans donner l'heure de départ.
-- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation. Le modèle de la page Prédiction classe bien les jours, mais ses probabilités les plus hautes sont environ deux fois trop fortes.
+- **La météo est prise en un seul point par département**, son centre, sur la grille de 25 km d'ERA5 : grossier en montagne. Son historique se charge par morceaux (quota gratuit d'Open-Meteo) ; le lien entre sécheresse et grands feux est une corrélation. Le modèle de la page Prédiction classe bien les jours, mais ses probabilités les plus hautes restent environ 1,3 fois trop fortes, même corrigées sur les années passées.
 - **Une détection n'est pas un incendie confirmé**, et un feu sous les nuages n'est pas vu.
-- **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et un run qui n'a pas lieu ne peut pas alerter.
+- **GitHub désactive un workflow planifié après 60 jours sans activité** sur le dépôt, et si les deux pays s'arrêtent ensemble, personne n'alerte : un run qui n'a pas lieu ne le peut pas (sinon, chaque pays surveille l'autre).
 
 ### Pour aller plus loin
 
@@ -246,7 +265,7 @@ flowchart LR
     class ALERT alerte
 ```
 
-Colours: blue for sources, orange for processing, yellow for storage, teal for publication, pink for the alert. The database schemas keep their French names: `nettoye` (cleaned), `metier` (business), `observabilite` (observability). On every merge to `main`, a second workflow rebuilds the site from the last publication, without calling FIRMS again.
+Colours: blue for sources, orange for processing, yellow for storage, teal for publication, pink for the alert. The database schemas keep their French names: `nettoye` (cleaned), `metier` (business), `observabilite` (observability). A single workflow, `site.yml`, builds and deploys both countries' site after each daily publication and on every merge to `main`, from the last published tables, without calling FIRMS again.
 
 | Layer | Role | Tools |
 |---|---|---|
@@ -293,6 +312,10 @@ Tests, lint and types: `uv run pytest`, `uv run ruff check .` and `uv run mypy` 
 
 To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source. To load the history in production: Actions, "Pipeline quotidien", "Run workflow", with `max` (or a date) in the backfill field ([details, FR](docs/etape-9-historique.md)).
 
+### Australia
+
+Since December 2026, the "Pays" menu opens an [Australian version](https://spoof1052.github.io/feux-pipeline/australie/) (in French): same pages, own data and rules. `FEUX_PAYS=australie` selects the country; each one has its own database, release and workflow (`australie.yml`, 09:17 UTC), so a failure in one never blocks the other. It uses NOAA-20 only (since April 2018, so years stay comparable), Himawari-9 for hourly tracking, 57 NRM regions, and Geoscience Australia's declared fires. Predictions stop at 3 days. Details: [specification](docs/cahier-des-charges-australie.md) (French).
+
 ### Results
 
 These figures come from the production database of 23 December 2026, over the whole FIRMS archive since 1 November 2000. Totals move a little every day; the [site](https://spoof1052.github.io/feux-pipeline/) shows the current ones. The national total counts distinct cells, here and on the site. In this table's regional figures, a cell straddling two departments counts in each, so their sum (89,084) is slightly above the national total (88,959).
@@ -328,9 +351,9 @@ The backfill succeeded on the third attempt. The API refused the 10-day windows 
 - **Fire type (natural vegetation, agricultural) comes from Corine Land Cover 2018**: 25 ha minimum mapping unit, a single vintage. A field inside a wood, or a clear-cut since 2018, is misclassified. Over 2006-2025, 59 % of FIRMS episodes are agricultural and only 4.5 % of them match a BDIFF fire, against 17.8 % of natural vegetation episodes ([step 14, FR](docs/etape-14-occupation-sol.md)).
 
 - **EFFIS only covers France since 2016**, targets fires of about 30 ha or more, and does not tell a wildfire from a prescribed burn. Its dates bracket the fire without giving the start time.
-- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation. The model behind the Prediction page ranks days well, but its highest probabilities are about twice too high.
+- **Weather is taken at a single point per department**, its centre, on ERA5's 25 km grid: coarse in mountains. Its history is loaded in chunks (Open-Meteo free quota); the link between drought and large fires is a correlation. The model behind the Prediction page ranks days well, but its highest probabilities are still about 1.3 times too high, even after correction on past years.
 - **A detection is not a confirmed fire**, and a fire under clouds is not seen.
-- **GitHub disables a scheduled workflow after 60 days without repository activity**, and a run that never happens cannot raise an alert.
+- **GitHub disables a scheduled workflow after 60 days without repository activity**, and if both countries stop together nobody is alerted: a run that never happens cannot do it (otherwise, each country watches the other).
 
 ### Further reading (French)
 

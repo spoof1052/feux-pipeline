@@ -48,7 +48,7 @@ Les deux se complètent. Un contrôle bloquant fait son travail ; l'observabilit
 
 Deux nouvelles tables dans le schéma `meta`, écrites par le code Python :
 
-**`meta.pipeline_etapes`** : une ligne par étape et par exécution.
+**`meta.pipeline_etapes`** : une ligne par étape et par exécution. Les étapes lancées avant `feux-publish` par le workflow australien (occupation du sol, feux déclarés, Himawari, météo) y entrent par la variable `FEUX_ETAPES` : `nom=résultat`, séparés par des espaces.
 
 | Colonne | Exemple |
 |---|---|
@@ -177,5 +177,5 @@ Le workflow lui-même (ouverture et fermeture de l'issue) ne se teste qu'en vrai
 ## 9. Limites
 
 - **Une exécution qui n'a jamais lieu ne prévient personne.** GitHub désactive les workflows planifiés d'un dépôt public après 60 jours sans activité sur le dépôt (il prévient par e-mail avant). Ni l'issue ni le contrôle de 48 heures ne peuvent le détecter, puisque rien ne tourne. Le site affiche toujours la date de sa dernière mise à jour.
-- **Le job de mise en ligne n'est pas couvert par l'issue.** Si GitHub Pages refuse le déploiement, le job `deploiement` échoue sans issue. GitHub l'affiche quand même en rouge et envoie son e-mail habituel.
+- **La mise en ligne a sa propre issue** (depuis le 25 décembre 2026) : `site.yml` l'ouvre si l'assemblage ou le déploiement échoue. Chaque pays vérifie aussi l'âge des données de l'autre et alerte au-delà de 36 h. Reste un angle mort : si GitHub suspend toutes les tâches programmées (dépôt sans activité depuis 60 jours), rien ne prévient, sauf l'avertissement affiché sur le site.
 - **L'historique grandit d'environ 100 lignes par jour** dans `meta.resultats_dbt`, soit environ 36 000 par an. C'est négligeable pour DuckDB : pas besoin de purge avant longtemps.

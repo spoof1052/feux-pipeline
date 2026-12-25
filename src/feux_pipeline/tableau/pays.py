@@ -8,6 +8,7 @@ des régions : les noms de colonnes et de fichiers restent les mêmes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from feux_pipeline.config import AUSTRALIE_BBOX, pays_courant
@@ -44,6 +45,22 @@ class Pays:
     tuiles: str | None = None
     taille_tuile: float = 1.0  # degrés, données de la recherche
     fuseaux: dict[str, str] = field(default_factory=dict)  # par code de région
+    # Premier jour de météo utile : celui des données FIRMS.
+    debut_meteo: date = date(2000, 11, 1)
+    # Jours notés après aujourd'hui : Open-Meteo en couvre 16, aujourd'hui compris.
+    horizon_risque: int = 15
+    # Ramener les probabilités du modèle au nombre de départs observés les années précédentes.
+    # Mesuré en décembre 2026 : en France, l'excès des niveaux hauts passe de 2 à 1,3 ; en
+    # Australie, elles sont déjà justes à quelques % près, et corriger les dégrade.
+    corriger_risque: bool = True
+    # Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
+    # bas. En France, 0,5 % des départements-jours sont au moins « Élevé ».
+    niveaux_risque: tuple[tuple[float, str], ...] = (
+        (0.02, "Très élevé"),  # 1 chance sur 50
+        (0.005, "Élevé"),  # 1 sur 200
+        (0.001, "Modéré"),  # 1 sur 1 000
+        (0.0, "Faible"),
+    )
 
     def grand(self) -> str:
         """Condition SQL « grand feu » sur l'épisode `e`."""
@@ -145,6 +162,16 @@ AUSTRALIE = Pays(
     maille_annees=0.05,
     taille_tuile=0.5,  # huit fois plus de feux par degré qu'en France
     emprise=AUSTRALIE_BBOX,
+    # NOAA-20 commence le 1er avril 2018 ; un mois de plus pour les cumuls sur 30 jours.
+    debut_meteo=date(2018, 3, 1),
+    # Le modèle s'appuie sur les feux des 7 derniers jours, inconnus à l'avance. À trois jours,
+    # il bat encore la moyenne historique dans les deux zones (cahier des charges, § 9 sexies) ;
+    # au-delà, ce n'est pas mesuré.
+    horizon_risque=3,
+    corriger_risque=False,
+    # Les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes du nord
+    # seraient « Très élevé » presque chaque jour.
+    niveaux_risque=((0.3, "Très élevé"), (0.1, "Élevé"), (0.02, "Modéré"), (0.0, "Faible")),
     fuseaux={
         "ACT": "Australia/Sydney",
         "NSW": "Australia/Sydney",

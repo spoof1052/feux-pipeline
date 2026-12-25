@@ -192,13 +192,17 @@
     document.getElementById("r-mailles").textContent = nombre(points.length);
     document.getElementById("r-mailles-libelle").textContent = "km² en feu" +
       (feux === "grands" ? " dans de grands feux" : "") + ", cumulés jour après jour";
+    var genre = feux === "grands" ? "grand feu" : "feu probable";
+    document.getElementById("r-annees-libelle").textContent = "années avec au moins un " + genre;
+    document.getElementById("r-dernier-libelle").textContent = "dernier " + genre + " vu" +
+      (saison === "tout" ? "" : saison === "ete" ? " en été" : " hors été");
     document.getElementById("r-annees").textContent = Object.keys(parAnnee).length;
     document.getElementById("r-dernier").textContent = dernier >= 0 ? dateFr(dateDuJour(dernier)) : "aucun";
-    var feux = [];
+    var declares = [];
     for (var k = 0; k < bdiff.commune.length; k++) {
-      if (bdiff.commune[k] === communes.code[i]) feux.push({ date: bdiff.date[k], ha: bdiff.ha[k], vu: bdiff.vu[k], n: bdiff.n[k] });
+      if (bdiff.commune[k] === communes.code[i]) declares.push({ date: bdiff.date[k], ha: bdiff.ha[k], vu: bdiff.vu[k], n: bdiff.n[k] });
     }
-    if (P.declares !== false) document.getElementById("r-bdiff").textContent = nombre(feux.length);
+    if (P.declares !== false) document.getElementById("r-bdiff").textContent = nombre(declares.length);
     document.getElementById("resultat").classList.remove("cache");
 
     // Carte : cercle de recherche, centre de la commune, points récents et anciens.
@@ -245,6 +249,7 @@
     for (var a = debut; a <= fin; a++) { annees.push(a); valeurs.push(parAnnee[a] || 0); }
     var b = document.getElementById("recherche-annees");
     Plotly.restyle(b, { x: [annees], y: [valeurs] });
+    remplir("#table-annees tbody", annees.map(function (a, k) { return [a, [nombre(valeurs[k])]]; }));
 
     // Les 10 jours les plus actifs.
     var parJour = {};
@@ -258,7 +263,7 @@
       return [dateFr(dateDuJour(j.j)), nombre(j.m), nombre(j.n), nombre(j.frp, 1), nombre(j.km, 1) + " km"];
     }), feux === "grands" ? "Aucun grand feu vu dans ce rayon. Essayez « Tous les feux probables » ou un rayon plus large."
       : "Aucun feu probable vu dans ce rayon.", 5);
-    if (P.declares !== false) remplir("#table-bdiff tbody", feux.map(function (f) {
+    if (P.declares !== false) remplir("#table-bdiff tbody", declares.map(function (f) {
       return [dateFr(new Date(f.date + "T00:00:00Z")), f.ha === null ? "–" : nombre(f.ha, f.ha < 10 ? 2 : 0),
         f.vu ? "oui (" + f.n + " détection" + (f.n > 1 ? "s" : "") + ")" : "non", nombre(f.n)];
     }), "Aucun feu de forêt déclaré dans la commune depuis 2006.", 4);

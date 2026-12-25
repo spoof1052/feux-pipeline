@@ -21,6 +21,7 @@
   // Rampe des braises, du jaune au rouge sombre ; classes fixes de km² en feu par point.
   var RAMPE = ["#f7d35c", "#f4a53b", "#ec7030", "#d6452b", "#a3302c"];
   var BORNES = [2, 5, 15, 50];
+  var CONTOUR = "#ecebe9";
   var ESPACE = 8; // écart entre deux points de la grille, en pixels à l'écran
   var C = F.carte;
   var MAILLE = 0.01; // maille de la grille des données : 0,01° (environ 1 km)
@@ -238,6 +239,8 @@
       var c = couleur(g.km2);
       ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = g.km2 >= 15 ? 8 : 3;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      // Le rouge sombre ressort peu sur le fond : un fin contour clair pour les plus forts.
+      if (g.km2 >= BORNES[3]) { ctx.shadowBlur = 0; ctx.strokeStyle = CONTOUR; ctx.lineWidth = 1; ctx.stroke(); }
     });
     ctx.shadowBlur = 0; ctx.globalAlpha = 1;
   }
@@ -494,6 +497,8 @@
     var annee = choixPeriode.value ? Number(choixPeriode.value) : null;
     var saison = annee ? choixSaison.value : "tout";
     choixSaison.disabled = !annee;
+    // Le tableau ne connaît que les derniers jours : il disparaît quand on choisit une année.
+    $("section-episodes").classList.toggle("cache", !!annee || !etiquettesPeriode.length);
     if (C.parPeriode) { // les années passées n'ont que les grands feux
       choixFeux.disabled = !!annee;
       if (annee) choixFeux.value = "grands";
@@ -523,7 +528,8 @@
         resume.textContent = repli + nombre(km2(pile[0].mailles)) + " km² en feu" +
           (feux === "grands" ? " dans de grands feux" : "") + ecartes() +
           (annee ? " en " + annee : " ces " + F.jours_carte + " derniers jours") +
-          (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + ".";
+          (saison === "ete" ? " (été)" : saison === "hors_ete" ? " (hors été)" : "") + "." +
+          (C.parPeriode && annee ? " Les années passées ne montrent que les grands feux." : "");
         return chemin.reduce(function (p, code) {
           return p.then(function () {
             var z = pile[pile.length - 1].enfants.filter(function (e) { return e.code === code; })[0];
@@ -592,6 +598,6 @@
   // Légende.
   var libelles = ["1", "2–4", "5–14", "15–49", "50 et plus"];
   $("carte-echelle").innerHTML = "<span>km² en feu par point</span>" + RAMPE.map(function (c, i) {
-    return "<span><i style='background:" + c + "'></i>" + libelles[i] + "</span>";
+    return "<span><i style='background:" + c + (i === RAMPE.length - 1 ? ";outline:1px solid " + CONTOUR : "") + "'></i>" + libelles[i] + "</span>";
   }).join("");
 })();

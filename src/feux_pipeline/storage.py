@@ -247,7 +247,7 @@ create table if not exists meta.ingestion_windows (
 """
 
 
-def scalaire(con: duckdb.DuckDBPyConnection, sql: str, params: list | None = None) -> Any:
+def scalaire(con: duckdb.DuckDBPyConnection, sql: str, params: list[Any] | None = None) -> Any:
     """Première colonne de la première ligne d'une requête (ex. un `count(*)`)."""
     ligne = con.execute(sql, params or []).fetchone()
     if ligne is None:
@@ -351,4 +351,4 @@ def load_window(
     except Exception:
         con.execute("rollback")
         raise
-    return after - before
+    return int(after - before)

@@ -106,7 +106,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
     con = storage.connect(settings.duckdb_path)
     client = http or httpx.Client(timeout=httpx.Timeout(120.0, connect=15.0))
     try:
-        nb = storage.scalaire(con, "select count(*) from raw.clc_mailles")
+        nb: int = storage.scalaire(con, "select count(*) from raw.clc_mailles")
         if nb and not force:
             log.info("Occupation du sol déjà chargée (%d mailles) : rien à faire", nb)
             return nb

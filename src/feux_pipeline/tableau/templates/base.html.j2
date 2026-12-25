@@ -12,14 +12,16 @@
   <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ "style.css" | versionne }}">
   <link rel="alternate" type="application/rss+xml" title="Nouveaux grands feux" href="alertes.xml">
-  <script src="plotly.min.js"></script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- plotly -->
 </head>
 <body>
+  <a class="evitement" href="#contenu">Aller au contenu</a>
   <header class="entete">
     <div class="conteneur">
       <div class="entete-haut">
         <h1><a href="index.html"><span class="logo" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 2c.6 3.2 2.4 4.9 4 6.6 1.6 1.7 3 3.6 3 6.4A7 7 0 0 1 5 15c0-2.4 1-4.2 2.6-5.6.2 1.7.9 2.9 2.1 3.6C9.4 9.1 10.4 5.2 12 2Z"/></svg></span>Feux détectés par satellite {{ pays.en }}</a></h1>
-        <p class="surtitre">Mis à jour chaque jour</p>
+        <p class="surtitre" id="surtitre">Mis à jour chaque jour</p>
         <details class="menu-pays">
           <summary>Pays : {{ pays.nom }}</summary>
           <ul>
@@ -39,10 +41,12 @@
     </div>
   </header>
 
-  <main class="conteneur">
-    <p class="fraicheur">
+  <main class="conteneur" id="contenu" tabindex="-1">
+    <p class="fraicheur" data-publie="{{ manifeste.publie_le }}">
       Données du {{ periode.debut | date_fr }} au {{ periode.fin | date_fr }}
-      · mises à jour le {{ manifeste.publie_le | date_fr }}
+      · mises à jour le {{ manifeste.publie_le | date_fr }}{% if manifeste.publie_le | length > 15 %} à {{ manifeste.publie_le[11:13] | int }} h {{ manifeste.publie_le[14:16] }} UTC{% endif %}
+
+      <strong id="perime" class="alerte" hidden>· Pas de mise à jour depuis plus de 36 h : ces données ne montrent pas les feux récents.</strong>
       {% call info("Contrôles des données") %}Publiées après {{ manifeste.controles.build.pass | default(0) | nombre }} contrôles de qualité réussis.{% if manifeste.alertes %} {{ manifeste.alertes }} alerte(s) non bloquante(s).{% endif %} Détails dans <a href="sante.html">Santé du pipeline</a>.{% endcall %}
     </p>
     {% block contenu %}{% endblock %}
@@ -67,6 +71,8 @@
         · feux de forêt déclarés : {{ source_bdiff() }}
         · surfaces brûlées : <a href="https://forest-fire.emergency.copernicus.eu/">EFFIS</a> (© Union européenne, CC BY 4.0)
         · météo : <a href="https://open-meteo.com/">Open-Meteo</a> (réanalyse ERA5, Copernicus, CC BY 4.0)
+        · sites industriels : <a href="https://www.georisques.gouv.fr/">registre des émissions polluantes, Géorisques</a> (Licence Ouverte)
+        · occupation du sol : <a href="https://land.copernicus.eu/">Corine Land Cover</a> (© Union européenne, Copernicus)
         · contours des départements et des communes : <a href="https://www.data.gouv.fr/">data.gouv.fr</a>, licence ODbL.
         Une détection satellite n'est pas un incendie confirmé.
       </p>
@@ -86,6 +92,13 @@
     window.addEventListener("load", function () {
       document.querySelectorAll(".js-plotly-plot").forEach(function (g) { Plotly.Plots.resize(g); });
     });
+    // Le site est statique : si le pipeline s'arrête, seul le navigateur peut le voir.
+    var publie = document.querySelector(".fraicheur").dataset.publie;
+    if (publie.length > 10 && Date.now() - Date.parse(/Z|[+-]\d\d:\d\d$/.test(publie) ? publie : publie + "Z") > 36 * 3600000) {
+      document.getElementById("perime").hidden = false;
+      document.getElementById("surtitre").textContent = "Mise à jour en retard";
+      document.getElementById("surtitre").classList.add("retard");
+    }
     // Bulles d'information : un toucher ou Entrée les ouvre et les ferme, Échap les ferme,
     // et une bulle qui déborderait de l'écran est ramenée dedans.
     // La bulle est en position fixe : on la place sous le « i », ou au-dessus s'il manque la place.

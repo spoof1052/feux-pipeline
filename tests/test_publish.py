@@ -153,3 +153,33 @@ def test_chute_des_chiffres_cles_bloque_la_publication(pub_settings, monkeypatch
     assert publish.run(pub_settings, invoke=ok) == 0
     monkeypatch.delenv("FEUX_ACCEPTER_BAISSE")
     assert publish.run(pub_settings, invoke=ok) == 0
+
+
+def test_les_pannes_facultatives_sont_ecrites_dans_le_rapport(pub_settings, monkeypatch):
+    monkeypatch.setenv("FEUX_PAYS", "australie")
+    monkeypatch.setenv("FEUX_ETAPES", "himawari=failure meteo=success")
+    settings = replace(pub_settings, pays="australie")
+    con = duckdb.connect(str(settings.duckdb_path))
+    con.execute("create table metier.fct_feux_declares_au as select 1 as x")
+    con.execute("create schema nettoye")
+    con.execute("create table nettoye.int_jours_sans_satellite as select 1 as x")
+    con.execute("create schema meta")
+    con.execute("create table meta.pays as select 'australie' as pays")
+    con.close()
+    monkeypatch.setattr(publish, "DETECTIONS_AUSTRALIE", "select 1 as x")
+    monkeypatch.setattr(publish.himawari, "calculer", lambda *a, **k: {})
+
+    def panne(_):
+        raise RuntimeError("modèle illisible")
+
+    monkeypatch.setattr(publish.prediction, "run", panne)
+    monkeypatch.setattr(publish.risque_jour, "run", lambda _: {})
+    dbt = FakeDbt(source=dbt_result(True, "pass"), build=dbt_result(True, "pass"))
+    assert publish.run(settings, invoke=dbt) == 0
+    con = duckdb.connect(str(settings.duckdb_path))
+    statuts = dict(con.execute("select etape, statut from meta.pipeline_etapes").fetchall())
+    con.close()
+    assert statuts["himawari"] == statuts["modele_risque"] == "avertissement"
+    assert statuts["meteo"] == statuts["risque_jour"] == statuts["publication"] == "succes"
+    rapport = publish.observabilite.rapport(settings.duckdb_path)
+    assert "⚠️ avertissement" in rapport and "modèle illisible" in rapport

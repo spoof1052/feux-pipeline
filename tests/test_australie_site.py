@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -11,9 +12,19 @@ import pytest
 
 from feux_pipeline import himawari, publish, sauvegarde, storage
 from feux_pipeline.config import load_settings
-from feux_pipeline.tableau import build, exploration, graphiques, pages
+from feux_pipeline.tableau import (
+    alertes,
+    build,
+    commun,
+    declares,
+    exploration,
+    feux,
+    graphiques,
+    pages,
+    saisons,
+)
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
-from tests.test_tableau import ecrire_publication
+from tests.test_tableau import _remplacer, ecrire_publication
 
 
 @pytest.fixture
@@ -58,6 +69,8 @@ def test_site_australien(tmp_path, australie):
     en_cours = (sortie / "en-cours.html").read_text(encoding="utf-8")
     assert "Desert Channels" in en_cours and "le 000" in en_cours
     assert "indisponible" not in en_cours
+    # L'avertissement d'urgence passe avant la carte et les tableaux.
+    assert en_cours.index("le 000") < en_cours.index("<figure") < en_cours.index("<table")
     # Ni table brute, ni résumé pour le chat.
     assert not (sortie / "donnees" / "fct_detections.parquet").exists()
     assert not (sortie / "donnees" / "fct_mailles_jours.parquet").exists()
@@ -71,6 +84,17 @@ def test_site_australien(tmp_path, australie):
     assert "commune" not in recherche.split("</form>")[0].split("<h2>")[1].replace("-commune", "")
 
 
+def test_flux_rss_mene_au_site_australien(tmp_path, australie):
+    p = ouvrir(publication(tmp_path)[0])
+    try:
+        xml = alertes.flux_rss(p, "https://exemple.github.io/feux/", None)
+    finally:
+        p.fermer()
+    adresses = re.findall(r'(?:<link>|href=")(https://exemple[^<"]*)', xml)
+    assert len(adresses) >= 2  # la page « En cours » et le flux lui-même
+    assert all(a.startswith("https://exemple.github.io/feux/australie/") for a in adresses)
+
+
 @pytest.mark.parametrize("retard", [None, timedelta(days=3)])
 def test_himawari_absent_ou_perime_est_dit(tmp_path, australie, retard):
     pub, publie = publication(tmp_path)
@@ -80,7 +104,7 @@ def test_himawari_absent_ou_perime_est_dit(tmp_path, australie, retard):
     p = ouvrir(pub)
     try:
         feu = {"episode_id": "x", "code_region": "QLD"}
-        assert pages.suivi_himawari(p, [feu]) == {"derniere": None, "signaux": []}
+        assert feux.suivi_himawari(p, [feu]) == {"derniere": None, "signaux": []}
         assert feu["himawari"] is None  # lu par le gabarit, qui refuse une clé absente
     finally:
         p.fermer()
@@ -150,7 +174,7 @@ def test_saisons_des_deux_zones(tmp_path, australie):
     )
     p = ouvrir(pub)
     try:
-        nord, sud = pages.saisons_zone(p, "nord"), pages.saisons_zone(p, "sud")
+        nord, sud = saisons.saisons_zone(p, "nord"), saisons.saisons_zone(p, "sud")
     finally:
         p.fermer()
     assert nord is not None and sud is not None
@@ -174,7 +198,7 @@ def test_page_des_feux_declares(tmp_path, australie):
     )
     p = ouvrir(pub)
     try:
-        contexte = pages.detection_australie(p)
+        contexte = declares.detection_australie(p)
     finally:
         p.fermer()
     assert [contexte["total"][k] for k in ("nb", "taux", "taux_terrain", "taux_hasard")] == [
@@ -188,7 +212,7 @@ def test_page_des_feux_declares(tmp_path, australie):
 def test_detections_publiees_sans_leur_detail_ancien(tmp_path, australie):
     base = tmp_path / "au.duckdb"
     con = storage.connect(base)
-    con.execute("create schema metier; create schema observabilite")
+    con.execute("create schema metier; create schema observabilite; create schema nettoye")
     for schema, table in publish.tables_publiees():
         if schema != "prediction" and table != "fct_detections":
             con.execute(f"create table {schema}.{table} as select 1 as x")
@@ -320,3 +344,67 @@ def test_copie_brute(tmp_path, australie):
         assert not con.execute("from duckdb_tables() where schema_name = 'metier'").fetchall()
     finally:
         con.close()
+
+
+def test_jours_sans_satellite_retires_de_la_periode(tmp_path, australie):
+    """Un jour où NOAA-20 n'a rien vu dans tout le pays est une panne, pas un jour sans feu."""
+    pub, _ = publication(tmp_path)
+    p = ouvrir(pub)
+    avant = commun.periode(p)["nb_jours"]
+    assert commun.jours_absents(p) == []  # publication d'avant cette table
+    p.fermer()
+    chemin = (pub / "int_jours_sans_satellite.parquet").as_posix()
+    duckdb.sql(f"copy (select date '2023-07-19' as jour) to '{chemin}' (format parquet)")
+    p = ouvrir(pub)
+    try:
+        assert commun.jours_absents(p) == [date(2023, 7, 19)]
+        assert commun.periode(p)["nb_jours"] == avant - 1
+    finally:
+        p.fermer()
+
+
+def test_localites_homonymes_distinctes(australie):
+    def lieu(nom, region, lat):
+        return {"nom_commune": nom, "code_region": "VIC", "nom_departement": region,
+                "latitude": lat, "longitude": 145.0}  # fmt: skip
+
+    lignes = [lieu("Hill", "Nord (VIC)", -36), lieu("Hill", "Sud (VIC)", -38)]
+    assert exploration._precisions([*lignes, lieu("Seul", "Sud (VIC)", -38)]) == [
+        "VIC, Nord", "VIC, Sud", "VIC"
+    ]  # fmt: skip
+    precisions = exploration._precisions([lignes[0], lieu("Hill", "Nord (VIC)", -37)])
+    assert precisions[0] == "VIC, Nord, 36,00° S 145,00° E" and len(set(precisions)) == 2
+
+
+def test_noms_des_feux_selon_la_region_et_les_annees(tmp_path, australie):
+    """Le seuil d'un grand feu dépend de la région ; un feu à cheval est nommé deux fois."""
+    pub, _ = publication(tmp_path)
+    _remplacer(
+        pub, "agg_episodes",
+        "update t set date_debut = '2019-12-20', date_fin = '2020-01-10', nb_mailles_jours = 50",
+    )  # fmt: skip
+    p = ouvrir(pub)
+    try:
+        noms = exploration.grands_episodes(p)
+        assert {"2019-tout", "2020-tout"} <= set(noms)
+        # 50 km² : un grand feu dans le sud, pas dans les savanes du nord (seuil de 100).
+        assert exploration.a_nommer({"mj": 50, "dep": "1040"}, 9)
+        assert not exploration.a_nommer({"mj": 50, "dep": "7010"}, 9)
+    finally:
+        p.fermer()
+
+
+def test_carte_nomme_selon_le_seuil_de_la_region(tmp_path, australie, monkeypatch):
+    """La page passe bien la région à `a_nommer` : sans elle, le nord aurait le seuil du sud."""
+    pub, _ = publication(tmp_path)
+    _remplacer(pub, "agg_episodes", "update t set nb_mailles_jours = 50")
+    vus = []
+    monkeypatch.setattr(exploration, "a_nommer", lambda f, i: vus.append((f["dep"], f["mj"])))
+    p = ouvrir(pub)
+    try:
+        feux.carte(p)
+        attendus = p.lignes("select code_departement as d from agg_episodes")
+    finally:
+        p.fermer()
+    assert vus and all(mj == 50 for _, mj in vus)
+    assert {d for d, _ in vus} <= {a["d"] for a in attendus} - {None}

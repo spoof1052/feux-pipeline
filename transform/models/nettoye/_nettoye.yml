@@ -202,6 +202,15 @@ models:
       - name: produit_firms
         description: Produit retenu (NRT, ou archive SP quand elle couvre ce jour).
 
+  - name: int_jours_sans_satellite
+    description: >
+      Jours collectés où le satellite n'a rien envoyé (Australie ; vide en France). Retirés des
+      jours observés, et ignorés quand on relie un feu d'un jour à l'autre.
+    columns:
+      - name: jour
+        description: Date (UTC).
+        data_tests: [unique, not_null]
+
   - name: int_sites_persistants
     description: >
       Une ligne par maille et par année où elle a été vue chaude, avec le verdict « source de

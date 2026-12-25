@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import donnees_bandes, donnees_chaleur, info %}
 {% block contenu %}
 <h2>La saison des feux commence-t-elle plus tôt ?</h2>
 <p class="aide">
@@ -22,7 +22,8 @@
     <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages
       {% call info("Écobuages et brûlages") %}<span class="ligne"><strong>Écobuage</strong> : brûlage pastoral, feu de végétation qui démarre entre octobre et avril, sur au moins 20 % de lande ou de pelouse.</span><span class="ligne"><strong>Brûlage</strong> : feu sur des terres cultivées, ou feu d'un seul km² et d'un seul jour entre novembre et mai (déchets verts, rémanents).</span><span class="ligne">Par défaut, la carte les retire.</span>{% endcall %}</label>
   </form>
-  <figure class="graphique">{{ chaleur | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="Carte de chaleur des km² en feu par mois et par région ; les valeurs sont dans « Voir les données »">{{ chaleur | safe }}</figure>
+  {{ donnees_chaleur(tableau_chaleur, "sans les écobuages et brûlages") }}
   {% else %}
   <p>Aucun feu probable publié pour l'instant.</p>
   {% endif %}
@@ -36,7 +37,8 @@
   </p>
   {% if debut %}
   <p><strong>{{ debut.resume }}</strong></p>
-  <figure class="graphique">{{ debut.html | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="Une bande par année, du début à la fin de la saison estivale ; les dates sont dans « Voir les données »">{{ debut.html | safe }}</figure>
+  {{ donnees_bandes(debut.lignes, "Année") }}
   {% else %}
   <aside class="limite">
     <strong>Pas encore de réponse possible.</strong>
@@ -58,7 +60,14 @@
     {% if secheresse.rapport %}De juin à octobre, un grand feu démarre environ <strong>{{ secheresse.rapport }} fois plus souvent</strong> après {{ secheresse.classe_seche }} sans pluie que le jour d'une pluie.{% else %}Départs de grands feux selon le nombre de jours sans pluie.{% endif %}
     {% call info("Calcul") %}Chaque jour, la météo au centre de chaque département (réanalyse ERA5, servie par Open-Meteo) est comparée aux départs de grands feux. On compte les départs pour 1 000 départements-jours, selon les jours écoulés depuis la dernière pluie d'au moins 1 mm.{% endcall %}
   </p>
-  {% if secheresse.barres %}<figure class="graphique">{{ secheresse.barres | safe }}</figure>{% endif %}
+  {% if secheresse.barres %}<figure class="graphique" role="group" aria-label="Départs de grands feux selon les jours sans pluie ; les valeurs sont dans « Voir les données »">{{ secheresse.barres | safe }}</figure>
+  <details>
+    <summary>Voir les données</summary>
+    <table>
+      <thead><tr><th scope="col">Jours sans pluie</th><th scope="col">Période</th><th scope="col" class="nombre">Départements-jours</th><th scope="col" class="nombre">Départs</th><th scope="col" class="nombre">Pour 1 000 jours</th></tr></thead>
+      <tbody>{% for l in secheresse.lignes %}<tr><td>{{ l.classe_jours_sans_pluie }}</td><td>{{ "juin à octobre" if l.est_saison else "novembre à mai" }}</td><td class="nombre">{{ l.nb_departements_jours | nombre }}</td><td class="nombre">{{ l.nb_departs_grands_feux | nombre }}</td><td class="nombre">{{ l.departs_pour_1000_jours | nombre(1) }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>{% endif %}
   <aside class="limite">
     <strong>Une corrélation, pas une prévision.</strong>
     {% call info("Les limites") %}Un seul point météo par département, et des jours sans pluie qui comptent aussi les jours où il n'y avait rien à brûler. Calculé sur {{ secheresse.nb_departements_jours | nombre }} départements-jours et {{ secheresse.nb_departs | nombre }} départs de grands feux.{% endcall %}
@@ -68,23 +77,4 @@
   {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}
-<script>
-  // Chaque trace porte dans meta ce qu'elle montre : on n'affiche que la sélection.
-  function montrer(id, garder) {
-    var div = document.getElementById(id);
-    if (div && div.data) Plotly.restyle(div, { visible: div.data.map(garder) });
-  }
-  var annee = document.getElementById("chaleur-annee");
-  var tous = document.getElementById("chaleur-tous");
-  function majChaleur() {
-    var genre = tous && tous.checked ? "tous" : "defaut";
-    montrer("chaleur", function (t, i, traces) {
-      var vue = annee ? annee.value : traces[0].meta[0];
-      return t.meta[0] === vue && t.meta[1] === genre;
-    });
-  }
-  if (annee) annee.addEventListener("change", majChaleur);
-  if (tous) tous.addEventListener("change", majChaleur);
-</script>
-{% endblock %}
+{% block scripts %}{% if chaleur %}<script src="{{ "chaleur.js" | versionne }}"></script>{% endif %}{% endblock %}

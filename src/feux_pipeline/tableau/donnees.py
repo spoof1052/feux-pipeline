@@ -28,13 +28,13 @@ class Publication:
     manifeste: dict[str, Any]
     con: duckdb.DuckDBPyConnection
 
-    def lignes(self, sql: str, params: list | None = None) -> list[dict[str, Any]]:
+    def lignes(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         """Exécute une requête et renvoie une liste de dictionnaires."""
         rel = self.con.execute(sql, params or [])
         noms = [c[0] for c in rel.description]
         return [dict(zip(noms, ligne, strict=True)) for ligne in rel.fetchall()]
 
-    def valeur(self, sql: str, params: list | None = None) -> Any:
+    def valeur(self, sql: str, params: list[Any] | None = None) -> Any:
         ligne = self.con.execute(sql, params or []).fetchall()
         return ligne[0][0] if ligne else None
 
@@ -57,7 +57,7 @@ def ouvrir(dossier: Path) -> Publication:
     if manquantes:
         raise PublicationError(f"Tables absentes de la publication : {', '.join(manquantes)}")
     con = duckdb.connect()
-    facultatives = (*TABLES_PREDICTION, *TABLES_AUSTRALIE, *(t for _, t in TABLES_HIMAWARI))
+    facultatives = (*TABLES_PREDICTION, *(t for _, t in (*TABLES_AUSTRALIE, *TABLES_HIMAWARI)))
     for table in (*toutes, *(t for t in facultatives if (dossier / f"{t}.parquet").exists())):
         chemin = (dossier / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"create view {table} as select * from read_parquet('{chemin}')")

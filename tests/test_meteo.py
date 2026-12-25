@@ -93,10 +93,12 @@ def test_planification_mises_a_jour_d_abord(con):
     assert plan[0] == Requete(gironde, date(2026, 11, 30), date(2026, 12, 11))
     # La Corse, jamais chargée : tout l'historique, par tranches d'un an au plus.
     rattrapage = plan[1:]
-    assert rattrapage[0].debut == meteo.DEBUT
+    assert rattrapage[0].debut == meteo.debut_meteo()
     assert rattrapage[-1].fin == date(2026, 12, 11)
     assert all(r.point == corse and r.nb_jours <= meteo.TRANCHE_JOURS for r in rattrapage)
-    assert sum(r.nb_jours for r in rattrapage) == (date(2026, 12, 11) - meteo.DEBUT).days + 1
+    assert (
+        sum(r.nb_jours for r in rattrapage) == (date(2026, 12, 11) - meteo.debut_meteo()).days + 1
+    )
 
 
 def test_lire_reponse_ignore_les_jours_pas_encore_publies():
@@ -154,8 +156,8 @@ def test_run_respecte_le_budget_puis_reprend(settings, con):
         "where code_departement = '33'"
     ).fetchall()
     c.close()
-    nb = (date(2016, 12, 12) - meteo.DEBUT).days + 1
-    assert jours == [(nb, nb, meteo.DEBUT, date(2016, 12, 12))]
+    nb = (date(2016, 12, 12) - meteo.debut_meteo()).days + 1
+    assert jours == [(nb, nb, meteo.debut_meteo(), date(2016, 12, 12))]
 
 
 @respx.mock

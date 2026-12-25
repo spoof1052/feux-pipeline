@@ -6,58 +6,22 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
 import httpx
 
-from feux_pipeline import industriels, storage
-from feux_pipeline.config import Settings
+from feux_pipeline import arcgis, industriels, storage
+from feux_pipeline.config import AUSTRALIE_BBOX, Settings
 from feux_pipeline.industriels import Site
 from feux_pipeline.reference import ReferentielError
 
 log = logging.getLogger("feux_pipeline.npi")
 URL = "https://services-ap1.arcgis.com/ypkPEy1AmwPKGNNv/arcgis/rest/services/National_Pollutant_Inventory/FeatureServer/0/query"
-BBOX = (112.0, -44.0, 154.0, -9.0)
 MIN_SITES = 5000
 MAX_HORS_EMPRISE = 0.01  # au-delà, latitude et longitude sont sans doute inversées
 OUT_FIELDS = (
     "facility_id,facility_name,registered_business_name,suburb,state,latitude,longitude,"
     "primary_anzsic_class_name,first_report_year,latest_report_year"
 )
-
-
-def _requete(
-    client: httpx.Client,
-    params: dict[str, Any],
-    *,
-    attempts: int,
-    sleep: Callable[[float], None],
-    url: str = URL,
-) -> dict[str, Any]:
-    error: Exception = ReferentielError("Réponse ArcGIS invalide")
-    for attempt in range(1, attempts + 1):
-        try:
-            response = client.get(url, params=params)
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict) or "error" in data:
-                detail = data.get("error") if isinstance(data, dict) else data
-                raise ReferentielError(f"Erreur ArcGIS : {detail}")
-            return data
-        except httpx.TransportError as exc:
-            error = exc
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code < 500:
-                raise ReferentielError(f"Requête ArcGIS refusée : {exc}") from exc
-            error = exc
-        except ValueError as exc:
-            error = ReferentielError(f"Réponse JSON ArcGIS invalide : {exc}")
-        except ReferentielError as exc:
-            error = exc
-        if attempt < attempts:
-            log.warning("Requête ArcGIS échouée (%s), nouvel essai", error)
-            sleep(float(attempt))
-    raise ReferentielError(f"Échec de la requête ArcGIS après {attempts} essais : {error}")
 
 
 def telecharger(
@@ -69,8 +33,8 @@ def telecharger(
     client = http or httpx.Client(timeout=httpx.Timeout(180.0, connect=15.0))
     try:
         common = {"where": "1=1", "f": "json"}
-        count_data = _requete(
-            client, {**common, "returnCountOnly": "true"}, attempts=attempts, sleep=sleep
+        count_data = arcgis.requete(
+            client, URL, {**common, "returnCountOnly": "true"}, attempts=attempts, sleep=sleep
         )
         total = count_data.get("count")
         if not isinstance(total, int) or total < 0:
@@ -79,8 +43,9 @@ def telecharger(
         identifiants: set[str] = set()
         offset = hors_emprise = 0
         while offset < total:
-            data = _requete(
+            data = arcgis.requete(
                 client,
+                URL,
                 {
                     **common,
                     "outFields": OUT_FIELDS,
@@ -105,7 +70,7 @@ def telecharger(
                     latitude, longitude = float(latitude), float(longitude)
                 except (TypeError, ValueError) as exc:
                     raise ReferentielError(f"Coordonnées NPI invalides pour {identifiant}") from exc
-                ouest, sud, est, nord = BBOX
+                ouest, sud, est, nord = AUSTRALIE_BBOX
                 if not (ouest <= longitude <= est and sud <= latitude <= nord):
                     hors_emprise += 1  # îles Christmas et Cocos : 15 sites sur 8 140
                     continue
@@ -134,7 +99,7 @@ def telecharger(
 def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = None) -> int:
     con = storage.connect(settings.duckdb_path)
     try:
-        current = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
+        current: int = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
         if current and not force:
             log.info("Sites industriels déjà chargés (%d), rien à faire", current)
             return current

@@ -33,15 +33,13 @@ import duckdb
 import httpx
 
 from feux_pipeline import storage
-from feux_pipeline.config import Settings
+from feux_pipeline.config import DEFAULT_BBOX, Settings
 from feux_pipeline.reference import ReferentielError
 
 log = logging.getLogger("feux_pipeline.industriels")
 
 # En dessous, le fichier est suspect (l'IREP compte plusieurs milliers d'établissements).
 MIN_SITES = 1000
-# Emprise de la France métropolitaine, Corse comprise, pour valider les coordonnées converties.
-BBOX_METROPOLE = (-5.5, 41.2, 9.8, 51.2)
 
 # Noms de colonnes acceptés (après normalisation : minuscules, sans accents, « _ »).
 COLONNES = {
@@ -177,7 +175,7 @@ def parse_sites(texte: str) -> tuple[list[Site], dict[str, int]]:
 
     sites: dict[str, Site] = {}
     ignores = {"sans_coordonnees": 0, "projection_inconnue": 0, "hors_metropole": 0}
-    ouest, sud, est, nord = BBOX_METROPOLE
+    ouest, sud, est, nord = DEFAULT_BBOX  # métropole : valide les coordonnées converties
     for ligne in lecteur:
         identifiant = cellule(ligne, "identifiant")
         x, y = _nombre(cellule(ligne, "x")), _nombre(cellule(ligne, "y"))
@@ -295,7 +293,7 @@ def run(settings: Settings, *, force: bool = False, http: httpx.Client | None = 
         return npi.run(settings, force=force, http=http)
     con = storage.connect(settings.duckdb_path)
     try:
-        current = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
+        current: int = storage.scalaire(con, "select count(*) from raw.ref_sites_industriels")
         if current and not force:
             log.info("Sites industriels déjà chargés (%d), rien à faire", current)
             return current

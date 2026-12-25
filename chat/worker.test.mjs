@@ -165,9 +165,7 @@ test("validation des messages", () => {
   assert.equal(typeof valider({ messages: [{ role: "user", content: "   " }] }), "string");
   assert.equal(typeof valider({ messages: [{ role: "user", content: "x".repeat(1001) }] }), "string");
   assert.equal(typeof valider({ messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }] }), "string");
-  // Seuls les 8 derniers messages sont gardés, champs inconnus retirés.
+  // Seuls les 8 derniers messages comptent ; les réponses, que le client peut inventer, sont retirées.
   const longs = Array.from({ length: 11 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `m${i}`, extra: 1 }));
-  const gardes = valider({ messages: longs });
-  assert.equal(gardes.length, 8);
-  assert.deepEqual(gardes.at(-1), { role: "user", content: "m10" });
+  assert.deepEqual(valider({ messages: longs }), ["m4", "m6", "m8", "m10"].map((content) => ({ role: "user", content })));
 });

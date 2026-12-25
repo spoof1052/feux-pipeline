@@ -14,15 +14,15 @@
     <dt id="feu-probable">Feu probable</dt>
     <dd>Une détection gardée après tri : ni de faible confiance, ni près d'un site industriel connu, ni sur une source de chaleur qui revient souvent au même endroit.</dd>
     <dt id="feu">Feu</dt>
-    <dd>Les feux probables sont découpés en carrés d'environ 1 km² (0,01°). Un feu regroupe les carrés vus en feu voisins (à 2 km près), le même jour ou le jour suivant, de proche en proche. Dans les savanes du nord, des feux distincts qui se touchent sont donc comptés comme un seul.</dd>
+    <dd>Les feux probables sont découpés en carrés d'environ 1 km² (0,01° de côté, soit 0,9 km² dans le sud et 1,2 km² dans le nord). Un feu regroupe les carrés vus en feu voisins (à 2 km près), le même jour ou le jour suivant, de proche en proche. Dans les savanes du nord, des feux distincts qui se touchent sont donc comptés comme un seul.</dd>
     <dt id="grand-feu">Grand feu</dt>
-    <dd>Un feu d'au moins {{ pays.seuil }} km² en feu, ou {{ pays.seuil_nord }} dans le nord tropical (Territoire du Nord, nord du Queensland, intérieur de l'Australie-Occidentale), où les savanes brûlent chaque année sur de vastes surfaces. Avec un seuil unique de {{ pays.seuil }}, le nord compterait 77 grands feux actifs par jour en moyenne, et le sud 7. Ces seuils ne sont pas ceux de la France : les deux pays ne se comparent pas.</dd>
+    <dd>Un feu d'au moins {{ pays.seuil }} km² en feu, ou {{ pays.seuil_nord }} dans le nord tropical (Territoire du Nord, nord du Queensland, intérieur de l'Australie-Occidentale), où les savanes brûlent chaque année sur de vastes surfaces. Avec un seuil unique de {{ pays.seuil }}, le nord compterait une dizaine de fois plus de grands feux actifs que le sud. Ces seuils ne sont pas ceux de la France : les deux pays ne se comparent pas.</dd>
     <dt id="feu-agricole">Feu agricole</dt>
     <dd>Un feu dont les carrés sont en majorité des cultures ou des prairies semées, d'après la carte d'occupation du sol ABARES (décembre 2023). Les pâturages de végétation naturelle comptent comme végétation naturelle.</dd>
     <dt id="km2-en-feu">km² en feu</dt>
-    <dd>La surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Ce n'est pas la surface brûlée.</dd>
+    <dd>La surface vue en feu, cumulée jour après jour. Un km² qui brûle 3 jours compte 3 fois. Ce n'est pas la surface brûlée. On compte des carrés, dont la taille varie un peu : au total, la vraie surface est environ 14 % plus grande.</dd>
     <dt id="region">Région</dt>
-    <dd>Une des 57 régions de gestion des ressources naturelles (NRM) du gouvernement australien. Le Territoire du Nord n'en forme qu'une. Les régions côtières incluent les eaux proches.</dd>
+    <dd>Une des 57 régions de gestion des ressources naturelles (NRM) du gouvernement australien. Leur nom est suivi du sigle de l'État : NSW (Nouvelle-Galles du Sud), VIC (Victoria), QLD (Queensland), SA (Australie-Méridionale), WA (Australie-Occidentale), TAS (Tasmanie), NT (Territoire du Nord), ACT (Territoire de la capitale). Le Territoire du Nord n'en forme qu'une. Les régions côtières incluent les eaux proches.</dd>
   </dl>
 </section>
 
@@ -31,6 +31,10 @@
   <p>
     Les statistiques viennent d'un seul satellite, NOAA-20 (instrument VIIRS, pixels de 375 m), par
     NASA FIRMS. Un seul satellite sur toute la période : les années restent comparables.
+  </p>
+  <p>
+    {% if jours_absents %}Il n'a rien envoyé pendant {{ jours_absents | length }} jour(s) : {{ jours_absents | map("date_fr") | join(", ") }}. {% endif %}Le 1er octobre 2023, seuls ses passages de nuit existent : il est compté parmi ces jours.
+    Ces jours ne comptent pas comme observés, et un feu vu juste avant et juste après une panne reste un seul feu. En contrepartie, deux feux voisins séparés par la panne peuvent être réunis à tort.
   </p>
   <p id="himawari">
     La page <a href="en-cours.html">Feux en cours</a> ajoute les observations de Himawari-9, un
@@ -57,11 +61,13 @@
     chaude au moins 4 jours étalés sur 30 jours ou plus. Ces règles sont celles de la France.
   </p>
   <p>
-    La dernière règle pouvait écarter de vrais feux. Vérifié sur les feux déclarés de juillet 2023 à
-    juin 2024, hors Territoire du Nord : 4,5 % des détections qu'elle écarte tombent dans un feu
-    déclaré, contre 18,5 % des feux probables et 2,9 % des détections proches d'un site industriel.
-    Elle retire donc surtout autre chose que des incendies, au prix d'environ 500 détections de
-    vrais feux sur 820 000. Elle est gardée.
+    La dernière règle écarte surtout des sources fixes, mais aussi de vrais feux. Vérifié sur les
+    feux déclarés de juillet 2020 à juin 2025, hors Territoire du Nord : 6,8 % des carrés gardés
+    tombent dans un feu déclaré. Pour les carrés écartés, c'est moins de 0,2 % quand la chaleur
+    revient plusieurs années, mais 2,7 % quand elle ne dure qu'une année : environ quatre de ces
+    derniers sur dix seraient de vrais feux, soit à peu près 1 % du total du pays. Demander deux
+    années de chaleur en aurait rendu quelques-uns, avec davantage de fausses sources : la règle
+    est gardée.
   </p>
   <table>
     <caption>Toutes les détections reçues, avant tri : seuls les « feux probables » entrent dans les autres pages.</caption>

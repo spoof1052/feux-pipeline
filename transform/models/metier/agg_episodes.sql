@@ -37,13 +37,15 @@ with par_episode as (
         sum(frp_total_mw) as frp_total_mw,
         avg(latitude) as latitude,
         avg(longitude) as longitude,
-        -- Département principal : celui qui compte le plus de mailles-jours de l'épisode.
-        mode(m.code_departement) as code_departement,
-        -- Moyenne sur les mailles-jours ; NULL hors de la couche CLC (outre-mer).
-        avg(c.part_vegetation_naturelle) as part_vegetation_naturelle,
-        avg(c.part_agricole) as part_agricole,
-        avg(c.part_lande) as part_lande,
-        avg(c.part_foret) as part_foret
+        -- Département principal : celui qui compte le plus de mailles-jours de l'épisode ;
+        -- à égalité, le premier code (sinon le nom du feu changeait d'un jour à l'autre).
+        mode(m.code_departement order by m.code_departement) as code_departement,
+        -- Moyenne sur les mailles-jours ; NULL hors de la couche CLC (outre-mer). Arrondie : l'ordre
+        -- des additions ne doit pas faire passer un épisode d'un côté à l'autre d'un seuil.
+        round(avg(c.part_vegetation_naturelle), 6) as part_vegetation_naturelle,
+        round(avg(c.part_agricole), 6) as part_agricole,
+        round(avg(c.part_lande), 6) as part_lande,
+        round(avg(c.part_foret), 6) as part_foret
     from {{ ref('fct_mailles_jours') }} as m
     left join {{ ref('stg_clc__mailles') }} as c using (maille_id)
     group by episode_id

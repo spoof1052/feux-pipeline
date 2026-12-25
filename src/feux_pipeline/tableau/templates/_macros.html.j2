@@ -1,8 +1,33 @@
 {% macro source_bdiff(transformee=false) -%}
 <a href="{{ url_bdiff }}">BDIFF, {{ url_bdiff }}</a> · <a href="{{ url_data_gouv_bdiff }}">fiche data.gouv.fr</a> · {{ licence_bdiff }} · 2006-2025, export du {{ date_export_bdiff }}{% if transformee %} · version transformée par l'auteur de ce projet{% endif %}
 {%- endmacro %}
+{# Sigles des États australiens, écrits après chaque région. #}
+{% macro sigles() -%}
+{% call info("Les sigles") %}NSW : Nouvelle-Galles du Sud ; VIC : Victoria ; QLD : Queensland ; SA : Australie-Méridionale ; WA : Australie-Occidentale ; TAS : Tasmanie ; NT : Territoire du Nord ; ACT : Territoire de la capitale.{% endcall %}
+{%- endmacro %}
+{# Les valeurs de la première vue d'une carte de chaleur, lisibles sans la souris ;
+   chaleur.js suit ensuite l'année choisie. #}
+{% macro donnees_chaleur(t, sans) -%}
+<details>
+  <summary><span>Voir les données (<span id="chaleur-titre" data-sans="{{ sans }}">{{ t.titre }}, {{ sans }}</span>)</span></summary>
+  <table id="table-chaleur">
+    <thead><tr><th scope="col">km² en feu</th>{% for m in t.mois %}<th scope="col" class="nombre">{{ m }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for nom, valeurs in t.lignes %}<tr><td>{{ nom }}</td>{% for v in valeurs %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</details>
+{%- endmacro %}
 {# Bulle d'information : un « i » survolable (ou touché, ou atteint au clavier) qui garde les
    explications techniques hors du texte courant. Usage : {% call info() %}texte{% endcall %} #}
 {% macro info(libelle="En savoir plus") -%}
 <span class="info"><button type="button" class="info-bouton" aria-label="{{ libelle }}" aria-expanded="false">i</button><span class="info-bulle" role="tooltip">{{ caller() }}</span></span>
+{%- endmacro %}
+{# Dates et total de chaque saison, sous le graphique des bandes. #}
+{% macro donnees_bandes(lignes, titre) -%}
+<details>
+  <summary>Voir les données</summary>
+  <table>
+    <thead><tr><th scope="col">{{ titre }}</th><th scope="col">Début</th><th scope="col">Moitié des feux</th><th scope="col">Fin</th><th scope="col" class="nombre">km² en feu</th></tr></thead>
+    <tbody>{% for s in lignes %}<tr><td>{{ s.nom }}</td><td>{{ s.debut }}</td><td>{{ s.milieu }}</td><td>{{ s.fin }}</td><td class="nombre">{{ s.total | nombre }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>
 {%- endmacro %}

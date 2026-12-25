@@ -861,3 +861,30 @@ Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet
 **Autres totaux nationaux, vérifiés sur la publication du 24 décembre.** La ligne « France entière » de la page Saisons additionnait les régions : même erreur, sur 73 mois, jusqu'à 17 mailles-jours de trop (août 2022) ; corrigée aussi. L'assistant ne recevait que des chiffres par région et par département : il reçoit maintenant le total national. Les filtres, la carte, la courbe par satellite, les bandes de saison et les grands feux comptaient déjà des mailles distinctes.
 
 **Point connu, pas encore corrigé.** Les filtres de la page Régions rattachent chaque maille à un seul département : avec « Tous les feux probables », la Nouvelle-Aquitaine affiche 23 762 mailles-jours, alors que le README donne 23 788 (une maille à cheval sur deux départements y compte dans chacun).
+
+## Premières corrections de l'audit australien (2026-12-25)
+
+- **Flux d'alertes australien** : ses liens menaient à la carte de France, car l'adresse de base oubliait `/australie/`.
+- **Carte, les deux pays** : le tableau ne décrit que les derniers jours. Son titre le dit, et il disparaît quand on choisit une année passée.
+- **Avertissements** : « Ce n'est pas un outil d'urgence » passe en haut de la page « Feux en cours » des deux pays. La page Prédiction australienne dit avant la carte que « Faible » ne veut pas dire sans danger.
+- **Mise en ligne** : `site.yml` ne reprend que les publications produites par ce dépôt.
+
+## Suite des corrections de l'audit australien (2026-12-25)
+
+**Exploitation.**
+
+- Une sauvegarde introuvable arrête l'exécution au lieu de repartir de zéro ; une copie abîmée est remplacée, jamais la bonne.
+- `site.yml` est le seul workflow qui met en ligne, et il a sa propre alerte. Chaque pays surveille l'âge des données de l'autre (36 h). Le site affiche lui-même un retard de plus de 36 h.
+- Un rattrapage interrompu est redemandé jusqu'à cinq fois ; ensuite, un contrôle dbt signale le trou. Une étape facultative en échec apparaît dans le rapport et sur la page Santé.
+
+**Données australiennes.** Jours sans satellite, feux déclarés mal datés, noms de la carte : mesures avant et après dans le [cahier des charges, § 9 septies](docs/cahier-des-charges-australie.md). Les totaux français ne changent pas.
+
+**Probabilités du modèle français.** Testées sur 2016-2026, années sans aucun grand feu comprises (2018 et 2024, oubliées jusque-là), les niveaux « Élevé » et « Très élevé » annonçaient deux fois trop de départs (58,8 pour 29). Chaque prévision est maintenant multipliée par le rapport observés / annoncés des années précédentes (0,70 aujourd'hui) : 31,7 annoncés pour 25 observés. J'ai écarté la régression logistique, essayée sur les mêmes années : elle laissait 47,8 annoncés pour 28. En contrepartie, 37 % des départs tombent un jour « Faible » (34 % avant), et la page le dit en haut. L'Australie n'est pas corrigée : ses probabilités sont déjà justes, et la correction les dégradait.
+
+**Égalités, les deux pays.** Trente feux français à cheval sur deux départements, à parts égales, pouvaient changer de département d'un jour à l'autre : dbt prenait l'un ou l'autre au hasard. Même chose pour le nom de l'usine la plus proche quand deux noms sont à la même adresse. Une règle fixe départage maintenant ; deux calculs de suite donnent le même résultat.
+
+**Prédiction.** Le tableau de fiabilité était écrit à la main et serait devenu faux au prochain entraînement. Le modèle l'enregistre maintenant lui-même ; le premier passage après la fusion réentraîne donc chaque pays une fois.
+
+**Affichage.** État après chaque région australienne, localités homonymes distinguées, valeurs des graphiques lisibles sans souris, noms pour les lecteurs d'écran, lien « Aller au contenu », page 404, icône, contour clair des plus grands feux, Plotly chargé seulement où il y a un graphique.
+
+**Code.** Un seul gabarit Prédiction, une seule fonction de requête ArcGIS (`arcgis.py`), `pages.py` découpé par sujet (1 550 lignes, puis moins de 300), `feux-calibrage` retiré (sa requête est dans l'[étape 4](docs/etape-4-qualite.md)).

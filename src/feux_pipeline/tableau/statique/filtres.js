@@ -11,6 +11,7 @@
   var choixSaison = document.getElementById("filtre-saison");
   var choixFeux = document.getElementById("filtre-feux");
   var resume = document.getElementById("filtre-resume");
+  var DEFAUT = choixAnnee.value; // avant de lire l'adresse
   var ESPACE = " ";
   var COULEURS = D.couleurs; // graphiques.COULEURS_CARTE, du moins au plus brûlé
   var LIBELLE_SAISON = { tout: "", ete: ", été (juin à octobre)", hors_ete: ", hors été" };
@@ -23,11 +24,11 @@
 
   // Somme par département des lignes qui passent le filtre.
   // « grands » : seulement les mailles des épisodes d'au moins D.seuil mailles-jours.
-  function parDepartement(annee, saison, feux) {
+  function parDepartement(annee, depuis, saison, feux) {
     var res = {}, grands = feux === "grands";
     var M = grands ? D.g : D.m, DET = grands ? D.dg : D.d, FRP = grands ? D.frpg : D.frp;
     for (var i = 0; i < D.a.length; i++) {
-      if (annee && D.a[i] !== annee) continue;
+      if (annee && (depuis ? D.a[i] < annee : D.a[i] !== annee)) continue;
       if (saison === "ete" && !D.ete[i]) continue;
       if (saison === "hors_ete" && D.ete[i]) continue;
       if (!M[i]) continue;
@@ -86,12 +87,20 @@
     });
   }
 
+  // Comme graphiques._deux_lignes : un nom long est coupé vers son milieu.
+  function deuxLignes(nom) {
+    var i = -1;
+    if (nom.length > 24) for (var k = 0; k < nom.length; k++) {
+      if (nom[k] === " " && (i < 0 || Math.abs(k - nom.length / 2) < Math.abs(i - nom.length / 2))) i = k;
+    }
+    return i < 0 ? nom : nom.slice(0, i) + "<br>" + nom.slice(i + 1);
+  }
   function majBarres(id, noms, valeurs) {
     var g = document.getElementById(id);
     if (!g || !g.data) return;
     var max = Math.max.apply(null, valeurs.concat([1]));
-    Plotly.react(g, [Object.assign({}, g.data[0], { x: valeurs, y: noms })],
-      Object.assign({}, g.layout, { xaxis: Object.assign({}, g.layout.xaxis, { range: [0, max * 1.18], autorange: false }) }));
+    Plotly.react(g, [Object.assign({}, g.data[0], { x: valeurs, y: noms.map(deuxLignes) })],
+      Object.assign({}, g.layout, { xaxis: Object.assign({}, g.layout.xaxis, { range: [0, max * 1.4], autorange: false }) }));
   }
 
   // Une cellule par valeur ; une valeur entre crochets est un nombre, alignée à droite.
@@ -131,44 +140,43 @@
         tbody.appendChild(tr);
       });
     }
-    var tbodyDep = document.querySelector("#table-departements tbody");
-    if (tbodyDep) {
-      var deps = Object.keys(parDep).filter(function (c) { return D.departements[c] && parDep[c].m > 0; })
-        .sort(function (a, b) { return parDep[b].m - parDep[a].m || a.localeCompare(b); }).slice(0, 15);
-      tbodyDep.innerHTML = "";
-      deps.forEach(function (c) {
-        var dep = D.departements[c], v = parDep[c];
-        var tr = document.createElement("tr");
-        var ligne = [dep.nom + (D.unite ? "" : " (" + c + ")"), dep.region, [nombre(v.m)], [nombre(v.d)],
-          [nombre((v.m * 10000) / dep.km2)], [nombre((100 * v.ete) / v.m) + " %"],
-          [v.frp === null ? "–" : nombre(v.frp, 1)]];
-        if (D.unite) ligne.splice(5, 1); // Australie : pas de colonne « Part en été »
-        cellules(tr, ligne);
-        tbodyDep.appendChild(tr);
-      });
-      if (!deps.length) {
-        var tr = document.createElement("tr");
-        tr.innerHTML = '<td colspan="7">Aucun feu sur cette période.</td>';
-        tbodyDep.appendChild(tr);
-      }
-    }
+    var deps = Object.keys(parDep).filter(function (c) { return D.departements[c] && parDep[c].m > 0; })
+      .sort(function (a, b) { return parDep[b].m - parDep[a].m || a.localeCompare(b); });
+    majDepartements("table-departements", deps.slice(0, 15), parDep);
+    majDepartements("table-departements-suite", deps.slice(15), parDep);
+  }
+
+  function majDepartements(id, deps, parDep) {
+    var tbody = document.querySelector("#" + id + " tbody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    deps.forEach(function (c) {
+      var dep = D.departements[c], v = parDep[c];
+      var ligne = [dep.nom + (D.unite ? "" : " (" + c + ")"), dep.region, [nombre(v.m)], [nombre(v.d)],
+        [nombre((v.m * 10000) / dep.km2)], [nombre((100 * v.ete) / v.m) + " %"],
+        [v.frp === null ? "–" : nombre(v.frp, 1)]];
+      if (D.unite) ligne.splice(5, 1); // Australie : pas de colonne « Part en été »
+      cellules(tbody.insertRow(), ligne);
+    });
+    if (!deps.length) tbody.innerHTML = '<tr><td colspan="7">Aucun feu sur cette période.</td></tr>';
   }
 
   function appliquer() {
-    var annee = choixAnnee.value ? Number(choixAnnee.value) : null;
+    var depuis = choixAnnee.value.indexOf("depuis-") === 0;
+    var annee = choixAnnee.value ? Number(choixAnnee.value.replace("depuis-", "")) : null;
     var saison = choixSaison.value, feux = choixFeux.value;
-    var parDep = parDepartement(annee, saison, feux);
+    var parDep = parDepartement(annee, depuis, saison, feux);
     var total = 0, touches = 0;
     Object.keys(parDep).forEach(function (c) { if (D.departements[c]) { total += parDep[c].m; if (parDep[c].m > 0) touches++; } });
     if (resume) {
       resume.textContent = nombre(total) + " km² en feu" + (feux === "grands" ? " dans de grands feux" : "") +
         ", " + touches + (D.unite || " départements touchés") +
-        (annee ? " en " + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
+        (annee ? (depuis ? " depuis " : " en ") + annee : " sur toute la période") + LIBELLE_SAISON[saison] + ".";
     }
     majCarte(parDep);
     if (document.getElementById("regions-total")) majRegions(parDep);
     var params = [];
-    if (annee) params.push("annee=" + annee);
+    if (choixAnnee.value !== DEFAUT) params.push("annee=" + choixAnnee.value);
     if (saison !== "tout") params.push("saison=" + saison);
     if (feux !== "grands") params.push("feux=" + feux);
     history.replaceState(null, "", params.length ? "#" + params.join("&") : location.pathname + location.search);

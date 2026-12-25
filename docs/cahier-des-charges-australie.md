@@ -12,7 +12,8 @@ Version 3, **validée le 24 décembre 2026**. Travail sur la branche locale `aus
 | 3. Qualité des feux | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 ter) |
 | 4. Historique et saisons | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 quater) |
 | 5. Feux déclarés | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 quinquies) |
-| 6. Prédiction | Fait, pas en ligne (voir § 9 sexies) |
+| 6. Prédiction | Fait, en ligne depuis le 24 décembre 2026 (voir § 9 sexies) |
+| 7. Corrections de l'audit | Voir § 9 septies |
 
 Point de départ : 274 tests verts. Au 24 décembre 2026 : 328.
 
@@ -406,7 +407,7 @@ Toute la période NOAA-20, du 1er avril 2018 au 24 décembre 2026, chargée sur 
 - **Marge de 0,005° (environ 500 m, un pixel) autour du contour.** Sans marge, les petits feux sont pénalisés par l'imprécision du satellite. À 1 km, on ne gagne presque rien et le hasard augmente.
 - **Fenêtre de la France gardée** : de la veille à trois jours après. Attendre 30 jours fait gagner 1 à 3 points, mais multiplie le hasard.
 - **Les 298 contours manquants sont retrouvés.** Le service les perdait en simplifiant les tracés, dont un feu de 174 831 ha. Ils sont redemandés sans simplification.
-- **Le contrôle s'écarte de 12 points**, dans le sens inverse de celui attendu : les relevés au sol sont mieux vus. La page le dit.
+- **Le contrôle ne vaut que pour un État** (corrigé après l'audit) : 303 des 308 relevés au sol ou par avion sont en Australie-Occidentale. Ils y sont vus à 73,9 %, contre 87,4 % pour les autres feux de cet État. L'écart de 12 points dans l'autre sens, écrit ici d'abord, venait de la comparaison avec la moyenne du pays. La page nomme maintenant l'État.
 
 ## 9 sexies. Mesures du lot 6
 
@@ -422,11 +423,30 @@ Règle fixée avant de voir les résultats : battre la moyenne historique par r�
 
 **La règle est respectée : la page est publiée.** Le pipeline refait ce test à chaque réentraînement et refuse un modèle qui ne bat plus la référence.
 
-- **Le gain vient surtout des feux des 7 jours précédents.** Dans un essai voisin sans cette information, le modèle ne battait plus la référence (nord : 0,380 contre 0,381 en précision moyenne ; sud : Brier de 0,01141 contre 0,01133). La météo seule n'apporte presque rien.
-- **La page s'arrête donc à trois jours**, au lieu de quinze en France. À trois jours, les probabilités sont déjà environ 20 % trop faibles.
+- **Le gain vient surtout des feux des 7 jours précédents.** Un essai fait pendant le développement, sans cette information, ne battait plus la référence. Refait à l'audit avec le modèle final, il la bat encore, mais de moins loin : la météo apporte donc quelque chose, sans être l'essentiel.
+- **La page s'arrête donc à trois jours**, au lieu de quinze en France. À trois jours, les probabilités sont déjà environ 15 % trop faibles.
 - **Niveaux propres à l'Australie** (2, 10 et 30 %) : avec ceux de la France, le nord serait en « Très élevé » presque chaque jour.
 - **Limite au sud :** quatre départs sur cinq ont lieu un jour « Faible » ou « Modéré ».
 - **Météo :** environ 7 900 appels à Open-Meteo pour l'historique, donc deux exécutions quotidiennes. Aucun modèle n'est appris avant que les 57 régions soient complètes.
+
+## 9 septies. Corrections après l'audit du 25 décembre
+
+Mesuré sur toute la base (10,5 millions de détections), avant et après.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Jours observés | 3 190 | 3 182 (7 jours sans aucune donnée et 1 jour vu seulement la nuit, retirés) |
+| Départs de grands feux affichés le 1er octobre 2023, au retour du satellite | 59 | 26 |
+| Feux reconstitués | 555 018 | 554 733 |
+| km² en feu cumulés | 4 271 602 | 4 271 602 |
+| Feux déclarés comparés, et vus | 4 025, dont 62,4 % | 3 938, dont 62,7 % |
+| Modèle, précision moyenne au nord (référence) | 0,431 (0,346) | 0,428 (0,347) |
+| Modèle, précision moyenne au sud (référence) | 0,106 (0,028) | 0,106 (0,028) |
+
+- **Jour sans satellite :** il y a toujours un feu quelque part en Australie. Un jour sans aucune détection de jour dans tout le pays est donc une panne : 19 au 22 juillet et 30 septembre 2023, 4 et 5 février 2024 (rien), 1er octobre 2023 (nuit seulement). Un feu vu avant et après reste un seul feu, et ces jours ne comptent plus comme observés.
+- **Feux déclarés :** les morceaux de surface nulle gardent leur date ; un même identifiant à plus de 60 jours d'écart donne des feux différents (un code bouche-trou, 999, en réunissait trois).
+- **Sources persistantes, règle gardée.** Part des carrés chauds situés dans un feu déclaré, de juillet 2020 à juin 2025, hors Territoire du Nord : 6,8 % pour les carrés gardés ; 2,7 % pour ceux écartés une seule année ; 0,15 % pour deux ou trois années ; 0,02 % au-delà. Environ quatre exclusions « d'une seule année » sur dix seraient donc de vrais feux. Exiger deux années en rendrait moins que de fausses sources.
+- **Prédiction :** le tableau de fiabilité est mesuré à chaque entraînement et publié avec les données. En 2026, au nord, la moyenne historique classe un peu mieux les jours que le modèle : la page le montre.
 
 ## 10. Pas encore vérifié
 

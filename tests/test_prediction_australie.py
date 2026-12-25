@@ -57,7 +57,7 @@ def test_chaque_zone_doit_battre_la_reference(australie):
 
 
 def test_modele_refuse_s_il_ne_bat_pas_la_reference(settings, australie, monkeypatch):
-    jeu = prediction.JeuDonnees(*(np.ones(60, dtype=int) for _ in range(6)))
+    jeu = prediction.JeuDonnees(*(np.ones(60, dtype=int) for _ in range(7)))
     monkeypatch.setattr(prediction, "charger_features", lambda con: jeu)
     monkeypatch.setattr(prediction, "evaluer", lambda jeu: {"zones_non_battues": ["sud"]})
     con = storage.connect(settings.duckdb_path)
@@ -75,3 +75,15 @@ def test_niveaux_australiens(australie):
         "Élevé",
         "Très élevé",
     ]
+
+
+def test_bilan_par_zone_et_par_niveau(australie):
+    y = np.array([1, 0, 0, 1])
+    p = np.array([0.5, 0.05, 0.01, 0.01])
+    bilan = prediction.bilan_zone(np.array([2024, 2024, 2025, 2025]), y, p, np.full(4, 0.25))
+    assert [(c["niveau"], c["jours"], c["observes"]) for c in bilan["calibration"]] == [
+        ("Faible", 2, 1), ("Modéré", 1, 0), ("Élevé", 0, 0), ("Très élevé", 1, 1)
+    ]  # fmt: skip
+    assert bilan["par_annee"][2024] == {"modele": 1.0, "reference": 0.5}
+    # Une zone sans départ cette année-là n'a pas de note.
+    assert prediction.bilan_zone(np.array([2024]), y[1:2], p[:1], p[:1])["total"] is None

@@ -48,7 +48,7 @@
       <td class="nombre">{% if e.controles_reussis is not none %}{{ e.controles_reussis | nombre }}{% endif %}</td>
       <td class="nombre">{% if e.controles_en_alerte is not none %}{{ e.controles_en_alerte | nombre }}{% endif %}</td>
       <td class="nombre">{% if e.controles_en_echec is not none %}{{ e.controles_en_echec | nombre }}{% endif %}</td>
-      <td>{% if e.etapes_en_echec %}{{ e.etapes_en_echec }}{% if e.erreur %} : {{ e.erreur | truncate(120) }}{% endif %}{% endif %}</td>
+      <td>{% if e.etapes_en_echec %}{{ e.etapes_en_echec }}{% if e.erreur %} : {{ e.erreur | truncate(120) }}{% endif %}{% elif e.get("etapes_en_avertissement") %}Sans : {{ e.get("etapes_en_avertissement") }}{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="8">Aucune exécution enregistrée.</td></tr>
@@ -58,7 +58,7 @@
 <p class="aide"><small>
   Les contrôles de l'exécution en cours sont comptés après la construction de ce tableau : pour la
   dernière ligne, voir les tuiles ci-dessus. La durée est celle du pipeline quotidien, de la collecte
-  à la publication ; le chargement initial de l'archive ({% if pays.code == "france" %}26 ans, {% endif %}une seule fois, hors du pipeline)
+  à la publication. « Sans : … » : une étape facultative n'a pas abouti, le reste a été publié. Le chargement initial de l'archive ({% if pays.code == "france" %}26 ans, {% endif %}une seule fois, hors du pipeline)
   n'y figure pas.{% if premiere_execution %} L'historique des exécutions commence le
   {{ premiere_execution | date_fr }}, à la mise en place de ce suivi.{% endif %}
 </small></p>
@@ -70,7 +70,14 @@
   pendant que les autres continuent est probablement en panne : le contrôle « capteur muet » alerte
   au bout de 7 jours. Au bout de 15 jours, il bloque la publication s'il s'agit d'un capteur VIIRS.{% endif %}
 </p>
-<figure class="graphique">{{ capteurs | safe }}</figure>
+<figure class="graphique" role="group" aria-label="Détections reçues par jour et par capteur ; les valeurs sont dans « Voir les données »">{{ capteurs | safe }}</figure>
+<details>
+  <summary>Voir les données</summary>
+  <table>
+    <thead><tr><th scope="col">Jour</th>{% for c in tableau_capteurs.noms %}<th scope="col" class="nombre">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for jour, valeurs in tableau_capteurs.lignes %}<tr><td>{{ jour | date_fr }}</td>{% for v in valeurs %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</details>
 {% endif %}
 
 <h3>Les contrôles à surveiller</h3>

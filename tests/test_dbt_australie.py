@@ -49,6 +49,10 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
         ("5", "0", date(2024, 11, 11), 30, "Sentinel", (150.5, -32.5, 150.51, -32.49)),
         ("6", "0", date(2024, 1, 1), 30, None, (150.5, -32.5, 150.51, -32.49)),
         ("7", "0", date(2024, 11, 11), 5, None, (150.9, -32.5, 150.91, -32.49)),
+        # Même numéro pour deux feux : le premier morceau, sans surface, date le second feu.
+        ("8", "999", date(2023, 5, 1), 40, None, (150.2, -32.2, 150.21, -32.19)),
+        ("9", "999", date(2024, 5, 1), 0, None, (150.3, -32.3, 150.301, -32.299)),
+        ("10", "999", date(2024, 5, 20), 40, None, (150.3, -32.3, 150.31, -32.29)),
     ]
     for objectid, fire_id, jour, ha, methode, boite in declares:
         con.execute(
@@ -65,8 +69,15 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
     # Un feu de 9 mailles en 2024 : grand feu, alors que la référence française est Suomi NPP.
     feu = [det(VIIRS20, -32.495 + i / 100, 150.505, "2024-11-12") for i in range(9)]
     usine = [det(VIIRS20, -19.5, 130.5, j) for j in ("2024-11-12", "2024-11-13")]
+    # Le même feu, vu avant et après deux jours sans satellite : un seul épisode.
+    coupe = [det(VIIRS20, -32.105, 150.105, j) for j in ("2024-07-01", "2024-07-04")]
+    panne = {date(2024, 7, 2), date(2024, 7, 3)}
+    jours = [date(2023, 1, 1) + timedelta(i) for i in range(732)]
+    temoin = [det(VIIRS20, -9.5, 125, j.isoformat()) for j in jours if j not in panne]
     # En mer, et récente : NOAA-20 muet depuis 15 jours bloquerait la publication.
-    insert_detections(base, [*feu, *usine, det(VIIRS20, -9.5, 125, "2026-07-14")], maintenant)
+    insert_detections(
+        base, [*feu, *usine, *coupe, *temoin, det(VIIRS20, -9.5, 125, "2026-07-14")], maintenant
+    )
 
     assert transform.main(["build"]) == 0
 
@@ -82,12 +93,25 @@ def test_dbt_build_australie(tmp_path, monkeypatch):
     )
     assert 10_300 < surface < 10_500
     assert query(
-        base, "select code_departement, est_grand_feu, nb_mailles_jours from metier.agg_episodes"
-    ) == [("1040", True, 9)]
+        base,
+        "select code_departement, est_grand_feu, nb_mailles_jours from metier.agg_episodes "
+        "order by nb_mailles_jours",
+    ) == [("1040", False, 2), ("1040", True, 9)]
+    # Juillet 2024 : 29 jours observés sur 31, mais entièrement collecté.
+    assert query(
+        base,
+        "select nb_jours_couverts, est_mois_complet from metier.agg_feux_mois_region "
+        "where mois = '2024-07-01'",
+    ) == [(29, True)]
     # Le 12 réunit ses deux morceaux ; le 3 est son doublon ; le 5 vient d'un satellite, le 6 est
     # au 1er janvier, le 7 est trop petit.
     assert query(
         base,
-        "select feu_id, surface_ha, est_releve_terrain, est_vu, delai_detection_jours, "
-        "est_vu_hasard from metier.fct_feux_declares_au order by feu_id",
-    ) == [("NSW-12", 150, False, True, 1, False), ("NSW-sans-3-4", 30, True, False, None, False)]
+        "select feu_id, date_depart, surface_ha, est_releve_terrain, est_vu, "
+        "delai_detection_jours, est_vu_hasard from metier.fct_feux_declares_au order by feu_id",
+    ) == [
+        ("NSW-12", date(2024, 11, 11), 150, False, True, 1, False),
+        ("NSW-999", date(2023, 5, 1), 40, False, False, None, False),
+        ("NSW-999-1", date(2024, 5, 1), 40, False, False, None, False),
+        ("NSW-sans-3-4", date(2024, 11, 11), 30, True, False, None, False),
+    ]

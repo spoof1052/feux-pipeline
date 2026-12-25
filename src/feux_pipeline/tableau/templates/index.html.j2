@@ -20,11 +20,11 @@
 </section>
 
 <section aria-labelledby="titre-carte">
-  <h2 id="titre-carte">Où les satellites voient-ils des feux ?</h2>
+  <h2 id="titre-carte">{% if pays.code == "france" %}Où les satellites voient-ils des feux ?{% else %}Où le satellite voit-il des feux ?{% endif %}</h2>
   {% include "_filtres.html.j2" %}
   <p class="aide">Du jaune au rouge, plus {{ "le" if pays.code == "france" else "la" }} {{ pays.dep }} a brûlé sur la période choisie.
     {% if pays.code == "australie" %}{% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de régions : une région très au-dessus des autres n'écrase pas la carte. Les plus grandes régions ressortent davantage, simplement parce qu'elles sont plus vastes.{% endcall %}{% else %}{% call info("Lecture de la carte") %}Cinq classes de couleur, chacune avec à peu près autant de départements : un département très au-dessus des autres n'écrase pas la carte. Les outre-mer ne sont pas couverts.{% endcall %}{% endif %}</p>
-  <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
+  <figure class="graphique carte-sombre" role="group" aria-label="Carte des km² en feu par {{ pays.dep }} ; les valeurs sont dans la page Régions">{{ carte | safe }}</figure>
   {% if premier_departement and premier_departement.part_hors_ete >= 50 %}
   <p class="aide">
     <strong>{{ premier_departement.nom_departement }}, en tête, brûle surtout en hiver</strong>
@@ -37,12 +37,12 @@
 <section aria-labelledby="titre-serie">
   <h2 id="titre-serie">Année après année</h2>
   {% if pays.code == "australie" %}
-  <p class="aide">Un seul satellite, NOAA-20, pour que les années restent comparables. La première et la dernière année ne sont pas complètes.</p>
+  <p class="aide">Un seul satellite, NOAA-20, pour que les années restent comparables. La première et la dernière année ne sont pas complètes{% if jours_absents %}, et {{ jours_absents | length }} jours sans satellite manquent en {{ jours_absents | map(attribute='year') | unique | join(' et ') }}{% endif %}.</p>
   {% else %}
   <p class="aide">Une courbe par satellite.
     {% call info("Pourquoi deux courbes") %}MODIS (pixels de 1 km) observe depuis 2000, VIIRS (375 m) depuis 2012 et voit des feux plus petits : les additionner ferait croire à une hausse en 2012. La première et la dernière année ne sont pas complètes.{% endcall %}</p>
   {% endif %}
-  <figure class="graphique">{{ serie | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="Courbe des km² en feu par an ; les valeurs sont dans « Voir les données »">{{ serie | safe }}</figure>
   <details>
     <summary>Voir les données</summary>
     <table>

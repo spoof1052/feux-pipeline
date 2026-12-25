@@ -26,11 +26,12 @@ namespace_id = "17001"
   limit = 4
   period = 60
 
-# 30 questions par minute pour tout le site.
+# 5 questions par minute pour tout le site : l'allocation du jour (90 questions environ) ne
+# peut plus être vidée en trois minutes.
 [[ratelimits]]
 name = "LIMITE_GLOBALE"
 namespace_id = "17002"
 
   [ratelimits.simple]
-  limit = 30
+  limit = 5
   period = 60

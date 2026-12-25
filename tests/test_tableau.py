@@ -13,13 +13,18 @@ import duckdb
 import pytest
 
 from feux_pipeline.tableau import (
+    accueil,
     alertes,
     build,
     carto,
     contexte_ia,
+    declares,
     exploration,
+    feux,
     graphiques,
     pages,
+    risque,
+    saisons,
 )
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 
@@ -375,7 +380,7 @@ def test_publication_incomplete(publication: Path):
 
 def test_vue_ensemble(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.vue_ensemble(pub)
+    ctx = accueil.vue_ensemble(pub)
     pub.fermer()
     assert ctx["periode"]["nb_feux_probables"] == 3
     assert ctx["periode"]["nb_jours"] == 4
@@ -402,14 +407,14 @@ def test_departements_touches_sur_la_metropole_seulement(publication: Path):
         "insert into t values ('974', 'La Réunion', '04', 'La Réunion', false, null, null)",
     )
     pub = ouvrir(publication)
-    ctx = pages.vue_ensemble(pub)
+    ctx = accueil.vue_ensemble(pub)
     pub.fermer()
     assert ctx["nb_departements"] == 3
 
 
 def test_carte_annonce_les_jours_reellement_montres(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.carte(pub)
+    ctx = feux.carte(pub)
     pub.fermer()
     assert ctx["jours_carte"] == 4  # 4 jours de données, pas « 30 derniers jours »
 
@@ -429,13 +434,13 @@ def test_totaux_nationaux_en_mailles_distinctes(publication: Path):
         "('53-2026-12', '53', 2026, 12, date '2026-12-01', 1, 1, 1, 4, false, 0, 0, 0)",
     )
     pub = ouvrir(publication)
-    accueil = pages.vue_ensemble(pub)
-    regions = pages.regions(pub)
-    traces = _traces(pages.saison(pub)["chaleur"])
+    vue = accueil.vue_ensemble(pub)
+    regions = accueil.regions(pub)
+    traces = _traces(saisons.saison(pub)["chaleur"])
     contexte = contexte_ia.resume(pub)
     pub.fermer()
-    assert accueil["nb_mailles_jours"] == 2
-    assert "Total France métropolitaine : 2 mailles-jours" in contexte
+    assert vue["nb_mailles_jours"] == 2
+    assert "Total France métropolitaine : 2 km² en feu" in contexte
     # Sans brûlages (l'épisode du 1er décembre est agricole), puis tous les feux.
     assert [t["z"][0][11] for t in traces if t["y"] == ["France entière"]] == [1, 2]
     # Régions et départements : inchangés, leur somme fait 3.
@@ -466,7 +471,7 @@ def test_chaleur_mois_sans_collecte_reste_vide(publication: Path):
         "date '2026-09-05', '83', '93', 43.4, 6.2, 1, 12.0)",
     )
     pub = ouvrir(publication)
-    ctx = pages.saison(pub)
+    ctx = saisons.saison(pub)
     pub.fermer()
     traces = _traces(ctx["chaleur"])
     assert [t["meta"] for t in traces] == [["2026", "defaut"]] * 2 + [["2026", "tous"]] * 2
@@ -489,7 +494,7 @@ def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
         "where numero_mois = 11",
     )
     pub = ouvrir(publication)
-    ctx = pages.saison(pub)
+    ctx = saisons.saison(pub)
     pub.fermer()
     traces = _traces(ctx["chaleur"])
     assert [t["visible"] for t in traces] == [True, True, False, False]
@@ -499,7 +504,7 @@ def test_chaleur_sans_ecobuages_ni_agricoles_par_defaut(publication: Path):
 
 def test_regions_volume_et_densite(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.regions(pub)
+    ctx = accueil.regions(pub)
     pub.fermer()
     noms = [r["nom_region"] for r in ctx["regions"]]
     assert noms == ["Provence-Alpes-Côte d'Azur", "Bretagne"]
@@ -509,7 +514,7 @@ def test_regions_volume_et_densite(publication: Path):
 
 
 def test_secheresse_et_grands_feux(publication: Path):
-    ctx = pages.saison(ouvrir(publication))
+    ctx = saisons.saison(ouvrir(publication))
     sec = ctx["secheresse"]
     assert sec["rapport"] == 20
     assert sec["classe_seche"] == "plus de 30 jours"
@@ -519,12 +524,12 @@ def test_secheresse_et_grands_feux(publication: Path):
 
 def test_secheresse_sans_meteo(publication: Path):
     _remplacer(publication, "agg_meteo_grands_feux", "delete from t")
-    assert pages.saison(ouvrir(publication))["secheresse"] is None
+    assert saisons.saison(ouvrir(publication))["secheresse"] is None
 
 
 def test_saison_sans_historique_ne_trace_rien(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.saison(pub)
+    ctx = saisons.saison(pub)
     pub.fermer()
     assert ctx["debut"] is None
     assert ctx["saisons_completes"] == []
@@ -573,8 +578,8 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
         "insert into t by name select 'agri' as episode_id, 'agricole' as type_feu",
     )
     pub = ouvrir(dossier)
-    ctx = pages.saison(pub)
-    bandes = pages.saisons_france(pub, {("VIIRS", 2023), ("VIIRS", 2025)})
+    ctx = saisons.saison(pub)
+    bandes = saisons.saisons_france(pub, {("VIIRS", 2023), ("VIIRS", 2025)})
     pub.fermer()
     assert bandes == {
         "instrument": "VIIRS",
@@ -601,20 +606,20 @@ def test_saison_avec_historique_trace_les_bandes(tmp_path: Path):
 
 def test_saison_sans_saison_complete_ne_trace_pas_de_bandes(publication: Path):
     pub = ouvrir(publication)
-    assert pages.saisons_france(pub, set()) is None
+    assert saisons.saisons_france(pub, set()) is None
     pub.fermer()
 
 
 def test_resume_bandes_saison_la_plus_intense():
     bandes = {"annees": [2003, 2004, 2026], "debut": [190, 190, 190], "total": [1208, 284, 1199]}
-    assert pages.resume_bandes(bandes).endswith(" à égalité : 2003 et 2026.")
+    assert saisons.resume_bandes(bandes).endswith(" à égalité : 2003 et 2026.")
     bandes["total"] = [1208, 284, 1000]
-    assert pages.resume_bandes(bandes).endswith(" Saison la plus intense : 2003.")
+    assert saisons.resume_bandes(bandes).endswith(" Saison la plus intense : 2003.")
 
 
 def test_resume_bandes_meme_date():
     bandes = {"annees": [2001, 2002, 2003, 2004], "debut": [190, 192, 191, 191]}
-    assert pages.resume_bandes(bandes) == (
+    assert saisons.resume_bandes(bandes) == (
         "En France métropolitaine, la saison démarrait d'habitude vers le 10 juil. en "
         "2001-2002, vers le 10 juil. en 2003-2004."
     )
@@ -668,7 +673,7 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
         },
     ]
     couverts = {r["mois"]: 31 for r in par_mois}
-    vues = pages._vues_chaleur(par_mois, ["Corse", "Bretagne"], couverts)
+    vues = saisons._vues_chaleur(par_mois, ["Corse", "Bretagne"], couverts)
     assert [v["nom"] for v in vues] == ["moyenne", "2026", "2025", "2024"]
     moyenne = vues[0]
     assert moyenne["titre"] == "Année type (2024-2025)"
@@ -679,13 +684,13 @@ def test_profil_saisonnier_moyenne_sur_les_mois_complets():
     assert vues[2]["z"][0][7] == 30 and vues[2]["z"][1][2] == 4 and vues[2]["z"][0][0] is None
     # une seule année par mois : pas d'année type
     seules = par_mois[:1] + par_mois[3:]
-    vues = pages._vues_chaleur(seules, ["Corse"], couverts)
+    vues = saisons._vues_chaleur(seules, ["Corse"], couverts)
     assert "moyenne" not in [v["nom"] for v in vues]
 
 
 def test_accueil_une_ligne_par_instrument(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.vue_ensemble(pub)
+    ctx = accueil.vue_ensemble(pub)
     pub.fermer()
     # décembre 2026 : VIIRS voit 1 maille-jour (a et b, même maille, même jour), MODIS 1
     assert ctx["annees_serie"] == [{"annee": 2026, "MODIS": 1, "VIIRS": 1}]
@@ -694,7 +699,7 @@ def test_accueil_une_ligne_par_instrument(publication: Path):
 
 def test_accueil_chiffres_parlants(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.vue_ensemble(pub)
+    ctx = accueil.vue_ensemble(pub)
     pub.fermer()
     # départements touchés sur la fenêtre récente, pas sur tout l'historique
     assert ctx["nb_departements_recents"] == 2
@@ -716,7 +721,7 @@ def test_bornes_classes_par_quantiles():
 
 
 def test_detection_des_feux_declares(publication: Path):
-    ctx = pages.detection(ouvrir(publication))
+    ctx = declares.detection(ouvrir(publication))
     assert ctx["total"]["nb_feux"] == 56 and ctx["total"]["nb_localises"] == 55
     assert ctx["taux_global"] == round(100 * 23 / 55, 1)
     assert [(c["classe_surface"], c["taux"]) for c in ctx["classes"]] == [
@@ -754,20 +759,20 @@ def test_plus_grands_feux_sans_outre_mer(publication: Path):
         " 999.0 as surface_ha, false as est_metropole, false as est_vu)"
         " from t where numero = 40",
     )
-    ctx = pages.detection(ouvrir(publication))
+    ctx = declares.detection(ouvrir(publication))
     assert ctx["grands_feux"][0]["surface_ha"] == 150.0
     assert all(f["code_departement"] != "974" for f in ctx["grands_feux"])
 
 
 def test_detection_sans_bdiff(publication: Path):
     _remplacer(publication, "fct_incendies_declares", "delete from t")
-    ctx = pages.detection(ouvrir(publication))
+    ctx = declares.detection(ouvrir(publication))
     assert ctx["classes"] == [] and not ctx["total"]["nb_localises"]
 
 
 def test_carte_des_points(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.carte(pub)
+    ctx = feux.carte(pub)
     pub.fermer()
     assert ctx["nb_points"] == 5
     assert ctx["nb_probables"] == 3
@@ -783,10 +788,10 @@ def test_carte_des_points(publication: Path):
 
 def test_nom_court_episode():
     e = {"nom_departement": "Lozère", "date_debut": date(2026, 12, 7)}
-    assert pages.nom_court_episode({**e, "date_fin": date(2026, 12, 8)}) == (
+    assert feux.nom_court_episode({**e, "date_fin": date(2026, 12, 8)}) == (
         "Lozère, 7\N{EN DASH}8 déc."
     )
-    assert pages.nom_court_episode({**e, "date_fin": date(2027, 1, 2)}) == (
+    assert feux.nom_court_episode({**e, "date_fin": date(2027, 1, 2)}) == (
         "Lozère, 7 déc. \N{EN DASH} 2 janv."
     )
 
@@ -1260,7 +1265,7 @@ def test_tuiles_codent_les_ecobuages(publication: Path, tmp_path: Path):
 
 def test_prediction_sans_table_de_risque(publication: Path):
     pub = ouvrir(publication)
-    ctx = pages.prevision(pub)
+    ctx = risque.prevision(pub)
     pub.fermer()
     assert ctx["jour"] is None
 
@@ -1285,7 +1290,7 @@ def test_prediction_dernier_jour_par_risque_decroissant(publication: Path, tmp_p
     )
     con.close()
     pub = ouvrir(publication)
-    ctx = pages.prevision(pub)
+    ctx = risque.prevision(pub)
     pub.fermer()
     assert str(ctx["jour"]) == "2026-12-16"  # jour du dernier calcul, pas le dernier noté
     assert [ligne["code_departement"] for ligne in ctx["lignes"]] == ["13", "83", "29"]
@@ -1306,10 +1311,10 @@ def test_prediction_dernier_jour_par_risque_decroissant(publication: Path, tmp_p
 
 
 def test_une_chance_sur():
-    assert pages._une_chance_sur(0.5) == "1 sur 2"
-    assert pages._une_chance_sur(0.9) == "presque certain"
-    assert pages._une_chance_sur(0.000123) == "1 sur 8\N{NARROW NO-BREAK SPACE}100"
-    assert pages._une_chance_sur(0) == "moins de 1 sur 1 000 000"
+    assert risque._une_chance_sur(0.5) == "1 sur 2"
+    assert risque._une_chance_sur(0.9) == "presque certain"
+    assert risque._une_chance_sur(0.000123) == "1 sur 8\N{NARROW NO-BREAK SPACE}100"
+    assert risque._une_chance_sur(0) == "moins de 1 sur 1 000 000"
 
 
 def test_contours_orientes_pour_d3():
@@ -1343,3 +1348,39 @@ def test_source_bdiff_sur_toutes_les_pages(publication: Path, tmp_path: Path):
     assert "Source BDIFF" in contexte
     assert "https://bdiff.agriculture.gouv.fr" in contexte
     assert "version transformée par l'auteur de ce projet" in contexte
+
+
+def test_plotly_seulement_ou_il_y_a_un_graphique(publication: Path, tmp_path: Path):
+    sortie = tmp_path / "site"
+    ecrites = build.generer(publication, sortie)
+    for page in ecrites:
+        html = page.read_text(encoding="utf-8")
+        assert ('src="plotly.min.js"' in html) == ("Plotly.newPlot" in html), page.name
+        assert build.BALISE_PLOTLY not in html
+        assert 'href="#contenu"' in html and 'id="contenu"' in html
+    assert "plotly.min.js" not in (sortie / "methode.html").read_text(encoding="utf-8")
+
+
+def test_page_introuvable_liens_depuis_la_racine(publication: Path, tmp_path: Path, monkeypatch):
+    """GitHub Pages la sert à n'importe quelle profondeur : aucun lien relatif."""
+    monkeypatch.setenv("SITE_URL", "https://exemple.github.io/feux/")
+    build.generer(publication, tmp_path / "site")
+    html = (tmp_path / "site" / "404.html").read_text(encoding="utf-8")
+    assert 'href="/feux/style.css"' in html and 'href="/feux/australie/index.html"' in html
+
+
+def test_fiabilite_calculee_depuis_le_manifeste(publication: Path):
+    pub = ouvrir(publication)
+    assert risque.fiabilite(pub) is None  # publication d'avant cette mesure
+    niveaux = [("Faible", 1000, 1.0, 3), ("Modéré", 100, 1.0, 1), ("Élevé", 50, 8.0, 4),
+               ("Très élevé", 10, 8.0, 4)]  # fmt: skip
+    pub.manifeste["modele"] = {
+        "annees_test": [2016, 2026],
+        "calibration": [
+            {"niveau": n, "jours": j, "attendus": a, "observes": o} for n, j, a, o in niveaux
+        ],
+    }
+    f = risque.fiabilite(pub)
+    pub.fermer()
+    assert f["exces"] == 2 and f["part_faible"] == 25  # 16 attendus pour 8 vus ; 3 départs sur 12
+    assert f["calibration"][3]["frequence"] == "1 sur 2"

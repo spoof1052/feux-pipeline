@@ -166,8 +166,38 @@ Le site garde sa dernière version, et les données des autres capteurs continue
 1. **Chercher la cause** : les [alertes Earthdata](https://www.earthdata.nasa.gov/data/alerts-outages) et la [FAQ de FIRMS](https://www.earthdata.nasa.gov/data/tools/firms/faq).
 2. **Panne passagère** : attendre. Le blocage se lève seul dès que le capteur renvoie une détection. Si la panne dure, retirer le capteur comme ci-dessous, puis le remettre à son retour : l'ingestion reprend à la dernière date chargée.
 3. **Arrêt définitif** : retirer le capteur de `DEFAULT_SOURCES` (`src/feux_pipeline/config.py`), de `.env.example` et du `.env` local. Son historique est conservé.
-4. **Si c'est NOAA-20** : c'est aussi le satellite de référence des grands feux. Lancer `uv run feux-calibrage`, puis ajouter son remplaçant dans `grand_feu_capteurs` (`dbt_project.yml`).
+4. **Si c'est NOAA-20** : c'est aussi le satellite de référence des grands feux. Calculer le seuil de son remplaçant (ci-dessous), puis l'ajouter dans `grand_feu_capteurs` (`dbt_project.yml`).
 5. **Débloquer** : après la fusion, lancer « Pipeline quotidien » à la main dans l'onglet Actions. La nouvelle ingestion n'interroge plus le capteur, donc le contrôle l'ignore et la publication repart. La fusion seule ne suffit pas : elle reconstruit le site avec les dernières données publiées.
+
+**Calculer le seuil d'un nouveau satellite.** On cherche le seuil qui donne autant de grands feux que MODIS à 5 mailles-jours, sur les années pleines communes aux deux (ni la première ni la dernière du satellite). La requête, à lancer sur `data/feux.duckdb`, donne pour chaque seuil le nombre de grands feux ; retenir celui dont `ecart` est le plus petit.
+
+```sql
+with tailles as (
+    with capteurs as (
+        select distinct
+            m.episode_id, m.maille_id, m.date_acquisition,
+            case when d.instrument = 'MODIS' then 'MODIS' else d.plateforme end as capteur
+        from metier.fct_mailles_jours as m
+        inner join metier.fct_detections as d using (maille_id, date_acquisition)
+        where d.est_feu_probable
+    )
+    select c.capteur, year(e.date_debut) as annee, e.episode_id, count(*) as nb_mailles_jours
+    from capteurs as c
+    inner join metier.agg_episodes as e using (episode_id)
+    where e.code_departement not like '97%'
+    group by all
+),
+bornes as (  -- années pleines du satellite à calibrer
+    select year(min(date_acquisition)) + 1 as a, year(max(date_acquisition)) - 1 as b
+    from metier.fct_detections where plateforme = 'NOAA-20'
+)
+select seuil,
+    count(*) filter (where capteur = 'NOAA-20' and nb_mailles_jours >= seuil) as grands_feux,
+    abs(grands_feux - count(*) filter (where capteur = 'MODIS' and nb_mailles_jours >= 5)) as ecart
+from tailles, bornes, range(1, 51) as t(seuil)
+where annee between a and b
+group by seuil order by ecart, seuil limit 5;
+```
 
 Si les deux VIIRS s'arrêtent, les retirer débloque aussi le site, mais il ne reste que MODIS, qui rate la plupart des petits feux : mieux vaut d'abord ajouter un autre capteur.
 

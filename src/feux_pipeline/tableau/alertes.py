@@ -94,7 +94,8 @@ def episodes_alerte(pub: Publication, depuis: date) -> list[dict[str, Any]]:
 
 
 def dernier_jour(pub: Publication) -> date | None:
-    return pub.valeur("select max(date_acquisition) from fct_mailles_jours")
+    jour: date | None = pub.valeur("select max(date_acquisition) from fct_mailles_jours")
+    return jour
 
 
 def en_cours(pub: Publication) -> dict[str, Any]:
@@ -142,7 +143,8 @@ def description(e: dict[str, Any]) -> str:
     if e.get("type_feu"):
         texte += f" Occupation du sol : {e['type_feu']}"
         if e.get("part_vegetation_naturelle") is not None:
-            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % de forêt ou de lande)"
+            nature = "de la surface" if courant().nord else "de forêt ou de lande"
+            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % {nature})"
         texte += "."
     texte += (
         f" Centre : {e['latitude']:.3f}, {e['longitude']:.3f}."
@@ -153,7 +155,7 @@ def description(e: dict[str, Any]) -> str:
 
 def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
     """Flux RSS 2.0 des grands feux qui ont alerté ces `JOURS_FLUX` derniers jours."""
-    base = url_site.rstrip("/") + "/" if url_site else ""
+    base = url_site.rstrip("/") + "/" + courant().prefixe if url_site else ""
     contexte = en_cours(pub)
     maj = datetime.fromisoformat(publie_le) if publie_le else datetime.now(UTC)
     if maj.tzinfo is None:

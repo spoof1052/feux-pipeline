@@ -264,11 +264,16 @@ def run(
         con.execute(DDL)
         jours = [today - timedelta(i) for i in range(JOURS)]
         reseau = 0.0
-        presents = {
+        # Un jour n'est complet que s'il a été chargé après le délai des retards de livraison.
+        complets = {
             r[0]
-            for r in con.execute("select distinct jour from raw.himawari_detections").fetchall()
+            for r in con.execute(
+                "select jour from raw.himawari_detections group by jour "
+                "having max(loaded_at)::date >= jour + ?",
+                [JOURS_REDEMANDES],
+            ).fetchall()
         }
-        a_charger = [j for j in jours if j not in presents or (today - j).days < JOURS_REDEMANDES]
+        a_charger = [j for j in jours if j not in complets]
         for jour in a_charger:
             transaction = False
             try:
