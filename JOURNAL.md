@@ -877,7 +877,9 @@ Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet
 - `site.yml` est le seul workflow qui met en ligne, et il a sa propre alerte. Chaque pays surveille l'âge des données de l'autre (36 h). Le site affiche lui-même un retard de plus de 36 h.
 - Un rattrapage interrompu ne peut plus laisser de trou. Une étape facultative en échec apparaît dans le rapport et sur la page Santé.
 
-**Données australiennes.** Jours sans satellite, feux déclarés mal datés, noms de la carte : mesures avant et après dans le [cahier des charges, § 9 septies](docs/cahier-des-charges-australie.md). Les chiffres français ne changent pas.
+**Données australiennes.** Jours sans satellite, feux déclarés mal datés, noms de la carte : mesures avant et après dans le [cahier des charges, § 9 septies](docs/cahier-des-charges-australie.md). Les totaux français ne changent pas.
+
+**Égalités, les deux pays.** Trente feux français à cheval sur deux départements, à parts égales, pouvaient changer de département d'un jour à l'autre : dbt prenait l'un ou l'autre au hasard. Même chose pour le nom de l'usine la plus proche quand deux noms sont à la même adresse. Une règle fixe départage maintenant ; deux calculs de suite donnent le même résultat.
 
 **Prédiction.** Le tableau de fiabilité était écrit à la main et serait devenu faux au prochain entraînement. Le modèle l'enregistre maintenant lui-même ; le premier passage après la fusion réentraîne donc chaque pays une fois.
 

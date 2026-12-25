@@ -63,7 +63,7 @@ feux as (
         etat || '-' || identifiant || case when numero > 0 then '-' || numero else '' end
             as feu_id,
         etat,
-        arg_max(nom, surface_ha) as nom,
+        arg_max(nom, (surface_ha, nom)) as nom,
         min(date_depart) as date_depart,
         sum(surface_ha) as surface_ha,
         bool_and(coalesce(
