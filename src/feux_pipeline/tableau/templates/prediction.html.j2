@@ -32,7 +32,7 @@
 {% if au or fiabilite %}
 <aside class="limite">
   <strong>« Faible » ne veut pas dire sans danger.</strong>
-  {% if not au %}{{ fiabilite.part_faible }} % des grands départs ont eu lieu un tel jour (test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }}).{% if fiabilite.exces and fiabilite.exces > 1.25 %} Et les probabilités « Élevé » et « Très élevé » sont environ {{ fiabilite.exces | nombre(1) }} fois trop fortes.{% endif %}
+  {% if not au %}{{ fiabilite.part_faible }} % des grands départs ont eu lieu un tel jour (test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }}).{% if fiabilite.exces and fiabilite.exces > 1.25 %} Et les probabilités « Élevé » et « Très élevé » sont environ {{ fiabilite.exces | nombre(1) }} fois trop fortes.{% endif %}{% if fiabilite.manque and fiabilite.manque > 1.25 %} À l'inverse, celles en « Faible » et « Modéré » sont environ {{ fiabilite.manque | nombre(1) }} fois trop faibles.{% endif %}
 
   {% elif fiabilite and fiabilite.part_sud_bas %}Dans le sud, {{ fiabilite.part_sud_bas }} % des grands départs ont eu lieu un jour « Faible » ou « Modéré » (test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }}).{% else %}Dans le sud, la plupart des grands départs ont lieu un jour « Faible » ou « Modéré ».{% endif %}
 
@@ -87,6 +87,7 @@
   <p class="aide">
     Test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }} : chaque année est prédite par un modèle qui n'a vu que les années d'avant.
     {% if fiabilite.exces is not none %}{% if fiabilite.exces > 1.25 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ {{ fiabilite.exces | nombre(1) }} fois trop fortes</strong>.{% elif fiabilite.exces < 0.8 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>trop faibles</strong> : il y a eu plus de départs qu'annoncé.{% else %}Les départs observés sont proches des départs attendus.{% endif %}{% endif %}
+    {% if fiabilite.manque and fiabilite.manque > 1.25 %} À l'inverse, celles en « Faible » et « Modéré » sont environ {{ fiabilite.manque | nombre(1) }} fois trop faibles.{% endif %}
     {% if fiabilite.part_faible %} Et {{ fiabilite.part_faible }} % des départs ont eu lieu un jour « Faible ».{% endif %}
 
   </p>
@@ -134,6 +135,7 @@
     <li>Le modèle ne connaît ni les activités humaines du jour ni l'état réel de la végétation : il dit quand les conditions ressemblent à celles des départs passés.</li>
     <li>Pour un jour à venir, l'activité des feux des 7 jours précédents n'est connue que jusqu'à aujourd'hui.</li>
     {% endif %}
+    {% if not au %}<li>Les jours notés avant fin décembre 2026 gardent le risque annoncé à l'époque, sans la correction apportée depuis : les niveaux « Élevé » et « Très élevé » y sont trop fréquents d'un tiers environ.</li>{% endif %}
     <li>Les jours passés recalculés après coup font partie de l'apprentissage du modèle : ils ne mesurent pas sa qualité.</li>
   </ul>
 </section>

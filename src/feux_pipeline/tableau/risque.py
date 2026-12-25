@@ -50,6 +50,8 @@ def fiabilite(pub: Publication) -> dict[str, Any] | None:
     calibration = mesures["calibration"]
     hauts = [c for c in calibration if c["niveau"] in {"Élevé", "Très élevé"}]
     observes = sum(c["observes"] for c in hauts)
+    bas = [c for c in calibration if c not in hauts]
+    attendus_bas = sum(c["attendus"] for c in bas)
     for c in calibration:
         c["frequence"] = _une_chance_sur(c["observes"] / c["jours"] if c["jours"] else 0)
     zones = mesures.get("zones") or {}
@@ -59,6 +61,8 @@ def fiabilite(pub: Publication) -> dict[str, Any] | None:
         "calibration": calibration,
         # Probabilités hautes trop fortes (au-dessus de 1) ou trop faibles (en dessous).
         "exces": sum(c["attendus"] for c in hauts) / observes if observes else None,
+        # Départs observés pour un départ annoncé, aux niveaux bas : l'erreur la moins prudente.
+        "manque": sum(c["observes"] for c in bas) / attendus_bas if attendus_bas else None,
         "part_faible": _part_bas(calibration, {"Faible"}),
         "part_sud_bas": _part_bas(zones["sud"]["calibration"], {"Faible", "Modéré"})
         if "sud" in zones
