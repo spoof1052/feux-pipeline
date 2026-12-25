@@ -424,7 +424,7 @@ Règle fixée avant de voir les résultats : battre la moyenne historique par r�
 **La règle est respectée : la page est publiée.** Le pipeline refait ce test à chaque réentraînement et refuse un modèle qui ne bat plus la référence.
 
 - **Le gain vient surtout des feux des 7 jours précédents.** Un essai fait pendant le développement, sans cette information, ne battait plus la référence. Refait à l'audit avec le modèle final, il la bat encore, mais de moins loin : la météo apporte donc quelque chose, sans être l'essentiel.
-- **La page s'arrête donc à trois jours**, au lieu de quinze en France. À trois jours, les probabilités sont déjà environ 20 % trop faibles.
+- **La page s'arrête donc à trois jours**, au lieu de quinze en France. À trois jours, les probabilités sont déjà environ 15 % trop faibles.
 - **Niveaux propres à l'Australie** (2, 10 et 30 %) : avec ceux de la France, le nord serait en « Très élevé » presque chaque jour.
 - **Limite au sud :** quatre départs sur cinq ont lieu un jour « Faible » ou « Modéré ».
 - **Météo :** environ 7 900 appels à Open-Meteo pour l'historique, donc deux exécutions quotidiennes. Aucun modèle n'est appris avant que les 57 régions soient complètes.

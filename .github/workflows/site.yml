@@ -152,4 +152,4 @@ jobs:
           STATUT: ${{ needs.site.outputs.australie }}
         run: >-
           bash .github/alerte.sh bilan alerte-site-australie "Site mis en ligne sans l'Australie" "$STATUT"
-          "Les pages australiennes affichent « données indisponibles ». Relancer « Site à chaque fusion »."
+          "Les pages australiennes affichent « données indisponibles ». Relancer « Site à chaque fusion », puis « Pipeline Australie » si cela ne suffit pas."

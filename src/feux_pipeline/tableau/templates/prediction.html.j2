@@ -133,9 +133,9 @@
     <li>La météo est prise en un seul point par département, son centre : grossier pour un grand département de montagne.</li>
     <li>Un « départ » est le premier jour d'un grand feu vu par satellite : les petits feux, éteints vite, ne comptent pas. « Grand feu » est ici plus strict qu'ailleurs sur le site : le seuil dépend du satellite, et seuls les feux de végétation naturelle comptent.</li>
     <li>Le modèle ne connaît ni les activités humaines du jour ni l'état réel de la végétation : il dit quand les conditions ressemblent à celles des départs passés.</li>
-    <li>Pour un jour à venir, l'activité des feux des 7 jours précédents n'est connue que jusqu'à aujourd'hui.</li>
+    <li>Pour un jour à venir, l'activité des feux des 7 jours précédents n'est connue que jusqu'à aujourd'hui{% if fiabilite and fiabilite.manque_echeance and fiabilite.manque_echeance >= 5 %} : à 15 jours, le modèle annonce {{ fiabilite.manque_echeance }} % de départs en moins qu'il n'y en a{% endif %}.</li>
     {% endif %}
-    {% if not au %}<li>Les jours notés avant fin décembre 2026 gardent le risque annoncé à l'époque, sans la correction apportée depuis : les niveaux « Élevé » et « Très élevé » y sont trop fréquents d'un tiers environ.</li>{% endif %}
+    {% if not au and premier_jour | string < "2026-12-31" %}<li>Les jours notés par un modèle entraîné avant le 25 décembre 2026 (sa date suit le jour choisi, dans la bulle « Le modèle ») gardent le risque annoncé à l'époque, sans la correction apportée depuis : les niveaux « Élevé » et « Très élevé » y sont trop fréquents d'un tiers environ.</li>{% endif %}
     <li>Les jours passés recalculés après coup font partie de l'apprentissage du modèle : ils ne mesurent pas sa qualité.</li>
   </ul>
 </section>

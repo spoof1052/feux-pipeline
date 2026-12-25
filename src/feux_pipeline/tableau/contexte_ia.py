@@ -124,7 +124,8 @@ def resume(pub: Publication) -> str:
         "## km² en feu par année (lignes) et par région (colonnes), métropole",
         par_annee_et_region(pub),
         "## 30 départements les plus touchés depuis 2012",
-        "Classés sur les années depuis 2012 (satellites comparables), tous feux probables compris :"
+        "Classés sur les années depuis 2012 (satellites VIIRS ; leur nombre augmente depuis 2018 :"
+        " ne pas comparer les années entre elles), tous feux probables compris :"
         " la page Régions du site montre d'abord les grands feux seulement, d'où des totaux plus"
         " bas et un ordre différent. Pour « le plus touché », utiliser la colonne depuis 2012.",
         tableau(

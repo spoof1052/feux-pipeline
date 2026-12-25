@@ -643,10 +643,13 @@ def _ecarts(
 
 def correction_annee(con: duckdb.DuckDBPyConnection, annee: int) -> float:
     """Correction que donnaient les seules années d'avant `annee` (1 si elle n'a pas été testée)."""
-    scores_ = storage.scalaire(
-        con, "select scores from meta.modele_risque order by entraine_le desc limit 1"
+    con.execute(DDL)
+    ligne = con.execute(
+        "select scores from meta.modele_risque order by entraine_le desc limit 1"
+    ).fetchone()
+    return float(
+        json.loads(ligne[0] if ligne else "{}").get("corrections", {}).get(str(annee), 1.0)
     )
-    return float(json.loads(scores_).get("corrections", {}).get(str(annee), 1.0))
 
 
 def bilan_saison(jeu: JeuDonnees, annee: int, correction: float = 1.0) -> dict[str, Any]:

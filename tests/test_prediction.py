@@ -236,6 +236,40 @@ def test_une_annee_n_est_jamais_corrigee_par_elle_meme(settings):
     assert apres["correction"] < avant["correction"]
 
 
+def test_echeance_ne_voit_pas_les_feux_des_jours_d_ici_la(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    # Un feu la veille de chaque départ, et rien d'autre pour l'annoncer.
+    con.execute(
+        "update metier.fct_meteo_departement_jour set jours_sans_pluie = 0, "
+        "est_depart_grand_feu = hash(code_departement, jour) % 20 = 0, "
+        "nb_departs_grands_feux = (hash(code_departement, jour) % 20 = 0)::int, "
+        "nb_mailles_jours = 50 * (hash(code_departement, jour + 1) % 20 = 0)::int"
+    )
+    jeu = prediction.charger_features(con)
+    con.close()
+    mesures = prediction.evaluer(jeu)
+    assert mesures["echeance"]["jours"] == 15
+    assert mesures["echeance"]["attendus"] < 0.2 * mesures["departs_test"]
+    assert sum(c["attendus"] for c in mesures["calibration"]) > 0.8 * mesures["departs_test"]
+
+
+def test_correction_annee_lit_celle_du_dernier_modele(settings):
+    con = storage.connect(settings.duckdb_path)
+    assert prediction.correction_annee(con, 2020) == 1.0  # aucun modèle enregistré
+    con.executemany(
+        "insert into meta.modele_risque (entraine_le, scores) values (?, ?)",
+        [
+            (datetime(2021, 1, 1), json.dumps({"corrections": {"2020": 0.9}})),
+            (datetime(2022, 1, 1), json.dumps({"corrections": {"2020": 0.6}})),
+        ],
+    )
+    assert prediction.correction_annee(con, 2020) == 0.6
+    assert prediction.correction_annee(con, 2015) == 1.0
+    con.close()
+
+
 def test_correction_des_probabilites():
     assert prediction.facteur_correction(40, 80.0) == 0.5
     assert prediction.facteur_correction(prediction.MIN_DEPARTS_CORRECTION - 1, 80.0) == 1.0
