@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import shutil
 import sys
 import uuid
@@ -239,20 +240,23 @@ def publier(
         "chiffres_cles": verdict.valeurs,
     }
     if settings.pays == "australie":
-        try:
-            log.info("Himawari : %s", himawari.calculer(settings, grand=AUSTRALIE.grand()))
-        except Exception:
-            # Un complément, jamais une condition : la page « Feux en cours » dira qu'il manque.
-            log.exception("Suivi Himawari non calculé, publication sans lui")
-        # Même règle. Le modèle lit les tables que dbt vient de construire. S'il n'est pas
+        # Des compléments, jamais des conditions : le site dit ce qui manque, et le rapport le
+        # signale. Le modèle lit les tables que dbt vient de construire. S'il n'est pas
         # réentraîné (météo incomplète, référence non battue), l'ancien continue de servir.
-        for calcul in (prediction.run, risque_jour.run):
-            try:
-                resultat = calcul(settings)
-                log.info("%s : %s", calcul.__module__, resultat)
-            except Exception as exc:
-                attendu = isinstance(exc, prediction.PredictionError)
-                log.warning("%s : %s", calcul.__module__, exc, exc_info=not attendu)
+        complements: dict[str, Callable[[], Any]] = {
+            "suivi_himawari": lambda: himawari.calculer(settings, grand=AUSTRALIE.grand()),
+            "modele_risque": lambda: prediction.run(settings),
+            "risque_jour": lambda: risque_jour.run(settings),
+        }
+        for nom, calcul in complements.items():
+            with observabilite.etape(settings.duckdb_path, run_id or "?", nom) as suivi:
+                try:
+                    log.info("%s : %s", nom, calcul())
+                except Exception as exc:
+                    attendu = isinstance(exc, prediction.PredictionError)
+                    log.warning("%s : %s", nom, exc, exc_info=not attendu)
+                    suivi.statut = observabilite.AVERTISSEMENT
+                    suivi.details["erreur"] = str(exc)[:300]
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}
@@ -279,11 +283,30 @@ def run_results(result: dbtRunnerResult) -> dict[str, Any]:
     }
 
 
+def etapes_facultatives(db: Path, run_id: str, etapes: str) -> None:
+    """Enregistre les étapes lancées avant `feux-publish`, dont l'échec ne bloque rien.
+
+    `etapes` : « nom=résultat » séparés par des espaces (résultats de GitHub Actions)."""
+    maintenant = datetime.now(UTC).replace(tzinfo=None)
+    for nom, _, resultat in (e.partition("=") for e in etapes.split()):
+        reussie = resultat == "success"
+        observabilite.enregistrer_etape(
+            db,
+            run_id,
+            nom,
+            debut=maintenant,
+            fin=maintenant,
+            statut=observabilite.SUCCES if reussie else observabilite.AVERTISSEMENT,
+            details=None if reussie else {"erreur": f"étape en échec ({resultat or 'inconnu'})"},
+        )
+
+
 def run(settings: Settings, *, invoke: Callable = transform.invoke) -> int:
     """`feux-publish` : fraîcheur, build, publication, chaque étape enregistrée."""
     started = datetime.now(UTC)
     run_id = "cli-" + started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     db = settings.duckdb_path
+    etapes_facultatives(db, run_id, os.environ.get("FEUX_ETAPES", ""))
     try:
         fraicheur = verifier_fraicheur(settings, run_id, invoke)
     except PublicationBloqueeError:

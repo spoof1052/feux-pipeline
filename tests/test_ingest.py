@@ -121,6 +121,35 @@ def test_failure_stops_source_and_resumes_next_run(settings):
     assert q(settings, "select last_end_date from meta.ingestion_state") == [(TODAY,)]
 
 
+def test_un_trou_laisse_par_le_rattrapage_est_redemande(settings):
+    """Une fenêtre ancienne a échoué, les suivantes ont réussi : l'état est déjà passé devant."""
+    ancien = date(2026, 5, 1)
+    ingest.run(settings, client=FakeClient({}), today=TODAY, pause_s=0)
+    con = duckdb.connect(str(settings.duckdb_path))
+    con.execute(
+        "insert into meta.ingestion_windows values "
+        "('histo', 'VIIRS_NOAA20_SP', date '2026-05-01', date '2026-05-02', 'failed', 0, 0, 0, 'x')"
+    )
+    con.close()
+    panne = FakeClient({("VIIRS_NOAA20_SP", ancien): FirmsRetryableError("HTTP 503")})
+    # Un nouvel échec du rattrapage ne bloque pas les données du jour, et il est limité.
+    for _ in range(ingest.ESSAIS_MAX + 2):
+        assert ingest.run(settings, client=panne, today=TODAY, pause_s=0).status == "success"
+    assert [c[0] for c in panne.calls].count("VIIRS_NOAA20_SP") == ingest.ESSAIS_MAX - 1
+
+    con = duckdb.connect(str(settings.duckdb_path))
+    con.execute("delete from meta.ingestion_windows where status = 'failed' and run_id <> 'histo'")
+    con.close()
+    client = FakeClient(
+        {("VIIRS_NOAA20_SP", ancien): viirs_csv(("43.1", "5.9", "2026-05-01", "1250"))}
+    )
+    ingest.run(settings, client=client, today=TODAY, pause_s=0)
+    assert ("VIIRS_NOAA20_SP", ancien, 2) in client.calls
+    client.calls.clear()
+    ingest.run(settings, client=client, today=TODAY, pause_s=0)
+    assert [c[0] for c in client.calls] == ["VIIRS_NOAA20_NRT"]  # le trou est comblé
+
+
 def test_modis_and_viirs_share_raw_table(settings):
     settings = replace(settings, sources=("VIIRS_NOAA20_NRT", "MODIS_NRT"), backfill_days=1)
     client = FakeClient(

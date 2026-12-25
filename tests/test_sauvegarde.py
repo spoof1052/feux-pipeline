@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,10 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="bash absent")
 
 # Faux `gh` : la release est un dossier, et la liste est déjà triée (le tri est fait par gh).
 FAUX_GH = """#!/usr/bin/env bash
+if [ "$1" = api ]; then
+  if [ -n "${SANS_RELEASE:-}" ]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+  exit 0
+fi
 case "$2" in
   view) [ -z "${PANNE_LISTE:-}" ] && cat liste.txt ;;
   download) cp "release/$5" "$7/" ;;
@@ -42,7 +47,14 @@ def lancer(tmp_path):
         return subprocess.run(
             [str(BASH), str(SCRIPT), action],
             cwd=tmp_path,
-            env={**os.environ, "PATH": chemin, "RELEASE_TAG": "donnees", "PAUSE": "0", **env},
+            env={
+                **os.environ,
+                "PATH": chemin,
+                "RELEASE_TAG": "donnees",
+                "GITHUB_REPOSITORY": "a/b",
+                "PAUSE": "0",
+                **env,
+            },
             check=False,
         ).returncode
 
@@ -93,3 +105,77 @@ def test_base_dans_un_autre_dossier(lancer, tmp_path):
     copies = {"feux.duckdb.gz": gzip.compress(b"brut")}
     assert lancer("restaurer", copies, BASE="data/australie/feux.duckdb") == 0
     assert (tmp_path / "data/australie/feux.duckdb").read_bytes() == b"brut"
+
+
+def test_sans_release_seul_un_premier_lancement_demande_part_de_zero(lancer, tmp_path):
+    assert lancer("restaurer", {}, SANS_RELEASE="1", PREMIER_LANCEMENT="false") == 1
+    assert lancer("restaurer", {}, SANS_RELEASE="1", PREMIER_LANCEMENT="true") == 0
+    assert not (tmp_path / "data/feux.duckdb").exists()
+
+
+def test_la_sauvegarde_remplace_la_copie_illisible(lancer, tmp_path):
+    """La copie récente est abîmée : un envoi coupé ne doit pas emporter la seule bonne."""
+    copies = {"feux-2.duckdb.gz": b"coupe", "feux.duckdb.gz": gzip.compress(b"bonne")}
+    assert lancer("restaurer", copies) == 0
+    assert lancer("sauvegarder", copies, PANNE_ENVOI="1") == 1
+    assert [f.name for f in (tmp_path / "release").iterdir()] == ["feux.duckdb.gz"]
+
+
+# --- Alertes (.github/alerte.sh) ----------------------------------------------------------
+
+FAUX_GH_ALERTE = """#!/usr/bin/env bash
+case "$1 $2" in
+  "issue list") echo "${OUVERTE:-}" ;;
+  "run list") echo "${DERNIERE:-}" ;;
+  *) echo "$1 $2 $3" >> appels.txt ;;
+esac
+"""
+
+
+@pytest.fixture
+def alerter(tmp_path):
+    (tmp_path / "bin").mkdir()
+    gh = tmp_path / "bin" / "gh"
+    gh.write_text(FAUX_GH_ALERTE, encoding="utf-8", newline="\n")
+    gh.chmod(0o755)
+
+    def _alerter(*args: str, **env: str) -> list[str]:
+        (tmp_path / "appels.txt").write_text("")
+        subprocess.run(
+            [str(BASH), str(SCRIPT.with_name("alerte.sh")), *args],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                "PROPRIETAIRE": "x",
+                "LIEN": "y",
+                **env,
+            },
+            check=True,
+        )
+        lignes = (tmp_path / "appels.txt").read_text().splitlines()
+        return [ligne for ligne in lignes if ligne.startswith("issue")]
+
+    return _alerter
+
+
+@pytest.mark.parametrize(
+    ("statut", "ouverte", "attendu"),
+    [
+        ("success", "", []),
+        ("success", "7", ["issue close 7"]),
+        ("failure", "", ["issue create --label"]),
+        ("failure", "7", ["issue comment 7"]),
+        ("skipped", "", ["issue create --label"]),
+    ],
+)
+def test_bilan(alerter, statut, ouverte, attendu):
+    assert alerter("bilan", "etiquette", "Titre", statut, "Effet.", OUVERTE=ouverte) == attendu
+
+
+@pytest.mark.parametrize(("heures", "alerte"), [(2, False), (35, False), (40, True), (None, False)])
+def test_retard_de_l_autre_pays(alerter, heures, alerte):
+    il_y_a = datetime.now(UTC) - timedelta(hours=heures or 0)
+    derniere = f"{il_y_a:%Y-%m-%dT%H:%M:%SZ}" if heures else ""
+    appels = alerter("retard", "australie.yml", "etiquette", "Titre", DERNIERE=derniere)
+    assert appels == (["issue create --label"] if alerte else [])

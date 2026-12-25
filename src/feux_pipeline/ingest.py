@@ -29,6 +29,10 @@ from feux_pipeline.firms_client import FirmsClient, FirmsError, FirmsRetryableEr
 
 log = logging.getLogger("feux_pipeline.ingest")
 
+# Fenêtres en échec redemandées par exécution, et échecs après lesquels on abandonne.
+RATTRAPAGE_MAX = 5
+ESSAIS_MAX = 5
+
 
 @dataclass(frozen=True)
 class Window:
@@ -76,6 +80,38 @@ def plan_windows(
         windows.append(Window(start, days))
         start += timedelta(days=days)
     return windows
+
+
+def fenetres_a_rattraper(con: duckdb.DuckDBPyConnection, run_id: str) -> list[tuple[str, Window]]:
+    """Fenêtres en échec dont un jour n'a jamais été chargé depuis (rattrapage interrompu).
+
+    Celles de l'exécution `run_id` attendront la suivante. Sans cette reprise, l'ingestion du
+    jour avance et le trou reste pour toujours. Au plus
+    `RATTRAPAGE_MAX` par exécution, et une fenêtre refusée `ESSAIS_MAX` fois est abandonnée."""
+    lignes = con.execute(
+        """
+        with jours as (
+            select run_id, source, status, window_start, window_end,
+                unnest(generate_series(window_start, window_end, interval 1 day))::date as jour
+            from meta.ingestion_windows
+        )
+        select e.source, e.window_start, e.window_end
+        from jours as e
+        where e.status = 'failed' and e.run_id <> ? and not exists (
+            select 1 from jours as s
+            where s.status = 'success' and s.source = e.source and s.jour = e.jour
+        )
+        group by e.source, e.window_start, e.window_end
+        having (
+            select count(*) from meta.ingestion_windows as w
+            where w.status = 'failed' and w.source = e.source
+                and w.window_start = e.window_start and w.window_end = e.window_end
+        ) < ?
+        order by e.window_start, e.source limit ?
+        """,
+        [run_id, ESSAIS_MAX, RATTRAPAGE_MAX],
+    ).fetchall()
+    return [(s, Window(debut, (fin - debut).days + 1)) for s, debut, fin in lignes]
 
 
 def landing_path(landing_dir: Path, source: str, window: Window) -> Path:
@@ -130,6 +166,14 @@ def run(
                     windows[0].start,
                     windows[-1].end,
                 )
+        # À part : un nouvel échec ici ne rend pas l'ingestion du jour partielle.
+        rattrapage = RunReport(run_id)
+        for source, window in fenetres_a_rattraper(con, run_id):
+            log.info("%s : nouvelle demande de %s..%s", source, window.start, window.end)
+            _ingest_window(con, client, settings, source, window, rattrapage)
+            time.sleep(pause_s)
+        report.rows_fetched += rattrapage.rows_fetched
+        report.rows_inserted += rattrapage.rows_inserted
     finally:
         duration = time.monotonic() - t0
         con.execute(

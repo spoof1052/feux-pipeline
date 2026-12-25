@@ -1,7 +1,7 @@
 name: Site à chaque fusion
 
-# Republie le tableau de bord dès qu'une modification arrive sur main, sans attendre le
-# pipeline du lendemain. Aucun appel à FIRMS ni à une autre API de données : le site est
+# Seul endroit qui construit et met en ligne le site : à chaque modification de main, et
+# après chaque pipeline réussi (France, Australie). Aucun appel à FIRMS ni à une autre API de données : le site est
 # reconstruit à partir de la dernière publication du « Pipeline quotidien » (déjà passée par
 # la porte de qualité) et de la base de la release « donnees » (pour la documentation dbt).
 # Les changements de modèles dbt, eux, n'apparaissent qu'à l'exécution quotidienne suivante.
@@ -89,7 +89,7 @@ jobs:
         with:
           path: site/
 
-  # Seul job avec le droit d'écrire sur GitHub Pages, comme dans le pipeline quotidien.
+  # Seul job avec le droit d'écrire sur GitHub Pages.
   deploiement:
     needs: site
     runs-on: ubuntu-latest
@@ -104,3 +104,27 @@ jobs:
       - name: Publier sur GitHub Pages
         id: deploiement
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Le site est l'étape finale des deux pays : son échec doit se voir, lui aussi.
+  alerte:
+    needs: [site, deploiement]
+    if: always() && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Alerte (issue GitHub)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUT: ${{ needs.deploiement.result }}
+        run: >-
+          bash .github/alerte.sh bilan alerte-site "Mise en ligne du site en échec" "$STATUT"
+          "Les pages précédentes restent en ligne."
