@@ -75,7 +75,11 @@ src/feux_pipeline/tableau/
 ├── donnees.py      ouvre la publication, l'expose en SQL
 ├── carto.py        allège les contours des départements pour la carte
 ├── graphiques.py   les figures Plotly (carte, barres, série, saison)
-├── pages.py        une fonction par page : requêtes SQL -> contexte
+├── pages.py        liste des pages et du menu ; pages Recherche, Technique et Santé
+├── accueil.py, saisons.py, feux.py, risque.py, declares.py
+│                   une fonction par page : requêtes SQL -> contexte
+├── commun.py       ce que plusieurs pages partagent (période observée...)
+├── pays.py         ce qui change entre la France et l'Australie
 ├── build.py        assemble le site (commande feux-site)
 ├── templates/      gabarits Jinja2 (base + une page chacun)
 └── statique/       style.css

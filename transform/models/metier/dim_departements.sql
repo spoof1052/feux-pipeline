@@ -1,10 +1,12 @@
 -- Couche métier : un département par ligne, avec sa région et sa surface.
 -- La géométrie est exportée en GeoJSON (texte) pour que n'importe quel outil de
 -- restitution puisse tracer une carte sans l'extension spatiale.
+-- Australie : le sigle de l'État suit le nom de la région, qui ne dit pas toujours où elle est
+-- (« North NRM Region » est en Tasmanie).
 
 select
     d.code_departement,
-    d.nom_departement,
+    d.nom_departement{% if pays() == 'australie' %} || ' (' || d.code_region || ')' as nom_departement{% endif %},
     d.code_region,
     r.nom_region,
     d.est_metropole,

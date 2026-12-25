@@ -30,13 +30,17 @@
       {% for r in rayons %}<option value="{{ r }}"{% if r == rayon_defaut %} selected{% endif %}>{{ r }} km</option>{% endfor %}
     </select>
   </label>
-  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
+  {% if pays.code == "france" %}
+  <label>Saison
     <select id="choix-saison">
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>
       <option value="hors_ete">Hors été (novembre à mai)</option>
     </select>
   </label>
+  {% else %}
+  <input type="hidden" id="choix-saison" value="tout">
+  {% endif %}
 </form>
 <p class="aide" id="etat-recherche" aria-live="polite">{{ nb_communes | nombre }} {{ mot }}s dans l'index.</p>
 
@@ -44,8 +48,8 @@
   <h3 id="titre-commune"></h3>
   <div class="tuiles">
     <div class="tuile"><span class="valeur" id="r-mailles"></span><span class="libelle" id="r-mailles-libelle"></span></div>
-    <div class="tuile"><span class="valeur" id="r-annees"></span><span class="libelle">années avec au moins un feu probable</span></div>
-    <div class="tuile"><span class="valeur" id="r-dernier"></span><span class="libelle">dernier feu probable vu</span></div>
+    <div class="tuile"><span class="valeur" id="r-annees"></span><span class="libelle" id="r-annees-libelle"></span></div>
+    <div class="tuile"><span class="valeur" id="r-dernier"></span><span class="libelle" id="r-dernier-libelle"></span></div>
     {% if pays.code == "france" %}<div class="tuile"><span class="valeur" id="r-bdiff"></span><span class="libelle">feux de forêt déclarés dans la commune depuis 2006</span></div>{% endif %}
 
   </div>

@@ -4,7 +4,9 @@
 -- région x mois du tableau de bord.
 --
 -- Une ligne par région et par mois où il y a eu au moins un feu probable. nb_jours_couverts
--- dit combien de jours du mois ont été collectés : un mois incomplet n'est pas comparable.
+-- dit combien de jours du mois ont été observés : un mois incomplet n'est pas comparable. En
+-- Australie, un mois entièrement collecté reste complet même si le satellite s'est tu quelques
+-- jours (juillet 2023) : ces jours manquent pour toujours, et le site le signale.
 -- Les mailles-jours d'écobuages, de brûlages agricoles et de brûlages isolés (type_feu de
 -- leur épisode) sont comptées à part, pour pouvoir les retirer du total.
 
@@ -37,9 +39,13 @@ par_type as (
 
 couverture as (
 
-    select cast(date_trunc('month', jour) as date) as mois, count(*) as nb_jours_couverts
-    from ({{ jours_couverts() }}) as j
-    group by cast(date_trunc('month', jour) as date)
+    select
+        cast(date_trunc('month', c.jour) as date) as mois,
+        count(o.jour) as nb_jours_couverts,
+        count(*) as nb_jours_collectes
+    from ({{ jours_couverts() }}) as c
+    left join ({{ jours_couverts(observes=true) }}) as o using (jour)
+    group by all
 
 )
 
@@ -56,7 +62,7 @@ select
     m.nb_detections,
     m.nb_jours_avec_feu,
     coalesce(c.nb_jours_couverts, 0) as nb_jours_couverts,
-    coalesce(c.nb_jours_couverts, 0) >= dayofmonth(last_day(m.mois)) as est_mois_complet
+    coalesce(c.nb_jours_collectes, 0) >= dayofmonth(last_day(m.mois)) as est_mois_complet
 from mois_region as m
 left join par_type as t using (code_region, mois)
 left join couverture as c using (mois)

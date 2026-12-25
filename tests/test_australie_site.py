@@ -12,9 +12,19 @@ import pytest
 
 from feux_pipeline import himawari, publish, sauvegarde, storage
 from feux_pipeline.config import load_settings
-from feux_pipeline.tableau import alertes, build, exploration, graphiques, pages
+from feux_pipeline.tableau import (
+    alertes,
+    build,
+    commun,
+    declares,
+    exploration,
+    feux,
+    graphiques,
+    pages,
+    saisons,
+)
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
-from tests.test_tableau import ecrire_publication
+from tests.test_tableau import _remplacer, ecrire_publication
 
 
 @pytest.fixture
@@ -94,7 +104,7 @@ def test_himawari_absent_ou_perime_est_dit(tmp_path, australie, retard):
     p = ouvrir(pub)
     try:
         feu = {"episode_id": "x", "code_region": "QLD"}
-        assert pages.suivi_himawari(p, [feu]) == {"derniere": None, "signaux": []}
+        assert feux.suivi_himawari(p, [feu]) == {"derniere": None, "signaux": []}
         assert feu["himawari"] is None  # lu par le gabarit, qui refuse une clé absente
     finally:
         p.fermer()
@@ -164,7 +174,7 @@ def test_saisons_des_deux_zones(tmp_path, australie):
     )
     p = ouvrir(pub)
     try:
-        nord, sud = pages.saisons_zone(p, "nord"), pages.saisons_zone(p, "sud")
+        nord, sud = saisons.saisons_zone(p, "nord"), saisons.saisons_zone(p, "sud")
     finally:
         p.fermer()
     assert nord is not None and sud is not None
@@ -188,7 +198,7 @@ def test_page_des_feux_declares(tmp_path, australie):
     )
     p = ouvrir(pub)
     try:
-        contexte = pages.detection_australie(p)
+        contexte = declares.detection_australie(p)
     finally:
         p.fermer()
     assert [contexte["total"][k] for k in ("nb", "taux", "taux_terrain", "taux_hasard")] == [
@@ -334,3 +344,53 @@ def test_copie_brute(tmp_path, australie):
         assert not con.execute("from duckdb_tables() where schema_name = 'metier'").fetchall()
     finally:
         con.close()
+
+
+def test_jours_sans_satellite_retires_de_la_periode(tmp_path, australie):
+    """Un jour où NOAA-20 n'a rien vu dans tout le pays est une panne, pas un jour sans feu."""
+    pub, _ = publication(tmp_path)
+    p = ouvrir(pub)
+    avant, absents = commun.periode(p)["nb_jours"], commun.jours_absents(p)
+    jour = p.valeur(
+        "select date_acquisition from fct_detections where date_acquisition not in (select "
+        "unnest([min(date_acquisition), max(date_acquisition)]) from fct_detections) limit 1"
+    )
+    p.fermer()
+    _remplacer(pub, "fct_detections", f"delete from t where date_acquisition = '{jour}'")
+    p = ouvrir(pub)
+    try:
+        assert commun.jours_absents(p) == sorted([*absents, jour])
+        assert commun.periode(p)["nb_jours"] == avant - 1
+    finally:
+        p.fermer()
+
+
+def test_localites_homonymes_distinctes(australie):
+    def lieu(nom, region, lat):
+        return {"nom_commune": nom, "code_region": "VIC", "nom_departement": region,
+                "latitude": lat, "longitude": 145.0}  # fmt: skip
+
+    lignes = [lieu("Hill", "Nord (VIC)", -36), lieu("Hill", "Sud (VIC)", -38)]
+    assert exploration._precisions([*lignes, lieu("Seul", "Sud (VIC)", -38)]) == [
+        "VIC, Nord", "VIC, Sud", "VIC"
+    ]  # fmt: skip
+    precisions = exploration._precisions([lignes[0], lieu("Hill", "Nord (VIC)", -37)])
+    assert precisions[0] == "VIC, Nord, 36,00° S 145,00° E" and len(set(precisions)) == 2
+
+
+def test_noms_des_feux_selon_la_region_et_les_annees(tmp_path, australie):
+    """Le seuil d'un grand feu dépend de la région ; un feu à cheval est nommé deux fois."""
+    pub, _ = publication(tmp_path)
+    _remplacer(
+        pub, "agg_episodes",
+        "update t set date_debut = '2019-12-20', date_fin = '2020-01-10', nb_mailles_jours = 50",
+    )  # fmt: skip
+    p = ouvrir(pub)
+    try:
+        noms = exploration.grands_episodes(p)
+        assert {"2019-tout", "2020-tout"} <= set(noms)
+        # 50 km² : un grand feu dans le sud, pas dans les savanes du nord (seuil de 100).
+        assert exploration.a_nommer({"mj": 50, "dep": "1040"}, 9)
+        assert not exploration.a_nommer({"mj": 50, "dep": "7010"}, 9)
+    finally:
+        p.fermer()

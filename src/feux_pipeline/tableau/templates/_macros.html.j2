@@ -1,6 +1,16 @@
 {% macro source_bdiff(transformee=false) -%}
 <a href="{{ url_bdiff }}">BDIFF, {{ url_bdiff }}</a> · <a href="{{ url_data_gouv_bdiff }}">fiche data.gouv.fr</a> · {{ licence_bdiff }} · 2006-2025, export du {{ date_export_bdiff }}{% if transformee %} · version transformée par l'auteur de ce projet{% endif %}
 {%- endmacro %}
+{# Les valeurs de la première vue d'une carte de chaleur, lisibles sans la souris. #}
+{% macro donnees_chaleur(t) -%}
+<details>
+  <summary>Voir les données ({{ t.titre }}, sans les brûlages)</summary>
+  <table>
+    <thead><tr><th scope="col">km² en feu</th>{% for m in t.mois %}<th scope="col" class="nombre">{{ m }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for nom, valeurs in t.lignes %}<tr><td>{{ nom }}</td>{% for v in valeurs %}<td class="nombre">{{ v | nombre }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</details>
+{%- endmacro %}
 {# Bulle d'information : un « i » survolable (ou touché, ou atteint au clavier) qui garde les
    explications techniques hors du texte courant. Usage : {% call info() %}texte{% endcall %} #}
 {% macro info(libelle="En savoir plus") -%}

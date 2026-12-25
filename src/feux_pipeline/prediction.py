@@ -62,6 +62,24 @@ LISSAGE_JOURS = 300
 # Moins de départs que ça dans l'entraînement : évaluation trop bruitée, on n'entraîne pas.
 MIN_DEPARTS = 50
 
+# Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
+# bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
+# départements-jours au moins « Modéré », 0,15 % « Très élevé », presque jamais en décembre.
+NIVEAUX = (
+    (0.02, "Très élevé"),  # 1 chance sur 50
+    (0.005, "Élevé"),  # 1 sur 200
+    (0.001, "Modéré"),  # 1 sur 1 000
+    (0.0, "Faible"),
+)
+# Australie : les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes
+# du nord seraient « Très élevé » presque chaque jour.
+NIVEAUX_AUSTRALIE = (
+    (0.3, "Très élevé"),
+    (0.1, "Élevé"),
+    (0.02, "Modéré"),
+    (0.0, "Faible"),
+)
+
 FEATURES = (
     "temperature_max_c",
     "precipitation_mm",
@@ -314,6 +332,47 @@ def reference_par_zone(jeu: JeuDonnees, entr: np.ndarray, test: np.ndarray) -> n
     return ref
 
 
+def niveaux_courants() -> tuple[tuple[float, str], ...]:
+    return NIVEAUX_AUSTRALIE if courant().nord else NIVEAUX
+
+
+def niveau(probabilite: float) -> str:
+    return next(libelle for seuil, libelle in niveaux_courants() if probabilite >= seuil)
+
+
+def par_niveau(y: np.ndarray, p: np.ndarray) -> list[dict[str, Any]]:
+    """Ce que vaut chaque niveau : jours notés, départs attendus et départs observés."""
+    seuils = [s for s, _ in niveaux_courants()]
+    rang = np.array([next(k for k, s in enumerate(seuils) if v >= s) for v in p])
+    return [
+        {
+            "niveau": libelle,
+            "jours": int((rang == k).sum()),
+            "attendus": round(float(p[rang == k].sum()), 1),
+            "observes": int(y[rang == k].sum()),
+        }
+        for k, (_, libelle) in reversed(list(enumerate(niveaux_courants())))
+    ]
+
+
+def bilan_zone(annees: np.ndarray, y: np.ndarray, p: np.ndarray, r: np.ndarray) -> dict[str, Any]:
+    """Australie : le modèle face à la moyenne historique, année par année, dans une zone."""
+
+    def precisions(sel: np.ndarray) -> dict[str, float] | None:
+        if y[sel].sum() == 0:
+            return None
+        return {
+            "modele": round(float(average_precision_score(y[sel], p[sel])), 3),
+            "reference": round(float(average_precision_score(y[sel], r[sel])), 3),
+        }
+
+    return {
+        "total": precisions(np.ones(len(y), dtype=bool)),
+        "par_annee": {int(a): precisions(annees == a) for a in np.unique(annees)},
+        "calibration": par_niveau(y, p),
+    }
+
+
 def zones_non_battues(y: np.ndarray, p: np.ndarray, r: np.ndarray, dep: np.ndarray) -> list[str]:
     """Australie (cahier des charges, D10) : zones où le modèle ne fait pas mieux que la
     référence, à la fois pour classer les jours et pour l'exactitude des probabilités."""
@@ -352,6 +411,19 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
     if not y_tous:
         raise PredictionError("Aucune année de test avec assez de départs pour évaluer")
     y, pm, pr, s = (np.concatenate(v) for v in (y_tous, p_modele, p_ref, saison))
+    zones: dict[str, Any] = {}
+    if courant().nord:
+        dep = np.concatenate(deps)
+        nord = np.isin(dep, sorted(courant().nord))
+        annees = np.repeat(sorted(par_annee), [len(v) for v in y_tous])
+        zones = {
+            "zones_non_battues": zones_non_battues(y, pm, pr, dep),
+            "zones": {
+                nom: bilan_zone(annees[z], y[z], pm[z], pr[z])
+                for nom, z in (("nord", nord), ("sud", ~nord))
+                if z.any()
+            },
+        }
     return {
         "annees_test": sorted(par_annee),
         "departs_test": int(y.sum()),
@@ -361,11 +433,8 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
         "modele_saison": scores(y[s], pm[s]),
         "reference_saison": scores(y[s], pr[s]),
         "par_annee": par_annee,
-        **(
-            {"zones_non_battues": zones_non_battues(y, pm, pr, np.concatenate(deps))}
-            if courant().nord
-            else {}
-        ),
+        "calibration": par_niveau(y, pm),
+        **zones,
     }
 
 
@@ -413,6 +482,25 @@ def dernier_entrainement(con: duckdb.DuckDBPyConnection) -> tuple[int, datetime,
         "order by entraine_le desc limit 1"
     ).fetchone()
     return None if ligne is None else (int(ligne[0]), ligne[1], int(ligne[2]))
+
+
+def evaluation(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
+    """Ce que vaut le dernier modèle, mesuré à son entraînement : publié avec les données.
+
+    None sans modèle, ou si le modèle date d'avant cette mesure."""
+    con.execute(DDL)
+    ligne = con.execute(
+        "select scores, entraine_le from meta.modele_risque order by entraine_le desc limit 1"
+    ).fetchone()
+    if ligne is None:
+        return None
+    mesures = json.loads(ligne[0])
+    if "calibration" not in mesures:
+        return None
+    return {
+        "entraine_le": ligne[1].isoformat(timespec="seconds"),
+        **{c: mesures[c] for c in ("annees_test", "calibration", "zones") if c in mesures},
+    }
 
 
 def departs_avant(con: duckdb.DuckDBPyConnection, coupure: datetime) -> int:
@@ -482,6 +570,7 @@ def run(settings: Settings, *, force: bool = False, now: datetime | None = None)
             and precedent[0] == nb
             and precedent[1] >= derniere_date_fixe(now)
             and precedent[2] == departs_avant(con, coupure_entrainement(now))
+            and evaluation(con) is not None
         ):
             log.info(
                 "Modèle du %s, %d départements complets : rien à faire", precedent[1].date(), nb

@@ -72,12 +72,12 @@ vars:
   # Grand feu (cible du modèle de risque) : un épisode d'au moins `min_mailles_jours`
   # mailles-jours vues par le satellite de référence, choisi selon la date de début.
   # MODIS : 5, le seuil de l'étape 11. Les seuils VIIRS donnent autant de grands feux que
-  # MODIS à 5 sur les années pleines communes, en métropole (`feux-calibrage`, base du
+  # MODIS à 5 sur les années pleines communes, en métropole (requête de docs/etape-4-qualite.md, base du
   # 10/12/2026) : Suomi NPP à 7, 253 contre 240 en 2013-2025 ; NOAA-20 à 8, 132 contre 138
   # en 2019-2025. Résultat : 20,1 grands feux par an en 2001-2011, 20,4 en 2012-2025 (89,6
   # avec l'ancien seuil unique de 5 mailles-jours tous satellites confondus).
   # NOAA-20 prend le relais en 2026 : Suomi NPP n'est plus produit depuis novembre 2026.
-  # Relancer `feux-calibrage` avant de changer de satellite de référence.
+  # Refaire ce calcul avant de changer de satellite de référence.
   grand_feu_capteurs:
     - {capteur: MODIS, depuis: '2000-01-01', min_mailles_jours: 5}
     - {capteur: Suomi NPP, depuis: '2012-01-01', min_mailles_jours: 7}

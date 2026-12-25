@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import donnees_chaleur, info %}
 {% block contenu %}
 <h2>La saison des feux commence-t-elle plus tôt ?</h2>
 <p class="aide">
@@ -22,7 +22,8 @@
     <label class="case"><input type="checkbox" id="chaleur-tous"> Écobuages et brûlages
       {% call info("Écobuages et brûlages") %}<span class="ligne"><strong>Écobuage</strong> : brûlage pastoral, feu de végétation qui démarre entre octobre et avril, sur au moins 20 % de lande ou de pelouse.</span><span class="ligne"><strong>Brûlage</strong> : feu sur des terres cultivées, ou feu d'un seul km² et d'un seul jour entre novembre et mai (déchets verts, rémanents).</span><span class="ligne">Par défaut, la carte les retire.</span>{% endcall %}</label>
   </form>
-  <figure class="graphique">{{ chaleur | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="Carte de chaleur des km² en feu par mois et par région ; les valeurs sont dans « Voir les données »">{{ chaleur | safe }}</figure>
+  {{ donnees_chaleur(tableau_chaleur) }}
   {% else %}
   <p>Aucun feu probable publié pour l'instant.</p>
   {% endif %}

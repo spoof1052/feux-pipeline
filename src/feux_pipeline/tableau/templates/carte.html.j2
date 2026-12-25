@@ -11,26 +11,34 @@
 {% if carte %}
 <form class="filtres" id="filtres-carte" aria-label="Choisir la période et {{ "le" if pays.code == "france" else "la" }} {{ pays.dep }}">
   <label>Afficher {% call info("Les options") %}<span class="ligne"><strong>Grands feux</strong> : {% if pays.code == "australie" %}au moins {{ pays.seuil }} km² ({{ pays.seuil_nord }} dans le nord tropical){% else %}au moins {{ filtres_carte.seuil }} km²{% endif %} touchés en cumulant les jours.</span><span class="ligne"><strong>Tous les feux probables</strong> : aussi les petits feux, sans les détections écartées (site industriel, source persistante, faible confiance).</span>{% endcall %}
-    <select id="carte-feux">
+    <select id="carte-feux" aria-label="Feux à afficher">
       <option value="grands">Grands feux</option>
       <option value="tous">Tous les feux probables</option>
     </select>
   </label>
   <label class="case"><input type="checkbox" id="carte-agricoles"> Brûlages agricoles</label>
-  <label class="case{% if pays.code == "australie" %} cache{% endif %}"><input type="checkbox" id="carte-ecobuages"> Écobuages</label>
+  {% if pays.code == "france" %}
+  <label class="case"><input type="checkbox" id="carte-ecobuages"> Écobuages</label>
+  {% else %}
+  <input type="checkbox" id="carte-ecobuages" hidden>
+  {% endif %}
   <label>Période
     <select id="carte-periode">
       <option value="">{{ jours_carte }} derniers jours</option>
       {% for a in filtres_carte.annees %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
     </select>
   </label>
-  <label{% if pays.code == "australie" %} class="cache"{% endif %}>Saison
+  {% if pays.code == "france" %}
+  <label>Saison
     <select id="carte-saison" disabled>
       <option value="tout">Toute l'année</option>
       <option value="ete">Été (juin à octobre)</option>
       <option value="hors_ete">Hors été (novembre à mai)</option>
     </select>
   </label>
+  {% else %}
+  <input type="hidden" id="carte-saison" value="tout">
+  {% endif %}
   <label>{{ pays.dep | capitalize }}
     <select id="carte-departement">
       <option value="">{{ pays.entier }}</option>

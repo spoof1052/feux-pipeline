@@ -2,7 +2,9 @@
 --
 -- Contours réunis par Geoscience Australia. Sont retirés : le Territoire du Nord et les relevés
 -- faits par satellite (les comparer à un satellite serait circulaire), et les dates au
--- 1er janvier, souvent mises par défaut. Les morceaux d'un même identifiant forment un seul feu ;
+-- 1er janvier, souvent mises par défaut. Les morceaux d'un même identifiant forment un seul feu
+-- si leurs dates se suivent à moins de 60 jours : un même numéro sert parfois à plusieurs feux
+-- (« 999 » en Australie-Occidentale). Les morceaux de surface nulle ne servent qu'à la date ;
 -- quand deux feux du même jour se recouvrent pour plus de moitié, seul le plus grand reste.
 --
 -- Un feu est « vu » si une détection tombe dans son contour, ou à moins de
@@ -29,17 +31,37 @@ with morceaux as (
         ST_MakeValid(ST_GeomFromGeoJSON(geometrie_geojson)) as geometrie
     from {{ source('feux_declares_au', 'feux_declares_au') }}
     where geometrie_geojson is not null
-        and surface_ha > 0
+        and surface_ha >= 0
         and etat <> 'NT'
         and coalesce(methode_releve, '') not in ('Sentinel', 'Landsat', 'MODIS', 'NOAA AVHRR')
         and not (month(date_depart) = 1 and day(date_depart) = 1)
 
 ),
 
+dates as (
+
+    -- Un nouveau feu commence quand plus de 60 jours séparent deux morceaux.
+    select *, coalesce(date_depart - lag(date_depart) over (
+        partition by etat, identifiant order by date_depart
+    ) > 60, false) as est_nouveau
+    from morceaux
+
+),
+
+numerotes as (
+
+    select *, sum(est_nouveau::integer) over (
+        partition by etat, identifiant order by date_depart
+    ) as numero
+    from dates
+
+),
+
 feux as (
 
     select
-        etat || '-' || identifiant as feu_id,
+        etat || '-' || identifiant || case when numero > 0 then '-' || numero else '' end
+            as feu_id,
         etat,
         arg_max(nom, surface_ha) as nom,
         min(date_depart) as date_depart,
@@ -51,8 +73,8 @@ feux as (
             ), false
         )) as est_releve_terrain,
         ST_Union_Agg(geometrie) as geometrie
-    from morceaux
-    group by etat, identifiant
+    from numerotes
+    group by etat, identifiant, numero
     having sum(surface_ha) >= 10
 
 ),
@@ -83,7 +105,7 @@ doublons as (
 
 couverts as (
 
-    select jour from ({{ jours_couverts() }}) as j
+    select jour from ({{ jours_couverts(observes=true) }}) as j
 
 ),
 

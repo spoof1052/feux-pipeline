@@ -171,6 +171,9 @@ def page_catalogue(catalogue: list[dict], manifeste: dict, doc_dbt: bool) -> str
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; \
+style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; \
+form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Données ouvertes · Feux en France</title>
 <link rel="stylesheet" href="../style.css">

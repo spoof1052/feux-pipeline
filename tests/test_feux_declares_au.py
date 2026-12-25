@@ -73,7 +73,7 @@ def test_contour_perdu_par_la_simplification_est_redemande():
 
 
 def test_total_incoherent_refuse():
-    with pytest.raises(fd.FeuxDeclaresError, match="annoncés"):
+    with pytest.raises(fd.ReferentielError, match="annoncés"):
         fd.telecharger(client({0: [entite(1, "NT")], 3: []}, total=2))
 
 
@@ -88,12 +88,12 @@ def test_erreur_arcgis_en_statut_200_puis_reprise():
     http = httpx.Client(
         transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"error": "refus"}))
     )
-    with pytest.raises(fd.FeuxDeclaresError, match="refus"):
+    with pytest.raises(fd.ReferentielError, match="refus"):
         fd.telecharger(http, sleep=lambda _: None)
 
 
 def test_etat_inconnu_refuse():
-    with pytest.raises(fd.FeuxDeclaresError, match="État inconnu"):
+    with pytest.raises(fd.ReferentielError, match="État inconnu"):
         fd.normaliser_etat("Fidji")
 
 
@@ -102,7 +102,7 @@ def test_charge_garde_l_ancienne_table_en_cas_d_echec(settings, monkeypatch):
     http = client({0: [entite(1, "NT")], 3: [entite(1), {**entite(2), "geometry": None}]})
     assert fd.run(settings, http=http) == 3
     assert fd.run(settings, http=client({0: [], 3: []})) == 3  # déjà chargé : aucun appel utile
-    with pytest.raises(fd.FeuxDeclaresError, match="Seulement"):
+    with pytest.raises(fd.ReferentielError, match="Seulement"):
         fd.run(settings, force=True, http=client({0: [], 3: []}))
     con = storage.connect(settings.duckdb_path)
     lignes = con.execute(

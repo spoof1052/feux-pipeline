@@ -142,7 +142,8 @@ def description(e: dict[str, Any]) -> str:
     if e.get("type_feu"):
         texte += f" Occupation du sol : {e['type_feu']}"
         if e.get("part_vegetation_naturelle") is not None:
-            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % de forêt ou de lande)"
+            nature = "végétation naturelle" if courant().nord else "forêt ou de lande"
+            texte += f" ({round(100 * e['part_vegetation_naturelle'])} % de {nature})"
         texte += "."
     texte += (
         f" Centre : {e['latitude']:.3f}, {e['longitude']:.3f}."

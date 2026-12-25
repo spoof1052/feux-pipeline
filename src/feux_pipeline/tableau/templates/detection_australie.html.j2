@@ -18,8 +18,9 @@
 <p>
   {% if total.nb_terrain >= min_feux and (total.taux - total.taux_terrain) | abs > 5 %}
   <strong>Les deux premiers taux diffèrent.</strong> La méthode de relevé manque pour la plupart des feux : certains contours viennent sans doute de satellites, et la taille des feux n'est pas la même dans les deux groupes. Le vrai taux est incertain.
-  {% elif total.nb_terrain >= min_feux %}
-  Les deux premiers taux sont proches : les contours dont la méthode est inconnue ne faussent pas nettement le résultat.
+  {% endif %}
+  {% if controle %}
+  <strong>Le contrôle ne vaut que pour un État.</strong> {{ controle.nb_terrain | nombre }} des {{ total.nb_terrain | nombre }} feux relevés au sol ou par avion sont en {{ controle.nom_region }}. Dans cet État, ils sont vus à {{ controle.taux_terrain | nombre(1) }} %, contre {{ controle.taux_autres | nombre(1) }} % pour les autres feux : une partie des contours y vient sans doute de satellites, ce qui gonfle le taux. Pour les autres États, ce contrôle n'existe pas.
   {% endif %}
 </p>
 
@@ -57,6 +58,7 @@
       {% for f in grands_feux %}<tr><td>{{ f.nom or "Sans nom" }} ({{ f.code_region }})</td><td>{{ f.date_depart | date_fr }}</td><td class="nombre">{{ f.surface_ha | nombre }}</td><td class="nombre">{{ f.nb_detections | nombre }}</td><td>{% if f.delai_detection_jours is none %}pas vu{% elif f.delai_detection_jours == 0 %}le jour même{% elif f.delai_detection_jours > 0 %}{{ f.delai_detection_jours }} j après{% else %}la veille{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table>
+  <p class="aide">« La veille » : le feu est vu avant sa date déclarée. Cette date est un jour, sans heure, parfois celui du signalement plutôt que du départ. Et le jour du satellite est en temps universel : un matin en Australie y tombe encore la veille.</p>
 </section>
 
 <p class="aide"><small>Feux déclarés : Historical Bushfire Extents 2020-25, © Commonwealth of Australia (Geoscience Australia), CC BY 4.0. Contours simplifiés, doublons et dates au 1er janvier retirés. Chargés une fois, puis à chaque nouvelle édition.</small></p>

@@ -25,6 +25,8 @@ models:
         description: Vrai si une étape s'est terminée avec un avertissement (ingestion partielle...).
       - name: etapes_en_echec
         description: Étapes en échec ou bloquées, dans l'ordre.
+      - name: etapes_en_avertissement
+        description: Étapes facultatives qui n'ont pas abouti, sans bloquer la publication.
       - name: erreur
         description: Message d'erreur de l'étape en échec.
       - name: nb_etapes
@@ -123,7 +125,7 @@ unit_tests:
           - {acquis_le_utc: '2026-12-11 02:00:00', ingere_le: '2026-12-11 05:17:05'}
     expect:
       rows:
-        - {run_id: ok, statut: publiee, duree_s: 43.0, etapes_en_echec: null, erreur: null, nouvelles_detections: 39, controles_reussis: 1, controles_en_alerte: 1, controles_en_echec: 0, avec_avertissement: false, age_donnees_h: 4.3}
-        - {run_id: bloquee, statut: bloquee, duree_s: 40.0, etapes_en_echec: build, erreur: Contrôles dbt en échec, nouvelles_detections: 0, controles_reussis: 0, controles_en_alerte: 0, controles_en_echec: 1, avec_avertissement: true, age_donnees_h: 3.3}
-        - {run_id: panne, statut: echec, duree_s: 5.0, etapes_en_echec: ingestion, erreur: timeout, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: 27.3}
-        - {run_id: coupee, statut: incomplete, duree_s: null, etapes_en_echec: null, erreur: null, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: null}
+        - {run_id: ok, statut: publiee, duree_s: 43.0, etapes_en_echec: null, etapes_en_avertissement: null, erreur: null, nouvelles_detections: 39, controles_reussis: 1, controles_en_alerte: 1, controles_en_echec: 0, avec_avertissement: false, age_donnees_h: 4.3}
+        - {run_id: bloquee, statut: bloquee, duree_s: 40.0, etapes_en_echec: build, etapes_en_avertissement: ingestion, erreur: Contrôles dbt en échec, nouvelles_detections: 0, controles_reussis: 0, controles_en_alerte: 0, controles_en_echec: 1, avec_avertissement: true, age_donnees_h: 3.3}
+        - {run_id: panne, statut: echec, duree_s: 5.0, etapes_en_echec: ingestion, etapes_en_avertissement: null, erreur: timeout, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: 27.3}
+        - {run_id: coupee, statut: incomplete, duree_s: null, etapes_en_echec: null, etapes_en_avertissement: null, erreur: null, nouvelles_detections: null, controles_reussis: null, controles_en_alerte: null, controles_en_echec: null, avec_avertissement: false, age_donnees_h: null}

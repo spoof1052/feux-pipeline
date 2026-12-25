@@ -48,7 +48,7 @@
       <td class="nombre">{% if e.controles_reussis is not none %}{{ e.controles_reussis | nombre }}{% endif %}</td>
       <td class="nombre">{% if e.controles_en_alerte is not none %}{{ e.controles_en_alerte | nombre }}{% endif %}</td>
       <td class="nombre">{% if e.controles_en_echec is not none %}{{ e.controles_en_echec | nombre }}{% endif %}</td>
-      <td>{% if e.etapes_en_echec %}{{ e.etapes_en_echec }}{% if e.erreur %} : {{ e.erreur | truncate(120) }}{% endif %}{% endif %}</td>
+      <td>{% if e.etapes_en_echec %}{{ e.etapes_en_echec }}{% if e.erreur %} : {{ e.erreur | truncate(120) }}{% endif %}{% elif e.get("etapes_en_avertissement") %}Sans : {{ e.get("etapes_en_avertissement") }}{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="8">Aucune exécution enregistrée.</td></tr>
@@ -58,7 +58,7 @@
 <p class="aide"><small>
   Les contrôles de l'exécution en cours sont comptés après la construction de ce tableau : pour la
   dernière ligne, voir les tuiles ci-dessus. La durée est celle du pipeline quotidien, de la collecte
-  à la publication ; le chargement initial de l'archive ({% if pays.code == "france" %}26 ans, {% endif %}une seule fois, hors du pipeline)
+  à la publication. « Sans : … » : une étape facultative n'a pas abouti, le reste a été publié. Le chargement initial de l'archive ({% if pays.code == "france" %}26 ans, {% endif %}une seule fois, hors du pipeline)
   n'y figure pas.{% if premiere_execution %} L'historique des exécutions commence le
   {{ premiere_execution | date_fr }}, à la mise en place de ce suivi.{% endif %}
 </small></p>

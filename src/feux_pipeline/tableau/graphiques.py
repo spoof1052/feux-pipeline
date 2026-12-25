@@ -58,8 +58,7 @@ CONFIG = {
     "responsive": True,
     "locale": "fr",
     "topojsonURL": "./",
-    # Outils de sélection inutiles ici ; la barre entière est masquée sur mobile (style.css).
-    "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"],
+    "displayModeBar": False,  # boutons en anglais, inutiles ici : le survol suffit
 }
 
 
@@ -79,8 +78,8 @@ def _mise_en_page(fig: go.Figure, hauteur: int) -> go.Figure:
     return fig
 
 
-# Carte fixe : ni zoom, ni déplacement, ni barre d'outils ; le survol reste.
-CONFIG_FIXE = {**CONFIG, "scrollZoom": False, "doubleClick": False, "displayModeBar": False}
+# Carte fixe : ni zoom, ni déplacement ; le survol reste.
+CONFIG_FIXE = {**CONFIG, "scrollZoom": False, "doubleClick": False}
 
 
 def html(fig: go.Figure, ident: str, *, fixe: bool = False) -> str:
@@ -127,6 +126,20 @@ def bornes_classes(valeurs: list[float], nb: int = len(COULEURS_CLASSES)) -> lis
     return bornes
 
 
+def _avec_code(nom: str, code: str) -> str:
+    """« Gard (30) » ; en Australie, le code ne dit rien au lecteur."""
+    return nom if courant().nord else f"{nom} ({code})"
+
+
+def _deux_lignes(nom: str) -> str:
+    """Coupe un nom long vers son milieu : sur un téléphone, il prenait la place du graphique."""
+    espaces = [i for i, c in enumerate(nom) if c == " "]
+    if len(nom) <= 24 or not espaces:
+        return nom
+    i = min(espaces, key=lambda i: abs(i - len(nom) / 2))
+    return f"{nom[:i]}<br>{nom[i + 1 :]}"
+
+
 def _fmt(v: float) -> str:
     return f"{int(v):,}".replace(",", "\u202f")
 
@@ -139,7 +152,7 @@ def carte_departements(
     Couleurs de la rampe des feux, apparence de _geo_sombre.
     """
     codes = [f["id"] for f in geojson["features"]]
-    noms = [f["properties"]["nom"] for f in geojson["features"]]
+    noms = [_avec_code(f["properties"]["nom"], f["id"]) for f in geojson["features"]]
     brutes = [valeurs.get(c, 0) for c in codes]
     bornes = bornes_classes(brutes)
     nb = len(bornes) + 1
@@ -166,7 +179,7 @@ def carte_departements(
             zmax=nb - 0.5,
             marker={"line": {"color": TRAIT_CARTE, "width": 0.6}},
             customdata=list(zip(noms, brutes, strict=True)),
-            hovertemplate="<b>%{customdata[0]}</b> (%{location})<br>"
+            hovertemplate="<b>%{customdata[0]}</b><br>"
             + libelle
             + " : %{customdata[1]:,}<extra></extra>",
             colorbar=_legende_sombre(libelle, textes),
@@ -248,7 +261,7 @@ def carte_niveaux(
     """Carte en classes ordonnées (0 = la plus basse) ; terre nue si le département n'a pas
     de valeur. Même apparence que la carte de l'accueil."""
     codes = [f["id"] for f in geojson["features"]]
-    noms = {f["id"]: f["properties"]["nom"] for f in geojson["features"]}
+    noms = {f["id"]: _avec_code(f["properties"]["nom"], f["id"]) for f in geojson["features"]}
     nb = len(libelles)
     # La classe la plus basse prend l'ocre éteint, les autres la fin de la rampe des feux.
     couleurs = COULEURS_CARTE[:1] + COULEURS_CARTE[-(nb - 1) :] if nb > 1 else COULEURS_CARTE[:1]
@@ -264,8 +277,14 @@ def carte_niveaux(
             colorscale=_paliers(couleurs),
             zmin=-0.5,
             zmax=nb - 0.5,
-            marker=trait,
-            text=[f"<b>{noms[c]}</b> ({c})<br>{infobulles.get(c, '')}" for c in avec],
+            # Le rouge ressort peu sur le fond : contour clair pour la classe la plus haute.
+            marker={
+                "line": {
+                    "color": [TEXTE_CARTE if niveaux[c] == nb - 1 else TRAIT_CARTE for c in avec],
+                    "width": [1.5 if niveaux[c] == nb - 1 else 0.6 for c in avec],
+                }
+            },
+            text=[f"<b>{noms[c]}</b><br>{infobulles.get(c, '')}" for c in avec],
             hovertemplate="%{text}<extra></extra>",
             colorbar=_legende_sombre("Risque", libelles),
         )
@@ -280,7 +299,7 @@ def carte_niveaux(
                 colorscale=[[0, TERRE_CARTE], [1, TERRE_CARTE]],
                 showscale=False,
                 marker=trait,
-                text=[f"<b>{noms[c]}</b> ({c})<br>pas de score" for c in sans],
+                text=[f"<b>{noms[c]}</b><br>pas de score" for c in sans],
                 hovertemplate="%{text}<extra></extra>",
             )
         )
@@ -313,7 +332,9 @@ def carte_alertes(
     codes = [f["id"] for f in geojson["features"]]
     actifs = {e["episode_id"] for e in en_cours}
 
-    def points(episodes: list[dict[str, Any]], nom: str, couleur: str) -> go.Scattergeo:
+    def points(
+        episodes: list[dict[str, Any]], nom: str, couleur: str, contour: str
+    ) -> go.Scattergeo:
         episodes = [e for e in episodes if e.get("latitude") is not None]
         return go.Scattergeo(
             lat=[e["latitude"] for e in episodes],
@@ -324,7 +345,7 @@ def carte_alertes(
                 "size": [_taille_point(e["nb_mailles_jours"]) for e in episodes],
                 "color": couleur,
                 "opacity": 0.9,
-                "line": {"color": FOND_CARTE, "width": 1},
+                "line": {"color": contour, "width": 1},
             },
             text=[
                 f"<b>{e.get('nom_departement') or 'Hors ' + courant().dep}</b><br>"
@@ -352,8 +373,9 @@ def carte_alertes(
                 [e for e in alertes if e["episode_id"] not in actifs],
                 f"Alerte des {jours_alertes} derniers jours",
                 COULEUR_ALERTE,
+                FOND_CARTE,
             ),
-            points(en_cours, "En cours", COULEUR_EN_COURS),
+            points(en_cours, "En cours", COULEUR_EN_COURS, TEXTE_CARTE),
         ]
     )
     if signaux:  # Himawari-9 : carré vide, pour ne pas les confondre avec un feu vu par NOAA-20
@@ -396,7 +418,7 @@ def barres_horizontales(
     fig = go.Figure(
         go.Bar(
             x=valeurs,
-            y=noms,
+            y=[_deux_lignes(n) for n in noms],
             orientation="h",
             marker={"color": ORANGE, "line": {"color": SURFACE, "width": 2}},
             texttemplate="%{x:" + format_valeur + "}",  # respecte les séparateurs
@@ -408,8 +430,8 @@ def barres_horizontales(
     )
     fig.update_yaxes(autorange="reversed", showgrid=False)
     # marge à droite pour que la valeur écrite au bout de la plus grande barre reste visible
-    fig.update_xaxes(range=[0, max([*valeurs, 1]) * 1.18])
-    fig.update_xaxes(title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE}})
+    fig.update_xaxes(range=[0, max([*valeurs, 1]) * 1.4])
+    fig.update_xaxes(title={"text": libelle, "font": {"color": TEXTE_SECONDAIRE, "size": 12}})
     return _mise_en_page(fig, max(220, 28 * len(noms) + 60))
 
 
@@ -538,7 +560,8 @@ def bandes_saison(bandes: dict[str, Any]) -> go.Figure:
         },
         annotation_position="bottom right",
     )
-    bas, haut = min(debut) - 5, max(fin) + 14  # place pour le total au bout des bandes
+    # Place pour le total au bout des bandes, y compris sur un téléphone.
+    bas, haut = min(debut) - 5, max(fin) + round(0.2 * (max(fin) - min(debut)))
     positions, textes = graduations_jours(bas, haut)
     fig.update_xaxes(
         range=[bas, haut], tickvals=positions, ticktext=textes, side="top", zeroline=False
@@ -637,6 +660,7 @@ def carte_chaleur(colonnes: list[str], lignes: list[str], vues: list[dict[str, A
     hauteur = max(260, 26 * len(lignes) + 110)
     # Part de la hauteur de tracé pour la ligne France, et espace sous elle.
     trace_h = hauteur - 50
+    lignes = [_deux_lignes(n) for n in lignes]
     part, ecart = 26 / trace_h, 16 / trace_h
     fig = go.Figure()
     for vue in vues:

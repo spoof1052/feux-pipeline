@@ -1,5 +1,26 @@
 {% extends "base.html.j2" %}
 {% from "_macros.html.j2" import info %}
+{% macro table_alertes(lignes) %}
+  <table>
+    <thead><tr>
+      <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
+      <th scope="col" class="nombre">km² en feu</th>{% if himawari is none %}<th scope="col">Occupation du sol</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for e in lignes %}
+      <tr>
+        <td>{{ e.date_alerte | date_fr }}</td>
+        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors " ~ pays.dep }}</a></td>
+        <td>{{ e.date_debut | date_fr }}</td>
+        <td>{{ e.date_fin | date_fr }}</td>
+        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
+        {% if himawari is none %}<td>{{ e.type_feu or "inconnue" }}</td>{% endif %}
+
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 {% block contenu %}
 <h2>Feux en cours</h2>
 <p class="aide">
@@ -29,6 +50,8 @@
 
 <section>
   <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
+  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région.</p>{% endif %}
+
   {% if en_cours %}
   <table>
     <thead><tr>
@@ -94,7 +117,7 @@
     <tbody>
     {% for s in himawari.signaux[:max_lignes] %}
       <tr>
-        <td>{{ s.nom_departement }}</td>
+        <td>{{ s.nom_departement }} ({{ s.code_region }})</td>
         <td>{{ "%.2f" | format(s.latitude) }}, {{ "%.2f" | format(s.longitude) }}</td>
         <td>{{ s.debut.strftime("%d/%m, %H h %M") }}</td>
         <td>{{ s.fin.strftime("%d/%m, %H h %M") }}</td>
@@ -113,25 +136,13 @@
 <section>
   <h3>Alertes des {{ jours_flux }} derniers jours</h3>
   {% if recentes %}
-  <table>
-    <thead><tr>
-      <th scope="col">Alerte le</th><th scope="col">Feu</th><th scope="col">Du</th><th scope="col">Au</th>
-      <th scope="col" class="nombre">km² en feu</th>{% if himawari is none %}<th scope="col">Occupation du sol</th>{% endif %}
-    </tr></thead>
-    <tbody>
-    {% for e in recentes[:max_lignes if himawari is not none else none] %}
-      <tr>
-        <td>{{ e.date_alerte | date_fr }}</td>
-        <td><a href="{{ lien_carte(e) }}">{{ e.nom_departement or "Hors " ~ pays.dep }}</a></td>
-        <td>{{ e.date_debut | date_fr }}</td>
-        <td>{{ e.date_fin | date_fr }}</td>
-        <td class="nombre">{{ e.nb_mailles_jours | nombre }}</td>
-        {% if himawari is none %}<td>{{ e.type_feu or "inconnue" }}</td>{% endif %}
-
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  {{ table_alertes(recentes[:max_alertes]) }}
+  {% if recentes | length > max_alertes %}
+  <details>
+    <summary>Voir {{ (recentes | length - max_alertes) | nombre }} alerte(s) plus ancienne(s)</summary>
+    {{ table_alertes(recentes[max_alertes:]) }}
+  </details>
+  {% endif %}
   {% else %}
   <p>Aucune alerte.</p>
   {% endif %}

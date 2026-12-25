@@ -90,7 +90,7 @@ flowchart LR
 | Restitution | Pages statiques dont « Feux en cours » et « Prédiction » (risque de grand feu par département, jusqu'à 15 jours), un flux RSS des nouveaux grands feux, des filtres et recherche par commune dans le navigateur (données précalculées en JSON), aucun serveur ni cookie | Jinja2, Plotly, GitHub Pages |
 | Observabilité | Chaque étape enregistrée, page « Santé du pipeline », rapport sur la page du run, issue d'alerte | DuckDB, dbt, `gh` |
 
-Couleurs : bleu pour les sources, orange pour les traitements, jaune pour le stockage, vert-bleu pour la publication, rose pour l'alerte. À chaque fusion sur `main`, un second workflow reconstruit le site à partir de la dernière publication, sans rappeler FIRMS.
+Couleurs : bleu pour les sources, orange pour les traitements, jaune pour le stockage, vert-bleu pour la publication, rose pour l'alerte. Un seul workflow, `site.yml`, assemble et met en ligne le site des deux pays : après chaque publication quotidienne et à chaque fusion sur `main`, à partir des dernières tables publiées, sans rappeler FIRMS.
 
 Deux choix de fond :
 
@@ -115,7 +115,6 @@ uv run feux-site             # tableau de bord dans site/
 uv run feux-donnees-ouvertes # GeoParquet (site/donnees/geo) et documentation dbt (site/dbt)
 uv run feux-prediction       # modèle de risque de grands feux (meta.modele_risque), réentraîné chaque 1er novembre, --force pour forcer
 uv run feux-prediction --bilan 2026   # bilan de saison : départs observés contre risque prévu, par mois et département
-uv run feux-calibrage        # seuils de grand feu par satellite (à reporter dans grand_feu_capteurs)
 python -m http.server 8000 --directory site   # puis ouvrir http://localhost:8000 (les filtres lisent des fichiers JSON)
 uv run feux-rapport          # résumé de la dernière exécution
 uv run feux-historique --simulation   # historique : plan et durée, sans rien télécharger
@@ -127,6 +126,26 @@ Ou tout d'un coup, avec l'interface Dagster : `uv run dagster dev -m feux_pipeli
 Tests, lint et types : `uv run pytest`, `uv run ruff check .` et `uv run mypy` (ou, une fois pour toutes, `uv run pre-commit install` pour les lancer avant chaque commit). Documentation dbt : en ligne sur [spoof1052.github.io/feux-pipeline/dbt](https://spoof1052.github.io/feux-pipeline/dbt/) (avec le schéma de lignée), ou en local avec `uv run feux-transform docs generate`, puis `uv run feux-transform docs serve`. Données ouvertes en GeoParquet : [catalogue](https://spoof1052.github.io/feux-pipeline/donnees/).
 
 Pour l'exécution quotidienne sur un fork : ajouter le secret `FIRMS_MAP_KEY` au dépôt, puis choisir « GitHub Actions » comme source de GitHub Pages. Pour charger l'historique en production : Actions, « Pipeline quotidien », « Run workflow », avec `max` (ou une date) dans le champ du rattrapage ([détails](docs/etape-9-historique.md)).
+
+### L'Australie
+
+Depuis décembre 2026, le menu « Pays » ouvre une [version australienne](https://spoof1052.github.io/feux-pipeline/australie/) : mêmes pages, avec des données et des règles à elle. `FEUX_PAYS=australie` choisit le pays ; chaque pays a sa base (`data/australie/feux.duckdb`), sa release et son workflow (`australie.yml`, 9 h 17 UTC). Une panne d'un pays ne bloque pas l'autre.
+
+| | France | Australie |
+|---|---|---|
+| Satellites | VIIRS et MODIS, depuis 2000 | NOAA-20 seul, depuis avril 2018 ; Himawari-9 pour le suivi horaire |
+| Découpage | Régions, départements, communes | États, 57 régions NRM, localités |
+| Feux déclarés | BDIFF | Geoscience Australia, 2020-2025 |
+| Sites industriels | IREP | National Pollutant Inventory |
+| Prédiction | Jusqu'à 15 jours | Jusqu'à 3 jours |
+
+```bash
+export FEUX_PAYS=australie   # PowerShell : $env:FEUX_PAYS = "australie"
+uv run feux-ref && uv run feux-ingest && uv run feux-declares-au && uv run feux-himawari
+uv run feux-publish          # écrit data/australie/publication
+```
+
+Choix, mesures et limites : [cahier des charges](docs/cahier-des-charges-australie.md).
 
 ### Les résultats chiffrés
 
@@ -246,7 +265,7 @@ flowchart LR
     class ALERT alerte
 ```
 
-Colours: blue for sources, orange for processing, yellow for storage, teal for publication, pink for the alert. The database schemas keep their French names: `nettoye` (cleaned), `metier` (business), `observabilite` (observability). On every merge to `main`, a second workflow rebuilds the site from the last publication, without calling FIRMS again.
+Colours: blue for sources, orange for processing, yellow for storage, teal for publication, pink for the alert. The database schemas keep their French names: `nettoye` (cleaned), `metier` (business), `observabilite` (observability). A single workflow, `site.yml`, builds and deploys both countries' site after each daily publication and on every merge to `main`, from the last published tables, without calling FIRMS again.
 
 | Layer | Role | Tools |
 |---|---|---|
@@ -292,6 +311,10 @@ Or run everything from the Dagster UI: `uv run dagster dev -m feux_pipeline.orch
 Tests, lint and types: `uv run pytest`, `uv run ruff check .` and `uv run mypy` (or run `uv run pre-commit install` once to check before every commit). dbt docs: `uv run feux-transform docs generate`, then `uv run feux-transform docs serve`.
 
 To run it daily on a fork, add the `FIRMS_MAP_KEY` repository secret and set "GitHub Actions" as the GitHub Pages source. To load the history in production: Actions, "Pipeline quotidien", "Run workflow", with `max` (or a date) in the backfill field ([details, FR](docs/etape-9-historique.md)).
+
+### Australia
+
+Since December 2026, the "Pays" menu opens an [Australian version](https://spoof1052.github.io/feux-pipeline/australie/) (in French): same pages, own data and rules. `FEUX_PAYS=australie` selects the country; each one has its own database, release and workflow (`australie.yml`, 09:17 UTC), so a failure in one never blocks the other. It uses NOAA-20 only (since April 2018, so years stay comparable), Himawari-9 for hourly tracking, 57 NRM regions, and Geoscience Australia's declared fires. Predictions stop at 3 days. Details: [specification](docs/cahier-des-charges-australie.md) (French).
 
 ### Results
 

@@ -257,6 +257,11 @@ def publier(
                     log.warning("%s : %s", nom, exc, exc_info=not attendu)
                     suivi.statut = observabilite.AVERTISSEMENT
                     suivi.details["erreur"] = str(exc)[:300]
+    con = storage.connect(settings.duckdb_path)
+    try:
+        manifest["modele"] = prediction.evaluation(con)
+    finally:
+        con.close()
     with observabilite.etape(settings.duckdb_path, run_id or "?", "publication") as suivi:
         rows = export_tables(settings.duckdb_path, settings.publication_dir, manifest)
         suivi.details = {"tables": len(rows), "lignes": sum(rows.values())}

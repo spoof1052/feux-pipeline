@@ -603,7 +603,9 @@ unit_tests:
         - {maille_jour_id: 2026-07-07_4300_300, ligne: 4300, colonne: 300, nb_detections: 1, frp_total_mw: 2.0}
 
   - name: test_mailles_jours_voisines
-    description: Voisines à 2 mailles et 1 jour au plus ; à 3 mailles ou 2 jours, non.
+    description: >
+      Voisines à 2 mailles et 1 jour au plus ; à 3 mailles ou 2 jours, non. Un jour sans
+      satellite (le 2 août) ne compte pas.
     model: int_mailles_jours_voisines
     given:
       - input: ref('int_mailles_jours')
@@ -612,8 +614,15 @@ unit_tests:
           - {bloc_id: b, date_acquisition: '2026-07-02', ligne: 4300, colonne: 302}
           - {bloc_id: trop_loin, date_acquisition: '2026-07-01', ligne: 4303, colonne: 300}
           - {bloc_id: trop_tard, date_acquisition: '2026-07-04', ligne: 4300, colonne: 300}
+          - {bloc_id: avant, date_acquisition: '2026-08-01', ligne: 4300, colonne: 300}
+          - {bloc_id: apres, date_acquisition: '2026-08-03', ligne: 4300, colonne: 300}
+      - input: ref('int_jours_sans_satellite')
+        rows:
+          - {jour: '2026-08-02'}
     expect:
       rows:
+        - {depart: avant, arrivee: apres}
+        - {depart: apres, arrivee: avant}
         - {depart: a, arrivee: b}
         - {depart: b, arrivee: a}
 

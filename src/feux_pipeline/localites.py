@@ -15,9 +15,8 @@ from typing import Any
 
 import httpx
 
-from feux_pipeline import storage
+from feux_pipeline import arcgis, storage
 from feux_pipeline.config import AUSTRALIE_BBOX, Settings
-from feux_pipeline.npi import _requete
 from feux_pipeline.reference import ReferentielError
 
 log = logging.getLogger("feux_pipeline.localites")
@@ -53,15 +52,16 @@ def telecharger(
     client = http or httpx.Client(timeout=httpx.Timeout(120.0, connect=15.0))
     try:
         base = {"where": "1=1", "f": "json"}
-        total = _requete(
-            client, {**base, "returnCountOnly": "true"}, attempts=3, sleep=sleep, url=URL
-        ).get("count")
+        total = arcgis.requete(client, URL, {**base, "returnCountOnly": "true"}, sleep=sleep).get(
+            "count"
+        )
         if not isinstance(total, int):
             raise ReferentielError("Nombre de localités absent de la réponse")
         lignes: list[dict[str, Any]] = []
         while len(lignes) < total:
-            page = _requete(
+            page = arcgis.requete(
                 client,
+                URL,
                 {
                     **base,
                     "outFields": "loc_pid,loc_name,Shape__Area",
@@ -72,9 +72,7 @@ def telecharger(
                     "resultOffset": len(lignes),
                     "resultRecordCount": 1000,
                 },
-                attempts=3,
                 sleep=sleep,
-                url=URL,
             ).get("features")
             if not page:
                 raise ReferentielError(f"{len(lignes)} localités lues sur {total}")

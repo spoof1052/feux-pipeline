@@ -86,12 +86,20 @@
     });
   }
 
+  // Comme graphiques._deux_lignes : un nom long est coupé vers son milieu.
+  function deuxLignes(nom) {
+    var i = -1;
+    if (nom.length > 24) for (var k = 0; k < nom.length; k++) {
+      if (nom[k] === " " && (i < 0 || Math.abs(k - nom.length / 2) < Math.abs(i - nom.length / 2))) i = k;
+    }
+    return i < 0 ? nom : nom.slice(0, i) + "<br>" + nom.slice(i + 1);
+  }
   function majBarres(id, noms, valeurs) {
     var g = document.getElementById(id);
     if (!g || !g.data) return;
     var max = Math.max.apply(null, valeurs.concat([1]));
-    Plotly.react(g, [Object.assign({}, g.data[0], { x: valeurs, y: noms })],
-      Object.assign({}, g.layout, { xaxis: Object.assign({}, g.layout.xaxis, { range: [0, max * 1.18], autorange: false }) }));
+    Plotly.react(g, [Object.assign({}, g.data[0], { x: valeurs, y: noms.map(deuxLignes) })],
+      Object.assign({}, g.layout, { xaxis: Object.assign({}, g.layout.xaxis, { range: [0, max * 1.4], autorange: false }) }));
   }
 
   // Une cellule par valeur ; une valeur entre crochets est un nombre, alignée à droite.

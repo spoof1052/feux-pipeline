@@ -20,8 +20,9 @@ from typing import Any
 import duckdb
 import httpx
 
-from feux_pipeline import storage
+from feux_pipeline import arcgis, storage
 from feux_pipeline.config import ConfigError, Settings, load_settings
+from feux_pipeline.reference import ReferentielError
 
 log = logging.getLogger("feux_pipeline.feux_declares_au")
 
@@ -55,15 +56,11 @@ COLONNES = {
 }
 
 
-class FeuxDeclaresError(RuntimeError):
-    """Service indisponible ou données suspectes."""
-
-
 def normaliser_etat(texte: str | None) -> str:
     """« NSW (New South Wales) » ou « NT » -> code court."""
     code = (texte or "").strip().split(" ", 1)[0].upper()
     if code not in ETATS:
-        raise FeuxDeclaresError(f"État inconnu : {texte!r}")
+        raise ReferentielError(f"État inconnu : {texte!r}")
     return code
 
 
@@ -110,28 +107,15 @@ def _interroger(
     client: httpx.Client,
     couche: int,
     params: dict[str, str | int | float],
-    *,
-    essais: int = 4,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None],
 ) -> dict[str, Any]:
-    """Une requête ArcGIS, avec reprises. Une erreur peut arriver avec un statut HTTP 200."""
-    erreur: Exception | str = ""
-    for essai in range(1, essais + 1):
-        try:
-            reponse = client.get(
-                f"{URL}/{couche}/query", params={"where": "fire_type='Bushfire'", **params}
-            )
-            reponse.raise_for_status()
-            donnees = reponse.json()
-            if "error" not in donnees:
-                return donnees
-            erreur = str(donnees["error"])
-        except (httpx.HTTPError, ValueError) as exc:
-            erreur = exc
-        if essai < essais:
-            log.warning("Essai %d/%d échoué (%s), nouvel essai", essai, essais, erreur)
-            sleep(3.0 * essai)
-    raise FeuxDeclaresError(f"Couche {couche} illisible après {essais} essais : {erreur}")
+    return arcgis.requete(
+        client,
+        f"{URL}/{couche}/query",
+        {"where": "fire_type='Bushfire'", **params},
+        attempts=4,
+        sleep=lambda essai: sleep(3.0 * essai),
+    )
 
 
 def _completer(
@@ -155,7 +139,7 @@ def _completer(
             "geometryPrecision": 5,
             "f": "geojson",
         },
-        sleep=sleep,
+        sleep,
     )
     contours = {f["properties"]["objectid"]: f.get("geometry") for f in reponse["features"]}
     return [
@@ -172,9 +156,9 @@ def telecharger(
     feux: list[dict[str, Any]] = []
     try:
         for couche in COUCHES:
-            total = _interroger(
-                client, couche, {"returnCountOnly": "true", "f": "json"}, sleep=sleep
-            )["count"]
+            total = _interroger(client, couche, {"returnCountOnly": "true", "f": "json"}, sleep)[
+                "count"
+            ]
             lus = 0
             while lus < total:
                 page = _interroger(
@@ -190,14 +174,14 @@ def telecharger(
                         "resultRecordCount": PAGE,
                         "f": "geojson",
                     },
-                    sleep=sleep,
+                    sleep,
                 )["features"]
                 if not page:
                     break
                 feux += [lire_feu(couche, f) for f in _completer(client, couche, page, sleep)]
                 lus += len(page)
             if lus != total:
-                raise FeuxDeclaresError(f"Couche {couche} : {lus} feux lus, {total} annoncés")
+                raise ReferentielError(f"Couche {couche} : {lus} feux lus, {total} annoncés")
     finally:
         if http is None:
             client.close()
@@ -207,7 +191,7 @@ def telecharger(
 def charger(con: duckdb.DuckDBPyConnection, feux: list[dict[str, Any]], *, now: datetime) -> int:
     """Remplace toute la table en une transaction (tout ou rien)."""
     if len(feux) < MIN_FEUX:
-        raise FeuxDeclaresError(f"Seulement {len(feux)} feux (au moins {MIN_FEUX})")
+        raise ReferentielError(f"Seulement {len(feux)} feux (au moins {MIN_FEUX})")
     valeurs = ", ".join(f"r.{c}" for c in COLONNES)
     con.execute("begin transaction")
     try:
@@ -252,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Erreur de configuration : {exc}", file=sys.stderr)
         return 2
-    except (FeuxDeclaresError, OSError) as exc:
+    except (ReferentielError, OSError) as exc:
         log.error("Échec du chargement des feux déclarés : %s", exc)
         return 1
     return 0

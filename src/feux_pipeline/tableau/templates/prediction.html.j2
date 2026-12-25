@@ -1,9 +1,10 @@
 {% extends "base.html.j2" %}
 {% from "_macros.html.j2" import info %}
+{% set au = pays.code == "australie" %}
 {% block contenu %}
 <h2>Risque de départ de feu, jour par jour</h2>
 {% if jour is none %}
-<p>Pas encore de score : le modèle n'a pas encore produit de risque quotidien.</p>
+<p>{% if au %}Pas encore de score : la météo depuis 2018 est en cours de chargement. La page se remplira toute seule.{% else %}Pas encore de score : le modèle n'a pas encore produit de risque quotidien.{% endif %}</p>
 {% else %}
 <form class="filtres" aria-label="Choisir le jour">
   <label>Jour
@@ -18,32 +19,45 @@
   {% endif %}
 </p>
 <p class="aide">
-  Risque qu'un <strong>grand feu de végétation</strong> démarre le <span id="jour-texte">{{ jour | date_fr }}</span> dans chaque département.
+  Risque qu'un <strong>grand feu de végétation</strong> démarre le <span id="jour-texte">{{ jour | date_fr }}</span> dans chaque {{ pays.dep }}{% if au %} : au moins {{ pays.seuil }} km² en feu, ou {{ pays.seuil_nord }} dans les savanes du nord{% endif %}.
+  {% if au %}
+  <strong>Ce n'est pas une alerte officielle</strong> : pour agir, suivre le <a href="https://afdrs.com.au/">danger d'incendie officiel australien</a> et les services de secours de l'État.
+  Le calcul tourne une fois par jour, le soir en Australie : la page montre donc d'abord le lendemain.
+  {% else %}
   Ce n'est pas la vigilance officielle : voir la Météo des forêts sur <a href="https://meteofrance.com/">meteofrance.com</a>.
-  {% call info("Le modèle") %}Calculé le <span id="calcule-texte">{{ calcule_le | date_fr }}</span> par un modèle entraîné le <span id="modele-texte">{{ modele_entraine_le | date_fr }}</span> sur l'historique des départs vus par satellite et la météo de chaque jour. Écobuages et brûlages agricoles exclus. Jours disponibles : du {{ premier_jour | date_fr }} au {{ dernier_jour | date_fr }} (prévisions jusqu'à 15 jours). <a href="#titre-limites-risque">Limites</a>{% endcall %}
+  {% endif %}
+  {% call info("Le modèle") %}Calculé le <span id="calcule-texte">{{ calcule_le | date_fr }}</span> par un modèle entraîné le <span id="modele-texte">{{ modele_entraine_le | date_fr }}</span> sur l'historique des départs vus par satellite et la météo de chaque jour. {% if au %}Brûlages agricoles exclus. Les jours sont en temps universel (UTC) : le jour commence vers 10 h ou 11 h à Sydney.{% else %}Écobuages et brûlages agricoles exclus.{% endif %} Jours disponibles : du {{ premier_jour | date_fr }} au {{ dernier_jour | date_fr }} (prévisions jusqu'à {{ 3 if au else 15 }} jours). <a href="#titre-limites-risque">Limites</a>{% endcall %}
 </p>
+
+{% if au %}
+<aside class="limite">
+  <strong>« Faible » ne veut pas dire sans danger.</strong>
+  {% if fiabilite and fiabilite.part_sud_bas %}Dans le sud, {{ fiabilite.part_sud_bas }} % des grands départs ont eu lieu un jour « Faible » ou « Modéré » (test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }}).{% else %}Dans le sud, la plupart des grands départs ont lieu un jour « Faible » ou « Modéré ».{% endif %}
+
+</aside>
+{% endif %}
 
 <div class="tuiles">
   {% for n in niveaux | reverse %}
-  <div class="tuile"><span class="valeur" data-niveau="{{ loop.revindex0 }}">{{ comptes[n] }}</span><span class="libelle">département(s) en risque {{ n | lower }}</span></div>
+  <div class="tuile"><span class="valeur" data-niveau="{{ loop.revindex0 }}">{{ comptes[n] }}</span><span class="libelle">{{ pays.dep }}(s) en risque {{ n | lower }}</span></div>
   {% endfor %}
 </div>
 
 <section aria-labelledby="titre-carte-risque">
   <h3 id="titre-carte-risque">Carte du risque</h3>
   <p class="aide">
-    De l'ocre éteint (faible) au rouge (très élevé) ; gris foncé : pas de météo pour ce département.
-    {% call info("Les niveaux") %}Seuils fixes sur la probabilité qu'un grand feu démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }}, « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. En moyenne, c'est environ 1 sur 5 000. Un jour sans risque, tous les départements restent en « Faible ».{% endcall %}
+    De l'ocre éteint (faible) au rouge cerclé de clair (très élevé) ; gris foncé : pas de météo pour {{ "cette" if au else "ce" }} {{ pays.dep }}.
+    {% call info("Les niveaux") %}Seuils fixes sur la probabilité qu'un grand feu démarre dans la journée : « Modéré » à partir de {{ seuils["Modéré"] }}, « Élevé » à partir de {{ seuils["Élevé"] }}, « Très élevé » à partir de {{ seuils["Très élevé"] }}. {% if au %}En moyenne, c'est environ 1 sur 40. Ces seuils ne sont pas ceux de la France, où les départs sont bien plus rares.{% else %}En moyenne, c'est environ 1 sur 5 000. Un jour sans risque, tous les départements restent en « Faible ».{% endif %}{% endcall %}
   </p>
   <figure class="graphique carte-sombre">{{ carte | safe }}</figure>
 </section>
 
 <section aria-labelledby="titre-table-risque">
-  <h3 id="titre-table-risque">Par département</h3>
-  <p class="aide">Probabilité qu'un grand feu naturel démarre ce jour-là, et la météo qui la porte. Même en « très élevé », un départ reste l'exception.</p>
+  <h3 id="titre-table-risque">Par {{ pays.dep }}</h3>
+  <p class="aide">Probabilité qu'un grand feu {{ "de végétation" if au else "naturel" }} démarre ce jour-là, et la météo du jour.{% if not au %} Même en « très élevé », un départ reste l'exception.{% elif tres_eleve.tete %} « Très élevé » ne concerne presque que les plus vastes régions : sur les jours publiés, {{ tres_eleve.tete | sum(attribute=1) }} cas sur {{ tres_eleve.total }} sont en {{ tres_eleve.tete | map(attribute=0) | join(" et en ") }}.{% endif %}</p>
   <table id="table-risque">
     <thead><tr>
-      <th scope="col">Département</th><th scope="col">Risque</th><th scope="col" class="nombre">Probabilité</th>
+      <th scope="col">{{ pays.dep | capitalize }}</th><th scope="col">Risque</th><th scope="col" class="nombre">Probabilité</th>
       <th scope="col" class="nombre">Temp. max (°C)</th><th scope="col" class="nombre">Vent max (km/h)</th>
       <th scope="col" class="nombre">Humidité min (%)</th><th scope="col" class="nombre">Pluie sur 30 jours (mm)</th>
       <th scope="col" class="nombre">Jours sans pluie</th>
@@ -51,7 +65,7 @@
     <tbody>
     {% for l in lignes %}
       <tr>
-        <td>{{ l.nom_departement or l.code_departement }} ({{ l.code_departement }})</td>
+        <td>{{ l.nom_departement or l.code_departement }}{% if not au %} ({{ l.code_departement }}){% endif %}</td>
         <td>{{ l.niveau }}</td>
         <td class="nombre">{{ l.chance }}</td>
         <td class="nombre">{{ l.temperature_max_c | nombre(1) }}</td>
@@ -67,24 +81,57 @@
 
 <section aria-labelledby="titre-fiabilite">
   <h3 id="titre-fiabilite">Ce que valent ces niveaux</h3>
+  {% if fiabilite %}
   <p class="aide">
-    Test sur 2016-2026 : chaque année est prédite par un modèle qui n'a vu que les années d'avant. Les niveaux classent bien les jours, mais les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ deux fois trop fortes</strong>. Et un départ sur trois a eu lieu un jour « Faible ».
+    Test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }} : chaque année est prédite par un modèle qui n'a vu que les années d'avant.
+    {% if fiabilite.exces is not none %}{% if fiabilite.exces > 1.25 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ {{ fiabilite.exces | nombre(1) }} fois trop fortes</strong>.{% elif fiabilite.exces < 0.8 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>trop faibles</strong> : il y a eu plus de départs qu'annoncé.{% else %}Les départs observés sont proches des départs attendus.{% endif %}{% endif %}
+    {% if fiabilite.part_faible %} Et {{ fiabilite.part_faible }} % des départs ont eu lieu un jour « Faible ».{% endif %}
+
   </p>
   <table>
-    <thead><tr><th scope="col">Niveau</th><th scope="col" class="nombre">Départements-jours</th><th scope="col" class="nombre">Départs attendus</th><th scope="col" class="nombre">Départs observés</th><th scope="col" class="nombre">Fréquence observée</th></tr></thead>
+    <thead><tr><th scope="col">Niveau</th><th scope="col" class="nombre">{{ pays.deps | capitalize }}-jours</th><th scope="col" class="nombre">Départs attendus</th><th scope="col" class="nombre">Départs observés</th><th scope="col" class="nombre">Fréquence observée</th></tr></thead>
     <tbody>
-      {% for niveau, jours, attendus, observes, frequence in calibration %}<tr><td>{{ niveau }}</td><td class="nombre">{{ jours | nombre }}</td><td class="nombre">{{ attendus | nombre(1) }}</td><td class="nombre">{{ observes }}</td><td class="nombre">{{ frequence }}</td></tr>{% endfor %}
+      {% for c in fiabilite.calibration %}<tr><td>{{ c.niveau }}</td><td class="nombre">{{ c.jours | nombre }}</td><td class="nombre">{{ c.attendus | nombre(1) }}</td><td class="nombre">{{ c.observes | nombre }}</td><td class="nombre">{{ c.frequence if c.observes else "aucun départ" }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  {% if fiabilite.zones %}
+  <h4>Fait-il mieux que la moyenne historique ?</h4>
+  <p class="aide">
+    Note de classement des jours, de 0 à 1 (plus haut est mieux), face à la moyenne de chaque région et de chaque mois.
+    {% call info("La note") %}Précision moyenne : elle dit si les jours classés les plus risqués sont ceux des vrais départs. Elle dépend de la fréquence des départs : le nord et le sud ne se comparent pas entre eux. Les premières années ont une référence apprise sur très peu d'années, donc facile à battre.{% endcall %}
+    <strong>Dans le sud, les grands départs restent difficiles à prévoir.</strong>
+  </p>
+  <table>
+    <thead><tr><th scope="col">Zone</th><th scope="col">Année</th><th scope="col" class="nombre">Modèle</th><th scope="col" class="nombre">Moyenne historique</th><th scope="col">Meilleur</th></tr></thead>
+    <tbody>
+    {% for nom, z in fiabilite.zones.items() %}
+      {% for annee, v in [("Ensemble", z.total)] + (z.par_annee.items() | list) if v %}
+      <tr><td>{{ nom | capitalize }}</td><td>{{ annee }}</td><td class="nombre">{{ v.modele | nombre(3) }}</td><td class="nombre">{{ v.reference | nombre(3) }}</td><td>{{ "modèle" if v.modele > v.reference else "moyenne historique" }}</td></tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% else %}
+  <p class="aide">Mesure en cours de mise à jour : elle revient avec le prochain entraînement du modèle.</p>
+  {% endif %}
 </section>
 
 <section aria-labelledby="titre-limites-risque">
   <h3 id="titre-limites-risque">Limites</h3>
   <ul>
+    {% if au %}
+    <li><strong>L'essentiel du gain vient des feux des 7 jours précédents</strong>, pas de la météo : le modèle repère surtout les régions où ça brûle déjà. C'est pourquoi la page s'arrête à trois jours.</li>
+    <li>À trois jours, les probabilités sont environ 20 % trop faibles, car les feux d'ici là ne sont pas encore connus.</li>
+    <li>La météo est prise en un seul point par région, son centre. Pour le Territoire du Nord, qui ne compte qu'une région, c'est très grossier.</li>
+    <li>Le test utilise la météo observée. Avec une météo prévue, le résultat réel sera un peu moins bon.</li>
+    <li>Un « départ » est le premier jour d'un grand feu vu par satellite. Le satellite ne distingue pas un incendie d'un brûlage volontaire de savane ou de forêt.</li>
+    {% else %}
     <li>La météo est prise en un seul point par département, son centre : grossier pour un grand département de montagne.</li>
     <li>Un « départ » est le premier jour d'un grand feu vu par satellite : les petits feux, éteints vite, ne comptent pas. « Grand feu » est ici plus strict qu'ailleurs sur le site : le seuil dépend du satellite, et seuls les feux de végétation naturelle comptent.</li>
     <li>Le modèle ne connaît ni les activités humaines du jour ni l'état réel de la végétation : il dit quand les conditions ressemblent à celles des départs passés.</li>
     <li>Pour un jour à venir, l'activité des feux des 7 jours précédents n'est connue que jusqu'à aujourd'hui.</li>
+    {% endif %}
     <li>Les jours passés recalculés après coup font partie de l'apprentissage du modèle : ils ne mesurent pas sa qualité.</li>
   </ul>
 </section>

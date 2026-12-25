@@ -868,3 +868,19 @@ Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet
 - **Carte, les deux pays** : le tableau ne décrit que les derniers jours. Son titre le dit, et il disparaît quand on choisit une année passée.
 - **Avertissements** : « Ce n'est pas un outil d'urgence » passe en haut de la page « Feux en cours » des deux pays. La page Prédiction australienne dit avant la carte que « Faible » ne veut pas dire sans danger.
 - **Mise en ligne** : `site.yml` ne reprend que les publications produites par ce dépôt.
+
+## Suite des corrections de l'audit australien (2026-12-25)
+
+**Exploitation.**
+
+- Une sauvegarde introuvable arrête l'exécution au lieu de repartir de zéro ; une copie abîmée est remplacée, jamais la bonne.
+- `site.yml` est le seul workflow qui met en ligne, et il a sa propre alerte. Chaque pays surveille l'âge des données de l'autre (36 h). Le site affiche lui-même un retard de plus de 36 h.
+- Un rattrapage interrompu ne peut plus laisser de trou. Une étape facultative en échec apparaît dans le rapport et sur la page Santé.
+
+**Données australiennes.** Jours sans satellite, feux déclarés mal datés, noms de la carte : mesures avant et après dans le [cahier des charges, § 9 septies](docs/cahier-des-charges-australie.md). Les chiffres français ne changent pas.
+
+**Prédiction.** Le tableau de fiabilité était écrit à la main et serait devenu faux au prochain entraînement. Le modèle l'enregistre maintenant lui-même ; le premier passage après la fusion réentraîne donc chaque pays une fois.
+
+**Affichage.** État après chaque région australienne, localités homonymes distinguées, valeurs des graphiques lisibles sans souris, noms pour les lecteurs d'écran, lien « Aller au contenu », page 404, icône, contour clair des plus grands feux, Plotly chargé seulement où il y a un graphique.
+
+**Code.** Un seul gabarit Prédiction, une seule fonction de requête ArcGIS (`arcgis.py`), `pages.py` découpé par sujet (1 550 lignes, puis moins de 300), `feux-calibrage` retiré (sa requête est dans l'[étape 4](docs/etape-4-qualite.md)).

@@ -1,9 +1,11 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import info %}
+{% from "_macros.html.j2" import donnees_chaleur, info %}
 {% block contenu %}
 <h2>Quand chaque région brûle-t-elle ?</h2>
 <p class="aide">
   L'Australie a deux saisons des feux opposées : les savanes du nord brûlent en <strong>saison sèche</strong> (avril à novembre), le sud en <strong>été austral</strong> (octobre à mars).
+  {% if jours_absents %}Le satellite n'a rien envoyé pendant {{ jours_absents | length }} jour(s) : {{ jours_absents | map("date_fr") | join(", ") }}. Les saisons concernées sont montrées quand même, un peu sous-estimées.{% endif %}
+
 </p>
 
 <section aria-labelledby="titre-chaleur">
@@ -21,7 +23,8 @@
     {% endif %}
     <label class="case"><input type="checkbox" id="chaleur-tous"> Brûlages agricoles</label>
   </form>
-  <figure class="graphique">{{ chaleur | safe }}</figure>
+  <figure class="graphique" role="group" aria-label="Carte de chaleur des km² en feu par mois et par État ; les valeurs sont dans « Voir les données »">{{ chaleur | safe }}</figure>
+  {{ donnees_chaleur(tableau_chaleur) }}
   {% else %}
   <p>Aucun feu probable publié pour l'instant.</p>
   {% endif %}
@@ -37,7 +40,16 @@
     {% call info("Calcul") %}Début : le jour où la zone a atteint 10 % des feux de sa saison ; fin : 90 %. Sans les brûlages agricoles, mais avec les brûlages préventifs, que le satellite ne distingue pas. {% if code == "nord" %}Nord : {{ pays.nord | length }} régions dont le centre est au nord de 26° sud (Territoire du Nord, Queensland tropical, intérieur de l'Australie-Occidentale).{% else %}Sud : toutes les autres régions. « 2019-20 » va d'octobre 2019 à mars 2020.{% endif %} Seules les saisons entièrement collectées sont montrées.{% endcall %}
   </p>
   <p><strong>{% if z.nb > 1 %}D'habitude, du {{ z.debut }} au {{ z.fin }} environ. Saison la plus intense : {{ z.record }}.{% else %}Une seule saison complète pour l'instant.{% endif %}</strong></p>
-  <figure class="graphique">{{ z.html | safe }}</figure>
+  {% if code == "sud" %}<p class="aide">Environ la moitié des km² en feu du sud tombent hors de ces six mois : au printemps austral, surtout des brûlages préventifs et des feux de pâturage. La période choisie est celle des grands incendies.</p>{% endif %}
+
+  <figure class="graphique" role="group" aria-label="{{ titre }} : une bande par saison ; les dates sont dans « Voir les données »">{{ z.html | safe }}</figure>
+  <details>
+    <summary>Voir les données</summary>
+    <table>
+      <thead><tr><th scope="col">Saison</th><th scope="col">Début</th><th scope="col">Moitié des feux</th><th scope="col">Fin</th><th scope="col" class="nombre">km² en feu</th></tr></thead>
+      <tbody>{% for s in z.lignes %}<tr><td>{{ s.nom }}</td><td>{{ s.debut }}</td><td>{{ s.milieu }}</td><td>{{ s.fin }}</td><td class="nombre">{{ s.total | nombre }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
   {% else %}
   <p>Aucune saison entièrement collectée pour l'instant.</p>
   {% endif %}

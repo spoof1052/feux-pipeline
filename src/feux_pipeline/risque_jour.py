@@ -53,6 +53,7 @@ from feux_pipeline.prediction import (
     PredictionError,
     charger_features,
     charger_modele,
+    niveau,
     occupation_departements,
 )
 
@@ -74,23 +75,6 @@ JOURS_PASSES = 365
 # en métropole dure bien moins d'un an).
 FENETRE_JOURS = 400
 PLUIE_MIN_MM = 1  # var `pluie_min_mm` de dbt_project.yml
-# Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
-# bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
-# départements-jours au moins « Modéré », 0,15 % « Très élevé », presque jamais en décembre.
-NIVEAUX = (
-    (0.02, "Très élevé"),  # 1 chance sur 50
-    (0.005, "Élevé"),  # 1 sur 200
-    (0.001, "Modéré"),  # 1 sur 1 000
-    (0.0, "Faible"),
-)
-# Australie : les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes
-# du nord seraient « Très élevé » presque chaque jour.
-NIVEAUX_AUSTRALIE = (
-    (0.3, "Très élevé"),
-    (0.1, "Élevé"),
-    (0.02, "Modéré"),
-    (0.0, "Faible"),
-)
 
 DDL = """
 create schema if not exists prediction;
@@ -178,14 +162,6 @@ left join occupation as o on o.code_departement = c.code_departement
 where c.jour between $debut and $fin
 order by c.jour, c.code_departement
 """
-
-
-def niveaux_courants() -> tuple[tuple[float, str], ...]:
-    return NIVEAUX_AUSTRALIE if pays_courant() == "australie" else NIVEAUX
-
-
-def niveau(probabilite: float) -> str:
-    return next(libelle for seuil, libelle in niveaux_courants() if probabilite >= seuil)
 
 
 def rangs_centiles(historique: np.ndarray, scores: np.ndarray) -> np.ndarray:
