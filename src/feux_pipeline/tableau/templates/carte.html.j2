@@ -60,7 +60,7 @@
 <script type="application/json" id="etiquettes-carte">{{ etiquettes | tojson }}</script>
 <script type="application/json" id="filtres-carte-donnees">{{ filtres_carte | tojson }}</script>
 <section id="section-episodes"{% if not episodes %} class="cache"{% endif %}>
-<h3>Les grands feux de la période</h3>
+<h3>Les grands feux des {{ filtres_carte.jours_carte }} derniers jours</h3>
 <div class="table-defilante">
 <table id="table-episodes">
   <caption class="visuellement-cache">Ensembles de grands feux, du plus grand au plus petit</caption>

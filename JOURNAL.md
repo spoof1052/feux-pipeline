@@ -861,3 +861,10 @@ Le README, les deux fiches portfolio et l'étape 8 décrivaient encore le projet
 **Autres totaux nationaux, vérifiés sur la publication du 24 décembre.** La ligne « France entière » de la page Saisons additionnait les régions : même erreur, sur 73 mois, jusqu'à 17 mailles-jours de trop (août 2022) ; corrigée aussi. L'assistant ne recevait que des chiffres par région et par département : il reçoit maintenant le total national. Les filtres, la carte, la courbe par satellite, les bandes de saison et les grands feux comptaient déjà des mailles distinctes.
 
 **Point connu, pas encore corrigé.** Les filtres de la page Régions rattachent chaque maille à un seul département : avec « Tous les feux probables », la Nouvelle-Aquitaine affiche 23 762 mailles-jours, alors que le README donne 23 788 (une maille à cheval sur deux départements y compte dans chacun).
+
+## Premières corrections de l'audit australien (2026-12-25)
+
+- **Flux d'alertes australien** : ses liens menaient à la carte de France, car l'adresse de base oubliait `/australie/`.
+- **Carte, les deux pays** : le tableau ne décrit que les derniers jours. Son titre le dit, et il disparaît quand on choisit une année passée.
+- **Avertissements** : « Ce n'est pas un outil d'urgence » passe en haut de la page « Feux en cours » des deux pays. La page Prédiction australienne dit avant la carte que « Faible » ne veut pas dire sans danger.
+- **Mise en ligne** : `site.yml` ne reprend que les publications produites par ce dépôt.

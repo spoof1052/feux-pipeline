@@ -494,6 +494,8 @@
     var annee = choixPeriode.value ? Number(choixPeriode.value) : null;
     var saison = annee ? choixSaison.value : "tout";
     choixSaison.disabled = !annee;
+    // Le tableau ne connaît que les derniers jours : il disparaît quand on choisit une année.
+    $("section-episodes").classList.toggle("cache", !!annee || !etiquettesPeriode.length);
     if (C.parPeriode) { // les années passées n'ont que les grands feux
       choixFeux.disabled = !!annee;
       if (annee) choixFeux.value = "grands";

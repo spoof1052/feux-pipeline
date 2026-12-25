@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ import pytest
 
 from feux_pipeline import himawari, publish, sauvegarde, storage
 from feux_pipeline.config import load_settings
-from feux_pipeline.tableau import build, exploration, graphiques, pages
+from feux_pipeline.tableau import alertes, build, exploration, graphiques, pages
 from feux_pipeline.tableau.donnees import PublicationError, ouvrir
 from tests.test_tableau import ecrire_publication
 
@@ -58,6 +59,8 @@ def test_site_australien(tmp_path, australie):
     en_cours = (sortie / "en-cours.html").read_text(encoding="utf-8")
     assert "Desert Channels" in en_cours and "le 000" in en_cours
     assert "indisponible" not in en_cours
+    # L'avertissement d'urgence passe avant la carte et les tableaux.
+    assert en_cours.index("le 000") < en_cours.index("<figure") < en_cours.index("<table")
     # Ni table brute, ni résumé pour le chat.
     assert not (sortie / "donnees" / "fct_detections.parquet").exists()
     assert not (sortie / "donnees" / "fct_mailles_jours.parquet").exists()
@@ -69,6 +72,17 @@ def test_site_australien(tmp_path, australie):
     recherche = (sortie / "recherche.html").read_text(encoding="utf-8")
     assert "https://services.ga.gov.au" in recherche and "geopf" not in recherche
     assert "commune" not in recherche.split("</form>")[0].split("<h2>")[1].replace("-commune", "")
+
+
+def test_flux_rss_mene_au_site_australien(tmp_path, australie):
+    p = ouvrir(publication(tmp_path)[0])
+    try:
+        xml = alertes.flux_rss(p, "https://exemple.github.io/feux/", None)
+    finally:
+        p.fermer()
+    adresses = re.findall(r'(?:<link>|href=")(https://exemple[^<"]*)', xml)
+    assert len(adresses) >= 2  # la page « En cours » et le flux lui-même
+    assert all(a.startswith("https://exemple.github.io/feux/australie/") for a in adresses)
 
 
 @pytest.mark.parametrize("retard", [None, timedelta(days=3)])

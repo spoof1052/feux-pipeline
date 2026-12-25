@@ -153,7 +153,7 @@ def description(e: dict[str, Any]) -> str:
 
 def flux_rss(pub: Publication, url_site: str, publie_le: str | None) -> str:
     """Flux RSS 2.0 des grands feux qui ont alerté ces `JOURS_FLUX` derniers jours."""
-    base = url_site.rstrip("/") + "/" if url_site else ""
+    base = url_site.rstrip("/") + "/" + courant().prefixe if url_site else ""
     contexte = en_cours(pub)
     maj = datetime.fromisoformat(publie_le) if publie_le else datetime.now(UTC)
     if maj.tzinfo is None:
