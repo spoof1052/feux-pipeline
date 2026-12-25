@@ -1,5 +1,13 @@
 {% extends "base.html.j2" %}
 {% from "_macros.html.j2" import info %}
+{% macro table_departements(ident, lignes) %}
+  <table id="{{ ident }}">
+    <thead><tr><th scope="col">{{ pays.dep | capitalize }}</th><th scope="col">{{ pays.titre_reg }}</th><th scope="col" class="nombre">km² en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th>{% if pays.code == "france" %}<th scope="col" class="nombre">Part en été (juin-oct.)</th>{% endif %}<th scope="col" class="nombre">Puissance max. (MW)</th></tr></thead>
+    <tbody>
+      {% for d in lignes %}<tr><td>{{ d.nom_departement }}{% if pays.code == "france" %} ({{ d.code_departement }}){% endif %}</td><td>{{ d.nom_region }}</td><td class="nombre">{{ d.mailles | nombre }}</td><td class="nombre">{{ d.detections | nombre }}</td><td class="nombre">{{ d.densite | nombre }}</td>{% if pays.code == "france" %}<td class="nombre">{{ d.part_ete | nombre }} %</td>{% endif %}<td class="nombre">{{ d.frp_max_mw | nombre(1) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 {% block contenu %}
 <h2>Quelles régions brûlent le plus ?</h2>
 <p class="aide">
@@ -32,12 +40,12 @@
 
 <section aria-labelledby="titre-departements">
   <h3 id="titre-departements">Les 15 {{ pays.deps }} les plus {{ "touchés" if pays.code == "france" else "touchées" }}</h3>
-  <table id="table-departements">
-    <thead><tr><th scope="col">{{ pays.dep | capitalize }}</th><th scope="col">{{ pays.titre_reg }}</th><th scope="col" class="nombre">km² en feu</th><th scope="col" class="nombre">Détections</th><th scope="col" class="nombre">Pour 10 000 km²</th>{% if pays.code == "france" %}<th scope="col" class="nombre">Part en été (juin-oct.)</th>{% endif %}<th scope="col" class="nombre">Puissance max. (MW)</th></tr></thead>
-    <tbody>
-      {% for d in top_departements %}<tr><td>{{ d.nom_departement }}{% if pays.code == "france" %} ({{ d.code_departement }}){% endif %}</td><td>{{ d.nom_region }}</td><td class="nombre">{{ d.mailles | nombre }}</td><td class="nombre">{{ d.detections | nombre }}</td><td class="nombre">{{ d.densite | nombre }}</td>{% if pays.code == "france" %}<td class="nombre">{{ d.part_ete | nombre }} %</td>{% endif %}<td class="nombre">{{ d.frp_max_mw | nombre(1) }}</td></tr>{% endfor %}
-    </tbody>
-  </table>
+  {{ table_departements("table-departements", top_departements[:15]) }}
+  <details>
+    <summary>Voir {{ "les autres départements" if pays.code == "france" else "les autres régions" }}</summary>
+    {{ table_departements("table-departements-suite", top_departements[15:]) }}
+    <p class="aide">{{ "Un département absent n'a" if pays.code == "france" else "Une région absente n'a" }} eu aucun feu de ce type sur la période.</p>
+  </details>
 </section>
 
 <aside class="limite">

@@ -53,6 +53,14 @@ class Pays:
     # Mesuré en décembre 2026 : en France, l'excès des niveaux hauts passe de 2 à 1,3 ; en
     # Australie, elles sont déjà justes à quelques % près, et corriger les dégrade.
     corriger_risque: bool = True
+    # Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
+    # bas. En France, 0,5 % des départements-jours sont au moins « Élevé ».
+    niveaux_risque: tuple[tuple[float, str], ...] = (
+        (0.02, "Très élevé"),  # 1 chance sur 50
+        (0.005, "Élevé"),  # 1 sur 200
+        (0.001, "Modéré"),  # 1 sur 1 000
+        (0.0, "Faible"),
+    )
 
     def grand(self) -> str:
         """Condition SQL « grand feu » sur l'épisode `e`."""
@@ -161,6 +169,9 @@ AUSTRALIE = Pays(
     # au-delà, ce n'est pas mesuré.
     horizon_risque=3,
     corriger_risque=False,
+    # Les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes du nord
+    # seraient « Très élevé » presque chaque jour.
+    niveaux_risque=((0.3, "Très élevé"), (0.1, "Élevé"), (0.02, "Modéré"), (0.0, "Faible")),
     fuseaux={
         "ACT": "Australia/Sydney",
         "NSW": "Australia/Sydney",

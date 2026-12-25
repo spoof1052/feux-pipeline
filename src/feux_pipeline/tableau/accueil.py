@@ -182,7 +182,6 @@ def regions(pub: Publication) -> dict[str, Any]:
         join dim_departements as d using (code_departement)
         group by d.nom_departement, d.code_departement, d.nom_region, d.superficie_km2
         order by mailles desc, d.code_departement
-        limit 15
         """
     )
     return {

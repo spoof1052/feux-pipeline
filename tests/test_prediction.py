@@ -223,6 +223,19 @@ def test_une_annee_sans_depart_compte_dans_la_fiabilite(settings):
     assert sum(c["jours"] for c in mesures["calibration"]) == 2 * (366 * 2 + 365 * 3)
 
 
+def test_une_annee_n_est_jamais_corrigee_par_elle_meme(settings):
+    con = storage.connect(settings.duckdb_path)
+    preparer(con)
+    creer_faits(con)
+    jeu = prediction.charger_features(con)
+    con.close()
+    avant = prediction.evaluer(jeu)
+    jeu.y[jeu.annees == 2020] = 0
+    apres = prediction.evaluer(jeu)
+    assert apres["corrections"] == avant["corrections"]
+    assert apres["correction"] < avant["correction"]
+
+
 def test_correction_des_probabilites():
     assert prediction.facteur_correction(40, 80.0) == 0.5
     assert prediction.facteur_correction(prediction.MIN_DEPARTS_CORRECTION - 1, 80.0) == 1.0

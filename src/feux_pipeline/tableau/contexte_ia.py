@@ -123,11 +123,16 @@ def resume(pub: Publication) -> str:
         ),
         "## km² en feu par année (lignes) et par région (colonnes), métropole",
         par_annee_et_region(pub),
-        "## 30 départements les plus touchés, toute la période",
+        "## 30 départements les plus touchés depuis 2012",
+        "Classés sur les années depuis 2012 (satellites comparables), tous feux probables compris :"
+        " la page Régions du site montre d'abord les grands feux seulement, d'où des totaux plus"
+        " bas et un ordre différent. Pour « le plus touché », utiliser la colonne depuis 2012.",
         tableau(
             pub.lignes(
                 f"""
                 select d.nom_departement, d.code_departement, d.nom_region,
+                    coalesce(sum(a.nb_mailles_feu)
+                        filter (where year(a.date_acquisition) >= 2012), 0) as depuis_viirs,
                     sum(a.nb_mailles_feu) as mailles,
                     round(sum(a.nb_mailles_feu) * 10000 / d.superficie_km2, 1) as densite,
                     round(100 * coalesce(sum(a.nb_mailles_feu) filter (
@@ -138,7 +143,7 @@ def resume(pub: Publication) -> str:
                 join dim_departements as d using (code_departement)
                 group by d.nom_departement, d.code_departement, d.nom_region,
                     d.superficie_km2
-                order by mailles desc, d.code_departement
+                order by depuis_viirs desc, d.code_departement
                 limit 30
                 """
             ),
@@ -146,8 +151,9 @@ def resume(pub: Publication) -> str:
                 "nom_departement": "Département",
                 "code_departement": "Code",
                 "nom_region": "Région",
-                "mailles": "km² en feu",
-                "densite": "Densité",
+                "depuis_viirs": "km² en feu depuis 2012",
+                "mailles": "Toute la période (deux générations de satellites)",
+                "densite": "Densité, toute la période",
                 "part_ete": "% juin-octobre",
             },
         ),

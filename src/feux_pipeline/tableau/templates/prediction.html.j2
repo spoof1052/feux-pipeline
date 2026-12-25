@@ -86,7 +86,7 @@
   {% if fiabilite %}
   <p class="aide">
     Test sur {{ fiabilite.premiere }}-{{ fiabilite.derniere }} : chaque année est prédite par un modèle qui n'a vu que les années d'avant.
-    {% if fiabilite.exces is not none %}{% if fiabilite.exces > 1.25 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ {{ fiabilite.exces | nombre(1) }} fois trop fortes</strong>.{% elif fiabilite.exces < 0.8 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>trop faibles</strong> : il y a eu plus de départs qu'annoncé.{% else %}Les départs observés sont proches des départs attendus.{% endif %}{% endif %}
+    {% if fiabilite.exces is not none %}{% if fiabilite.exces > 1.25 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>environ {{ fiabilite.exces | nombre(1) }} fois trop fortes</strong>.{% elif fiabilite.exces < 0.8 %}Les probabilités affichées en « Élevé » et « Très élevé » sont <strong>trop faibles</strong> : il y a eu plus de départs qu'annoncé.{% else %}En « Élevé » et « Très élevé », les départs observés sont proches des départs attendus.{% endif %}{% endif %}
     {% if fiabilite.manque and fiabilite.manque > 1.25 %} À l'inverse, celles en « Faible » et « Modéré » sont environ {{ fiabilite.manque | nombre(1) }} fois trop faibles.{% endif %}
     {% if fiabilite.part_faible %} Et {{ fiabilite.part_faible }} % des départs ont eu lieu un jour « Faible ».{% endif %}
 
@@ -125,7 +125,7 @@
   <ul>
     {% if au %}
     <li><strong>L'essentiel du gain vient des feux des 7 jours précédents</strong>, pas de la météo (mesuré en décembre 2026) : le modèle repère surtout les régions où ça brûle déjà. C'est pourquoi la page s'arrête à trois jours.</li>
-    <li>À trois jours, les probabilités sont trop faibles, d'environ 20 % à la mesure de décembre 2026, car les feux d'ici là ne sont pas encore connus.</li>
+    <li>À trois jours, les feux d'ici là ne sont pas encore connus{% if fiabilite and fiabilite.manque_echeance and fiabilite.manque_echeance >= 5 %} : le modèle annonce alors {{ fiabilite.manque_echeance }} % de départs en moins qu'il n'y en a{% endif %}.</li>
     <li>La météo est prise en un seul point par région, son centre. Pour le Territoire du Nord, qui ne compte qu'une région, c'est très grossier.</li>
     <li>Le test utilise la météo observée. Avec une météo prévue, le résultat réel sera un peu moins bon.</li>
     <li>Un « départ » est le premier jour d'un grand feu vu par satellite. Le satellite ne distingue pas un incendie d'un brûlage volontaire de savane ou de forêt.</li>

@@ -10,10 +10,10 @@ from feux_pipeline import prediction
 from feux_pipeline.tableau import carto, graphiques
 from feux_pipeline.tableau.commun import periode
 from feux_pipeline.tableau.donnees import Publication
-from feux_pipeline.tableau.pays import courant
+from feux_pipeline.tableau.pays import FRANCE, courant
 
 # Du plus bas au plus haut : l'indice sert de classe sur la carte.
-NIVEAUX_RISQUE = [libelle for _, libelle in reversed(prediction.NIVEAUX)]  # les mêmes partout
+NIVEAUX_RISQUE = [libelle for _, libelle in reversed(FRANCE.niveaux_risque)]  # les mêmes partout
 
 
 def _une_chance_sur(p: float) -> str:
@@ -55,6 +55,7 @@ def fiabilite(pub: Publication) -> dict[str, Any] | None:
     for c in calibration:
         c["frequence"] = _une_chance_sur(c["observes"] / c["jours"] if c["jours"] else 0)
     zones = mesures.get("zones") or {}
+    echeance, total = mesures.get("echeance"), sum(c["observes"] for c in calibration)
     return {
         "premiere": mesures["annees_test"][0],
         "derniere": mesures["annees_test"][-1],
@@ -68,6 +69,10 @@ def fiabilite(pub: Publication) -> dict[str, Any] | None:
         if "sud" in zones
         else None,
         "zones": zones,
+        # Au dernier jour noté : départs qui manquent à l'annonce, en % des départs observés.
+        "manque_echeance": round(100 * (1 - echeance["attendus"] / total))
+        if echeance and total
+        else None,
         "echecs": [
             {"zone": nom, "annee": annee}
             for nom, z in zones.items()

@@ -64,24 +64,6 @@ MIN_DEPARTS = 50
 # Moins de départs que ça hors apprentissage : trop peu pour corriger les probabilités.
 MIN_DEPARTS_CORRECTION = 30
 
-# Niveaux : (probabilité minimale d'un départ dans la journée, libellé), du plus haut au plus
-# bas. Sur l'historique (modèle du 16 décembre 2026, scores en échantillon) : 2,1 % des
-# départements-jours au moins « Modéré », 0,15 % « Très élevé », presque jamais en décembre.
-NIVEAUX = (
-    (0.02, "Très élevé"),  # 1 chance sur 50
-    (0.005, "Élevé"),  # 1 sur 200
-    (0.001, "Modéré"),  # 1 sur 1 000
-    (0.0, "Faible"),
-)
-# Australie : les départs y sont cent fois plus fréquents. Avec les seuils français, les savanes
-# du nord seraient « Très élevé » presque chaque jour.
-NIVEAUX_AUSTRALIE = (
-    (0.3, "Très élevé"),
-    (0.1, "Élevé"),
-    (0.02, "Modéré"),
-    (0.0, "Faible"),
-)
-
 FEATURES = (
     "temperature_max_c",
     "precipitation_mm",
@@ -127,7 +109,11 @@ with base as (
         sum(m.nb_mailles_jours) over (
             partition by m.code_departement order by m.jour
             range between interval 7 day preceding and interval 1 day preceding
-        ) as mailles_jours_7j_precedents
+        ) as mailles_jours_7j_precedents,
+        coalesce(sum(m.nb_mailles_jours) over (
+            partition by m.code_departement order by m.jour
+            range between interval 7 day preceding and interval {echeance} day preceding
+        ), 0) as mailles_jours_connues
     from metier.fct_meteo_departement_jour as m
 ),
 annees as (
@@ -152,6 +138,7 @@ select
     b.annee,
     b.mois,
     {colonnes},
+    b.mailles_jours_connues,
     b.est_depart_grand_feu::int as cible
 from base as b
 left join historique as h using (code_departement, annee)
@@ -173,6 +160,8 @@ class JeuDonnees:
     mois: np.ndarray
     departements: np.ndarray
     jours: np.ndarray
+    # Feux des 7 jours précédents tels qu'on les connaît `horizon_risque` jours à l'avance.
+    feux_connus: np.ndarray
 
 
 # --- Occupation du sol par département ------------------------------------------------------
@@ -250,14 +239,17 @@ def charger_features(con: duckdb.DuckDBPyConnection) -> JeuDonnees:
     con.executemany("insert into occupation values (?, ?, ?)", occupation)
     colonnes = ",\n    ".join(FEATURES)
     # Première année entière de FIRMS : 2001 (MODIS), 2019 en Australie (NOAA-20).
-    sql = SQL_FEATURES.format(colonnes=colonnes, premiere_annee=debut_meteo().year + 1)
+    sql = SQL_FEATURES.format(
+        colonnes=colonnes, premiere_annee=debut_meteo().year + 1, echeance=courant().horizon_risque
+    )
     lignes = con.execute(sql).fetchall()
     if not lignes:
         raise PredictionError("Aucune ligne de features (météo pas encore chargée ?)")
     dep, jour, annee, mois, *_ = zip(*lignes, strict=True)
-    x = np.array([ligne[4:-1] for ligne in lignes], dtype=float)  # None -> nan
+    x = np.array([ligne[4:-2] for ligne in lignes], dtype=float)  # None -> nan
     y = np.array([ligne[-1] for ligne in lignes], dtype=int)
-    return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep), np.array(jour))
+    connus = np.array([ligne[-2] for ligne in lignes], dtype=float)
+    return JeuDonnees(x, y, np.array(annee), np.array(mois), np.array(dep), np.array(jour), connus)
 
 
 # --- Modèles et évaluation --------------------------------------------------------------------
@@ -335,7 +327,7 @@ def reference_par_zone(jeu: JeuDonnees, entr: np.ndarray, test: np.ndarray) -> n
 
 
 def niveaux_courants() -> tuple[tuple[float, str], ...]:
-    return NIVEAUX_AUSTRALIE if courant().code == "australie" else NIVEAUX
+    return courant().niveaux_risque
 
 
 def niveau(probabilite: float) -> str:
@@ -404,27 +396,33 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
 
     Le modèle annonce trop ou trop peu de départs selon les périodes : chaque année est corrigée
     par le rapport observés / annoncés des années précédentes, jamais par elle-même."""
-    y_tous, p_modele, p_ref, saison, deps = [], [], [], [], []
+    y_tous, p_modele, p_ref, deps = [], [], [], []
     par_annee, annees_test = {}, []
     observes, attendus = 0, 0.0
+    corrections: dict[int, float] = {}
+    attendus_echeance = 0.0
     for annee in (int(a) for a in np.unique(jeu.annees)):
         entr, test = jeu.annees < annee, jeu.annees == annee
         if jeu.y[entr].sum() < MIN_DEPARTS:
             continue
         modele = nouveau_modele().fit(jeu.x[entr], jeu.y[entr])
         brut = modele.predict_proba(jeu.x[test])[:, 1]
-        p = corriger(brut, facteur_correction(observes, attendus))
+        corrections[annee] = round(facteur_correction(observes, attendus), 4)
+        p = corriger(brut, corrections[annee])
         observes += int(jeu.y[test].sum())
         attendus += float(brut.sum())
         if annee < premiere_annee_test:
             continue
         annees_test.append(annee)
+        a_l_avance = jeu.x[test].copy()
+        a_l_avance[:, FEATURES.index("mailles_jours_7j_precedents")] = jeu.feux_connus[test]
+        loin = corriger(modele.predict_proba(a_l_avance)[:, 1], corrections[annee])
+        attendus_echeance += float(loin.sum())
         r = reference_par_zone(jeu, entr, test)
         deps.append(jeu.departements[test])
         y_tous.append(jeu.y[test])
         p_modele.append(p)
         p_ref.append(r)
-        saison.append((jeu.mois[test] >= 6) & (jeu.mois[test] <= 10))
         if jeu.y[test].sum() == 0:
             continue  # la précision moyenne n'est pas définie sans départ ; le reste compte
         par_annee[annee] = {
@@ -434,7 +432,7 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
         }
     if not par_annee:
         raise PredictionError("Aucune année de test avec assez de départs pour évaluer")
-    y, pm, pr, s = (np.concatenate(v) for v in (y_tous, p_modele, p_ref, saison))
+    y, pm, pr = (np.concatenate(v) for v in (y_tous, p_modele, p_ref))
     zones: dict[str, Any] = {}
     if courant().nord:
         dep = np.concatenate(deps)
@@ -451,12 +449,13 @@ def evaluer(jeu: JeuDonnees, premiere_annee_test: int = PREMIERE_ANNEE_TEST) -> 
     return {
         "annees_test": annees_test,
         "correction": round(facteur_correction(observes, attendus), 4),
+        "corrections": corrections,
+        # Au dernier jour noté, une partie des feux des 7 jours précédents est encore inconnue.
+        "echeance": {"jours": courant().horizon_risque, "attendus": round(attendus_echeance, 1)},
         "departs_test": int(y.sum()),
         "taux_base": round(float(y.mean()), 5),
         "modele": scores(y, pm),
         "reference_mois_departement": scores(y, pr),
-        "modele_saison": scores(y[s], pm[s]),
-        "reference_saison": scores(y[s], pr[s]),
         "par_annee": par_annee,
         "calibration": par_niveau(y, pm),
         **zones,
@@ -520,11 +519,15 @@ def evaluation(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
     if ligne is None:
         return None
     mesures = json.loads(ligne[0])
-    if "correction" not in mesures:
+    if "echeance" not in mesures:
         return None
     return {
         "entraine_le": ligne[1].isoformat(timespec="seconds"),
-        **{c: mesures[c] for c in ("annees_test", "calibration", "zones") if c in mesures},
+        **{
+            c: mesures[c]
+            for c in ("annees_test", "calibration", "zones", "echeance")
+            if c in mesures
+        },
     }
 
 
@@ -638,6 +641,14 @@ def _ecarts(
     return lignes
 
 
+def correction_annee(con: duckdb.DuckDBPyConnection, annee: int) -> float:
+    """Correction que donnaient les seules années d'avant `annee` (1 si elle n'a pas été testée)."""
+    scores_ = storage.scalaire(
+        con, "select scores from meta.modele_risque order by entraine_le desc limit 1"
+    )
+    return float(json.loads(scores_).get("corrections", {}).get(str(annee), 1.0))
+
+
 def bilan_saison(jeu: JeuDonnees, annee: int, correction: float = 1.0) -> dict[str, Any]:
     """Risque prévu contre départs observés pour `annee`, avec le modèle de la saison."""
     coupure = (annee - 1) * 100 + MOIS_REENTRAINEMENT
@@ -733,7 +744,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.bilan is not None:
             con = storage.connect(settings.duckdb_path)
             try:
-                resultat = bilan_saison(charger_features(con), args.bilan, charger_modele(con)[1])
+                resultat = bilan_saison(
+                    charger_features(con), args.bilan, correction_annee(con, args.bilan)
+                )
             finally:
                 con.close()
         else:

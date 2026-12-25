@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 
 import httpx
@@ -104,6 +105,32 @@ def test_risque_du_jour_complete_la_meteo_par_les_previsions(settings):
     con = storage.connect(settings.duckdb_path)
     assert storage.scalaire(con, "select count(*) from prediction.risque_jour") == 2 * 16
     con.close()
+
+
+@respx.mock
+def test_correction_appliquee_au_risque_publie(settings):
+    """Le tableau de fiabilité décrit des probabilités corrigées : la page doit les montrer."""
+    preparer_base(settings)
+    respx.get(risque_jour.URL_PREVISION).mock(side_effect=prevision)
+
+    def probabilites(correction):
+        con = storage.connect(settings.duckdb_path)
+        con.execute(
+            "update meta.modele_risque set scores = json_merge_patch(scores, ?::json)",
+            [json.dumps({"correction": correction})],
+        )
+        con.close()
+        risque_jour.run(settings, aujourd_hui=AUJOURD_HUI, jours_passes=0)
+        con = storage.connect(settings.duckdb_path)
+        lignes = con.execute(
+            "select probabilite, rang_centile from prediction.risque_jour order by all"
+        ).fetchall()
+        con.close()
+        return np.array(lignes)
+
+    brut, corrige = probabilites(1.0), probabilites(0.5)
+    assert corrige[:, 0] == pytest.approx(brut[:, 0] / 2)
+    assert sorted(corrige[:, 1]) == sorted(brut[:, 1])  # le classement ne change pas
 
 
 @respx.mock

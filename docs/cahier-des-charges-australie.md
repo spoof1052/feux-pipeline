@@ -435,7 +435,7 @@ Mesuré sur toute la base (10,5 millions de détections), avant et après.
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Jours observés | 3 190 | 3 183 (7 jours sans aucune donnée retirés) |
+| Jours observés | 3 190 | 3 182 (7 jours sans aucune donnée et 1 jour vu seulement la nuit, retirés) |
 | Départs de grands feux affichés le 1er octobre 2023, au retour du satellite | 59 | 26 |
 | Feux reconstitués | 555 018 | 554 733 |
 | km² en feu cumulés | 4 271 602 | 4 271 602 |

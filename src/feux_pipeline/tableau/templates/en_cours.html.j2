@@ -51,7 +51,7 @@
 
 <section>
   <h3>Actifs depuis le {{ debut_en_cours | date_fr }}</h3>
-  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région. Et deux satellites : NOAA-20 passe deux fois par jour, Himawari-9 regarde sans arrêt mais voit moins bien. Leurs « dernières vues » peuvent donc différer de quelques jours. {{ sigles() }}</p>{% endif %}
+  {% if himawari is not none %}<p class="aide">Deux horloges : les <strong>jours</strong> (début, dernier jour vu) sont en temps universel, un jour y commence vers 8 h à Perth et 10 h ou 11 h à Sydney ; les <strong>heures</strong> sont celles de la région. Et deux satellites : NOAA-20 passe quelques fois par jour, Himawari-9 regarde sans arrêt mais voit moins bien. Leurs « dernières vues » peuvent donc différer de quelques jours. {{ sigles() }}</p>{% endif %}
 
   {% if en_cours %}
   <table>

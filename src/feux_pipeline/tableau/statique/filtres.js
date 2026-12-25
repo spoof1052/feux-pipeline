@@ -140,27 +140,25 @@
         tbody.appendChild(tr);
       });
     }
-    var tbodyDep = document.querySelector("#table-departements tbody");
-    if (tbodyDep) {
-      var deps = Object.keys(parDep).filter(function (c) { return D.departements[c] && parDep[c].m > 0; })
-        .sort(function (a, b) { return parDep[b].m - parDep[a].m || a.localeCompare(b); }).slice(0, 15);
-      tbodyDep.innerHTML = "";
-      deps.forEach(function (c) {
-        var dep = D.departements[c], v = parDep[c];
-        var tr = document.createElement("tr");
-        var ligne = [dep.nom + (D.unite ? "" : " (" + c + ")"), dep.region, [nombre(v.m)], [nombre(v.d)],
-          [nombre((v.m * 10000) / dep.km2)], [nombre((100 * v.ete) / v.m) + " %"],
-          [v.frp === null ? "–" : nombre(v.frp, 1)]];
-        if (D.unite) ligne.splice(5, 1); // Australie : pas de colonne « Part en été »
-        cellules(tr, ligne);
-        tbodyDep.appendChild(tr);
-      });
-      if (!deps.length) {
-        var tr = document.createElement("tr");
-        tr.innerHTML = '<td colspan="7">Aucun feu sur cette période.</td>';
-        tbodyDep.appendChild(tr);
-      }
-    }
+    var deps = Object.keys(parDep).filter(function (c) { return D.departements[c] && parDep[c].m > 0; })
+      .sort(function (a, b) { return parDep[b].m - parDep[a].m || a.localeCompare(b); });
+    majDepartements("table-departements", deps.slice(0, 15), parDep);
+    majDepartements("table-departements-suite", deps.slice(15), parDep);
+  }
+
+  function majDepartements(id, deps, parDep) {
+    var tbody = document.querySelector("#" + id + " tbody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    deps.forEach(function (c) {
+      var dep = D.departements[c], v = parDep[c];
+      var ligne = [dep.nom + (D.unite ? "" : " (" + c + ")"), dep.region, [nombre(v.m)], [nombre(v.d)],
+        [nombre((v.m * 10000) / dep.km2)], [nombre((100 * v.ete) / v.m) + " %"],
+        [v.frp === null ? "–" : nombre(v.frp, 1)]];
+      if (D.unite) ligne.splice(5, 1); // Australie : pas de colonne « Part en été »
+      cellules(tbody.insertRow(), ligne);
+    });
+    if (!deps.length) tbody.innerHTML = '<tr><td colspan="7">Aucun feu sur cette période.</td></tr>';
   }
 
   function appliquer() {

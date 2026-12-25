@@ -57,7 +57,7 @@ def test_chaque_zone_doit_battre_la_reference(australie):
 
 
 def test_modele_refuse_s_il_ne_bat_pas_la_reference(settings, australie, monkeypatch):
-    jeu = prediction.JeuDonnees(*(np.ones(60, dtype=int) for _ in range(6)))
+    jeu = prediction.JeuDonnees(*(np.ones(60, dtype=int) for _ in range(7)))
     monkeypatch.setattr(prediction, "charger_features", lambda con: jeu)
     monkeypatch.setattr(prediction, "evaluer", lambda jeu: {"zones_non_battues": ["sud"]})
     con = storage.connect(settings.duckdb_path)
